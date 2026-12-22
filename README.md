@@ -2,6 +2,8 @@
 
 A relaxing 3D sandbox where you build a miniature solar system and bring its worlds to life. It runs entirely in the browser: no account, no backend, no downloads.
 
+**[Play it here](https://chi429.github.io/little-cosmos/)**
+
 ![The Daydream System](docs/screenshots/desktop-system.jpg)
 
 ## Play
@@ -70,7 +72,7 @@ src/
 
 The build is a static site with relative paths, so it works from any folder.
 
-- **GitHub Pages**: in *Settings → Pages*, set the source to *GitHub Actions*. Then run the *Deploy to GitHub Pages* workflow from the Actions tab.
+- **GitHub Pages**: every push to `main` is tested, built and published to <https://chi429.github.io/little-cosmos/>. In a fork, first set the source to *GitHub Actions* under *Settings → Pages*.
 - **Vercel**: import the repository. `vercel.json` has the settings.
 
 ## Assets

@@ -1,7 +1,8 @@
 name: Deploy to GitHub Pages
-# Run by hand after choosing "GitHub Actions" under Settings → Pages.
-# To publish on every change, add:  push: { branches: [main] }
+# Publishes every push to main. Tests and the build must pass first.
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
