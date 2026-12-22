@@ -1,0 +1,184 @@
+import { NOISE } from './noise';
+
+export const STAR_VERTEX = /* glsl */ `
+varying vec3 vObj;varying vec3 vN;varying vec3 vV;
+void main(){vObj=position;vec4 w=modelMatrix*vec4(position,1.);vN=normalize(mat3(modelMatrix)*normal);
+vV=normalize(cameraPosition-w.xyz);gl_Position=projectionMatrix*viewMatrix*w;}
+`;
+export const STAR_FRAGMENT = /* glsl */ `
+precision highp float;
+varying vec3 vObj;varying vec3 vN;varying vec3 vV;uniform float uTime;
+${NOISE}
+void main(){
+  vec3 d=normalize(vObj);float t=uTime*.045;
+  vec3 w=vec3(fbm(d*2.+t,3),fbm(d*2.-t+9.,3),fbm(d*2.+t*.7-9.,3));
+  float cells=1.-abs(snoise(d*7.+w*1.6+vec3(0.,t*2.,0.)));
+  float fine=1.-abs(snoise(d*17.+w*3.-t*3.));
+  float big=fbm(d*2.4+w+t,4);
+  float heat=.42+.34*cells*cells+.16*fine+.55*big;
+  float spot=smoothstep(.30,.52,fbm(d*1.7+w*.5-t*.5+30.,3));
+  heat-=spot*.42;
+  float mu=max(dot(normalize(vN),normalize(vV)),0.);
+  vec3 c=mix(vec3(1.7,.34,.03),vec3(3.6,1.45,.20),smoothstep(.12,.55,heat));
+  c=mix(c,vec3(6.2,3.7,1.15),smoothstep(.5,1.05,heat));
+  c*=mix(.62,1.12,pow(mu,.6));
+  c+=vec3(1.5,.5,.12)*pow(1.-mu,3.5)*1.1;
+  gl_FragColor=vec4(c,1.);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}
+`;
+export const CORONA_VERTEX = /* glsl */ `
+varying vec2 vUv;uniform float uSize;
+void main(){vUv=uv*2.-1.;
+vec4 mv=viewMatrix*modelMatrix*vec4(0.,0.,0.,1.);mv.xy+=position.xy*uSize;gl_Position=projectionMatrix*mv;}
+`;
+export const CORONA_FRAGMENT = /* glsl */ `
+precision highp float;
+varying vec2 vUv;uniform float uTime,uSize,uStar,uStrength;
+${NOISE}
+void main(){
+  float r=length(vUv)*uSize*.5/uStar;      // in star radii
+  if(r<.8)discard;
+  vec2 a=normalize(vUv);
+  float rays=.5+.5*fbm(vec3(a*2.1,uTime*.035-r*.10),4);
+  float wisps=.5+.5*fbm(vec3(a*5.5,uTime*.05-r*.35),4);
+  float k=max(r-1.,0.);
+  float glow=exp(-k*3.4)*.95+exp(-k*.95)*.20*mix(.45,1.5,rays)+.030/(1.+k*k*.55);
+  glow+=exp(-k*4.2)*wisps*.6;
+  float fade=smoothstep(1.,.35,length(vUv));
+  vec3 c=mix(vec3(1.,.42,.12),vec3(1.,.80,.46),exp(-k*1.7));
+  gl_FragColor=vec4(c*glow*fade*uStrength,1.);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}
+`;
+
+export const STARS_VERTEX = /* glsl */ `
+attribute float aSize;attribute vec3 aColor;attribute float aPhase;
+uniform float uTime,uPixel;varying vec3 vColor;varying float vBig;
+void main(){
+  float tw=.82+.18*sin(uTime*(.5+aPhase*1.3)+aPhase*40.);
+  vColor=aColor*tw;vBig=smoothstep(2.4,3.6,aSize);
+  gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+  gl_PointSize=aSize*uPixel*mix(1.,2.6,vBig);
+}
+`;
+export const STARS_FRAGMENT = /* glsl */ `
+precision highp float;varying vec3 vColor;varying float vBig;
+void main(){
+  vec2 p=gl_PointCoord*2.-1.;float r=length(p);
+  float a=mix(smoothstep(1.,.1,r),exp(-r*r*16.)+exp(-r*r*3.2)*.16,vBig);
+  gl_FragColor=vec4(vColor*a*(1.-smoothstep(.85,1.,r)),1.);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}
+`;
+export const SKY_VERTEX = /* glsl */ `
+varying vec3 vDir;void main(){vDir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}
+`;
+export const SKY_FRAGMENT = /* glsl */ `
+precision highp float;varying vec3 vDir;uniform samplerCube uMap;
+void main(){
+  vec3 c=textureCube(uMap,normalize(vDir)).rgb;
+  // Dither so the darkest gradients never band.
+  float n=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+  c+=(n-.5)*.0016;
+  gl_FragColor=vec4(max(c,0.),1.);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}
+`;
+
+/** Orbit drawn as a camera-width ribbon, built entirely in the vertex shader. */
+export const ORBIT_VERTEX = /* glsl */ `
+attribute float aAngle;attribute float aSide;
+uniform float uA,uE,uOmega,uWidth;varying float vAngle;varying float vSide;varying vec3 vPos;
+vec3 at(float E){
+  float x=uA*(cos(E)-uE);float z=uA*sqrt(1.-uE*uE)*sin(E);
+  float c=cos(uOmega),s=sin(uOmega);return vec3(x*c-z*s,0.,x*s+z*c);
+}
+void main(){
+  vAngle=aAngle;vSide=aSide;
+  vec3 p=at(aAngle);vec3 t=normalize(at(aAngle+.002)-p);vec3 n=vec3(-t.z,0.,t.x);
+  float w=uWidth*length(cameraPosition-p);vPos=p;
+  gl_Position=projectionMatrix*viewMatrix*vec4(p+n*aSide*w,1.);
+}
+`;
+export const ORBIT_FRAGMENT = /* glsl */ `
+precision highp float;varying float vAngle;varying float vSide;varying vec3 vPos;uniform vec3 uBody;
+uniform float uAnomaly,uSelected,uOpacity,uDirect;uniform vec3 uTint;
+void main(){
+  float behind=mod(uAnomaly-vAngle,6.2831853)/6.2831853;   // 0 at the world, 1 just ahead
+  float trail=pow(1.-behind,2.6);
+  float a=(.13+.62*trail)*mix(.62,1.,uSelected)+uSelected*.14;
+  a*=smoothstep(1.,.35,abs(vSide));
+  a*=smoothstep(uBody.z*1.35,uBody.z*2.6,length(vPos.xz-uBody.xy));   // never crosses the world's face
+  vec3 c=mix(vec3(.50,.60,.78),uTint,.25+.55*trail);
+  a*=uOpacity;
+  gl_FragColor=vec4(c,mix(a,pow(max(a,0.),.62),uDirect));
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}
+`;
+
+export const ZONE_FRAGMENT = /* glsl */ `
+precision highp float;varying vec2 vPos;uniform float uInner,uOuter,uOpacity,uTime,uDirect;
+void main(){
+  float r=length(vPos);float w=fwidth(r);
+  float t=(r-uInner)/(uOuter-uInner);
+  float body=smoothstep(0.,.18,t)*smoothstep(1.,.82,t);
+  float lines=smoothstep(w*1.5,0.,abs(r-uInner))+smoothstep(w*1.5,0.,abs(r-uOuter));
+  float ang=atan(vPos.y,vPos.x);
+  float tick=smoothstep(.10,.0,abs(fract(ang*28.6479+.5)-.5))*smoothstep(.9,1.,t)*step(t,1.);
+  vec3 c=mix(vec3(.95,.76,.42),vec3(.45,.80,.62),smoothstep(0.,.35,t));
+  c=mix(c,vec3(.48,.70,.95),smoothstep(.65,1.,t));
+  c*=c*.9;
+  float a=body*(.24+.03*sin(uTime*.7+r))+lines*.6+tick*.4;
+  if(a<.002)discard;
+  a*=uOpacity;
+  gl_FragColor=vec4(c,mix(a,pow(a,.62),uDirect));
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}
+`;
+export const ZONE_VERTEX = /* glsl */ `
+varying vec2 vPos;void main(){vPos=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}
+`;
+
+export const BURST_VERTEX = /* glsl */ `
+attribute vec3 aDir;attribute float aRand;
+uniform float uT,uRadius,uPixel,uMode;varying float vA;
+void main(){
+  float life=clamp(uT*1.25-aRand*.25,0.,1.);
+  float e=1.-pow(1.-life,3.);
+  vec3 d=aDir;float a=uT*(1.+aRand*2.)*uMode;
+  d.xz=mat2(cos(a),-sin(a),sin(a),cos(a))*d.xz;
+  float reach=mix(1.6+aRand*2.4,.35+aRand*.6,uMode);
+  vec4 mv=modelViewMatrix*vec4(d*uRadius*(1.04+e*reach),1.);
+  vA=sin(life*3.14159)*(.4+.6*fract(aRand*17.));
+  gl_PointSize=uPixel*(1.2+2.6*fract(aRand*31.))*uRadius*34./max(-mv.z,.1);
+  gl_Position=projectionMatrix*mv;
+}
+`;
+export const BURST_FRAGMENT = /* glsl */ `
+precision highp float;varying float vA;uniform vec3 uTint;
+void main(){
+  float r=length(gl_PointCoord*2.-1.);
+  gl_FragColor=vec4(uTint*exp(-r*r*5.)*vA*1.6,1.);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}
+`;
+export const MARKER_FRAGMENT = /* glsl */ `
+precision highp float;varying vec2 vUv;uniform float uTime,uOpacity;
+void main(){
+  float r=length(vUv);float w=fwidth(r);
+  float ring=smoothstep(w*1.6,0.,abs(r-.93));
+  float a=atan(vUv.y,vUv.x)+uTime*.12;
+  float arcs=smoothstep(.30,.34,abs(fract(a/1.5707963)-.5));
+  gl_FragColor=vec4(vec3(1.,.84,.55),ring*arcs*uOpacity);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}
+`;

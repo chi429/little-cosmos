@@ -1,0 +1,91 @@
+import { runtime } from '../simulation/runtime';
+import { initialMissions, useMissions } from '../store/missionStore';
+import { emptyUniverse, initialUniverse, useUniverse } from '../store/universeStore';
+import { LocalStorageAdapter, type PersistenceAdapter, type Slot } from './adapter';
+import { SAVE_FORMAT, SAVE_VERSION, SaveError, parseSave, type SaveFile } from './schema';
+
+let adapter: PersistenceAdapter = new LocalStorageAdapter();
+export const setPersistenceAdapter = (next: PersistenceAdapter) => {
+  adapter = next;
+};
+
+export function captureSave(): SaveFile {
+  const u = useUniverse.getState();
+  const m = useMissions.getState();
+  return {
+    format: SAVE_FORMAT,
+    version: SAVE_VERSION,
+    savedAt: new Date().toISOString(),
+    clock: Math.round(runtime.time),
+    universe: {
+      name: u.name, mode: u.mode, planets: runtime.withPhases(u.planets), paused: u.paused,
+      speed: u.speed, showOrbits: u.showOrbits, showHabitableZone: u.showHabitableZone,
+    },
+    missions: {
+      progress: m.progress, completed: m.completed, unlocked: m.unlocked, discoveries: m.discoveries,
+    },
+  };
+}
+
+function apply(save: SaveFile) {
+  useMissions.getState().replace(save.missions);
+  useUniverse.getState().replace(save.universe);
+  runtime.time = save.clock;
+}
+
+/** Keep what's on screen recoverable before replacing it. */
+async function backup() {
+  try {
+    await adapter.write('previous', captureSave());
+  } catch {
+    /* Storage unavailable: carry on without a backup. */
+  }
+}
+
+export const saveTo = (slot: Slot) => adapter.write(slot, captureSave());
+
+export async function peek(slot: Slot): Promise<SaveFile | null> {
+  const raw = await adapter.read(slot);
+  if (!raw) return null;
+  try {
+    return parseSave(raw);
+  } catch {
+    return null;
+  }
+}
+
+export async function restore(slot: Slot, { keepPrevious = true } = {}): Promise<boolean> {
+  const save = await peek(slot);
+  if (!save) return false;
+  if (keepPrevious) await backup();
+  apply(save);
+  return true;
+}
+
+export async function importJson(json: string) {
+  let data: unknown;
+  try {
+    data = JSON.parse(json);
+  } catch {
+    throw new SaveError("This file isn't valid JSON.");
+  }
+  const save = parseSave(data);
+  await backup();
+  apply(save);
+}
+
+export function exportJson(): { filename: string; json: string } {
+  const save = captureSave();
+  const slug = save.universe.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  return { filename: `${slug || 'little-cosmos'}.json`, json: JSON.stringify(save, null, 2) };
+}
+
+/** Back to the four starting worlds. Unlocks and discoveries are kept. */
+export async function resetUniverse(kind: 'initial' | 'empty') {
+  await backup();
+  const m = useMissions.getState();
+  m.replace({
+    ...initialMissions(), completed: m.completed, unlocked: m.unlocked, discoveries: m.discoveries,
+  });
+  useUniverse.getState().replace(kind === 'initial' ? initialUniverse() : emptyUniverse());
+}

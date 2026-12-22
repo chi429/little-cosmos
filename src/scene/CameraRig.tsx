@@ -1,0 +1,175 @@
+import { OrbitControls } from '@react-three/drei';
+import { useFrame, useThree } from '@react-three/fiber';
+import { useEffect, useRef } from 'react';
+import * as THREE from 'three';
+import type { OrbitControls as Controls } from 'three-stdlib';
+import { runtime } from '../simulation/runtime';
+import { auToScene } from '../simulation/orbitalPhysics';
+import { useUi } from '../store/uiStore';
+import { useUniverse } from '../store/universeStore';
+import { clamp, damp, easeInOutCubic } from '../utils/math';
+
+const FOV = 38;
+
+const up = new THREE.Vector3(0, 1, 0);
+const TAU = Math.PI * 2;
+/** Heading in the same sense as THREE.Spherical's theta. */
+const bearingOf = (b: { x: number; z: number }) => Math.atan2(b.x, b.z);
+const shortest = (a: number) => ((((a + Math.PI) % TAU) + TAU) % TAU) - Math.PI;
+
+interface Move {
+  t: number;
+  seconds: number;
+  fromTarget: THREE.Vector3;
+  from: THREE.Spherical;
+  to: THREE.Spherical;
+  planetId: string | null;
+  /** Bearing of the world from the star when the move was planned. */
+  bearing: number;
+}
+
+/** Distance at which the outermost orbit fits the clear part of the screen. */
+function systemDistance(width: number, height: number) {
+  const { planets } = useUniverse.getState();
+  const { insets } = useUi.getState();
+  const reach = Math.max(auToScene(2.2), ...planets.map((p) => auToScene(p.distance) * (1 + p.eccentricity) + p.radius));
+  const w = Math.max(200, width - insets.left - insets.right);
+  const h = Math.max(200, height - insets.top - insets.bottom);
+  const tan = Math.tan((FOV * Math.PI) / 360);
+  const byWidth = reach / (tan * (w / height));
+  const byHeight = (reach * 0.72) / (tan * (h / height));
+  // On tall phones, let the outer orbits run off the sides rather than shrink everything.
+  return clamp(Math.max(byHeight, byWidth * (w < h ? 0.82 : 0.86)), 30, 105);
+}
+
+export function CameraRig() {
+  const controls = useRef<Controls>(null);
+  const { camera, size } = useThree();
+  const move = useRef<Move | null>(null);
+  const last = useRef<{ id: string; x: number; z: number } | null>(null);
+  const waiting = useRef(false);
+  const shift = useRef({ x: 0, y: 0 });
+  const target = useRef(new THREE.Vector3());
+  const offset = useRef(new THREE.Vector3());
+
+  const start = (seconds: number) => {
+    const c = controls.current;
+    if (!c) return;
+    const { view } = useUi.getState();
+    const { selectedId } = useUniverse.getState();
+    const b = view === 'planet' && selectedId ? runtime.bodies.get(selectedId) : undefined;
+    // A world created this instant has no position yet; go as soon as it does.
+    waiting.current = view === 'planet' && !!selectedId && !b;
+    if (waiting.current) return;
+    const from = new THREE.Spherical().setFromVector3(camera.position.clone().sub(c.target));
+    let to: THREE.Spherical;
+    if (b) {
+      const planet = useUniverse.getState().planets.find((p) => p.id === selectedId);
+      // Sunlit side, turned towards the terminator so the world keeps its volume.
+      const sun = new THREE.Vector3(-b.x, 0, -b.z).normalize();
+      const offset = sun.applyAxisAngle(up, 0.92).setY(planet?.rings ? 0.42 : 0.3).normalize();
+      // Fill most of the space the interface leaves, whatever its shape.
+      const { insets: i } = useUi.getState();
+      const free = Math.max(130, Math.min(size.width - i.left - i.right, size.height - i.top - i.bottom));
+      const reach = b.radius * (planet?.rings ? 2.15 : 1.16);
+      const fit = (reach * size.height) / (free * 0.86 * Math.tan((FOV * Math.PI) / 360));
+      to = new THREE.Spherical().setFromVector3(offset.multiplyScalar(Math.min(fit, 45)));
+    } else {
+      to = new THREE.Spherical(systemDistance(size.width, size.height), 1.1, from.theta);
+    }
+    // Take the short way round.
+    to.theta = from.theta + shortest(to.theta - from.theta);
+    move.current = { t: 0, seconds, fromTarget: c.target.clone(), from, to, planetId: b ? selectedId : null, bearing: b ? bearingOf(b) : 0 };
+    last.current = null;
+  };
+
+  const nonce = useUi((s) => s.viewNonce);
+  const view = useUi((s) => s.view);
+  const count = useUniverse((s) => s.planets.length);
+  const introOpen = useUi((s) => s.dialog === 'intro');
+  const cinematic = useUi((s) => s.dialog === 'intro' || s.dialog === 'complete');
+  const insets = useUi((s) => s.insets);
+
+  useEffect(() => start(nonce === 0 ? 3.2 : 1.7), [nonce]); // eslint-disable-line
+  useEffect(() => { if (!introOpen && useUi.getState().view === 'system') start(2.4); }, [introOpen]); // eslint-disable-line
+  // Reframe the overview when the free space or the number of worlds changes.
+  useEffect(() => {
+    if (useUi.getState().view === 'system') start(1.2);
+    else if (move.current) start(1.7);
+  }, [size.width, size.height, count, insets]); // eslint-disable-line
+
+  useFrame((_, rawDt) => {
+    const c = controls.current;
+    if (!c) return;
+    const dt = Math.min(rawDt, 0.05);
+    if (waiting.current) start(1.7);
+    const m = move.current;
+
+    if (m) {
+      m.t = Math.min(1, m.t + dt / m.seconds);
+      const k = easeInOutCubic(m.t);
+      const b = m.planetId ? runtime.bodies.get(m.planetId) : null;
+      if (m.planetId && !b) {
+        move.current = null;
+      } else {
+        target.current.set(b?.x ?? 0, 0, b?.z ?? 0);
+        c.target.lerpVectors(m.fromTarget, target.current, k);
+        // Rise slightly mid-flight so long moves arc instead of sliding.
+        const arc = Math.sin(k * Math.PI) * 0.14;
+        const s = new THREE.Spherical(
+          Math.exp(THREE.MathUtils.lerp(Math.log(m.from.radius), Math.log(m.to.radius), k)),
+          clamp(THREE.MathUtils.lerp(m.from.phi, m.to.phi, k) - arc, 0.1, 1.54),
+          THREE.MathUtils.lerp(m.from.theta, m.to.theta + (b ? shortest(bearingOf(b) - m.bearing) : 0), k),
+        );
+        camera.position.setFromSpherical(s).add(c.target);
+        if (m.t >= 1) {
+          move.current = null;
+          last.current = b ? { id: b.id, x: b.x, z: b.z } : null;
+        }
+      }
+    } else if (view === 'planet') {
+      const { selectedId } = useUniverse.getState();
+      const b = selectedId ? runtime.bodies.get(selectedId) : undefined;
+      if (b) {
+        if (last.current?.id === b.id) {
+          // Travel round the star with the world, so its lighting holds still.
+          const turn = shortest(bearingOf(b) - bearingOf(last.current));
+          offset.current.copy(camera.position).sub(c.target).applyAxisAngle(up, turn);
+          c.target.set(b.x, 0, b.z);
+          camera.position.copy(c.target).add(offset.current);
+        }
+        last.current = { id: b.id, x: b.x, z: b.z };
+      }
+    }
+    c.enabled = !move.current;
+    c.autoRotate = cinematic;
+    const b = view === 'planet' && last.current ? runtime.bodies.get(last.current.id) : undefined;
+    c.minDistance = move.current ? 0 : b ? b.radius * 2.4 : 8;
+    c.maxDistance = move.current ? Infinity : b ? 60 : 130;
+
+    // Slide the picture so the subject sits in the space the interface leaves.
+    const sx = (insets.right - insets.left) / 2;
+    const sy = (insets.bottom - insets.top) / 2;
+    shift.current.x = damp(shift.current.x, sx, 4, dt);
+    shift.current.y = damp(shift.current.y, sy, 4, dt);
+    (camera as THREE.PerspectiveCamera).setViewOffset(
+      size.width, size.height, shift.current.x, shift.current.y, size.width, size.height,
+    );
+  }, -2);
+
+  return (
+    <OrbitControls
+      ref={controls as never}
+      makeDefault
+      enablePan={false}
+      enableDamping
+      dampingFactor={0.055}
+      rotateSpeed={0.55}
+      zoomSpeed={0.7}
+      minPolarAngle={0.12}
+      maxPolarAngle={Math.PI * 0.86}
+      autoRotateSpeed={0.35}
+    />
+  );
+}
+export { FOV };

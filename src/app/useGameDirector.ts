@@ -1,0 +1,66 @@
+import { useEffect } from 'react';
+import { sound } from '../audio/engine';
+import { focusPlanet } from '../hooks/useFocusPlanet';
+import { ACHIEVEMENTS } from '../missions/catalog';
+import { saveTo } from '../persistence/saveManager';
+import { useMissions } from '../store/missionStore';
+import { useSettings } from '../store/settingsStore';
+import { useUi } from '../store/uiStore';
+import { useUniverse } from '../store/universeStore';
+
+const AUTOSAVE_MS = 10_000;
+
+/** Watches the universe and reacts: mission progress, rewards, autosave, keys. */
+export function useGameDirector() {
+  useEffect(() => {
+    const check = () => {
+      const { planets, selectedId, mode } = useUniverse.getState();
+      const { completedMission, achievements } = useMissions
+        .getState()
+        .evaluate(planets, selectedId, mode === 'discovery');
+      for (const id of achievements) {
+        const a = ACHIEVEMENTS.find((x) => x.id === id);
+        if (a) useUi.getState().toast(a.title, a.description);
+      }
+      if (completedMission) {
+        const { planetId } = useMissions.getState().progress;
+        if (planetId) focusPlanet(planetId);
+        useUi.getState().open('complete');
+        sound.discovery();
+      }
+    };
+    const a = useUniverse.subscribe(check);
+    const b = useMissions.subscribe((s, p) => { if (s.progress !== p.progress) check(); });
+    return () => { a(); b(); };
+  }, []);
+
+  useEffect(() => {
+    const save = () => {
+      if (useSettings.getState().autosave) saveTo('autosave').catch(() => undefined);
+    };
+    const onHide = () => { if (document.hidden) save(); };
+    const timer = setInterval(save, AUTOSAVE_MS);
+    document.addEventListener('visibilitychange', onHide);
+    window.addEventListener('pagehide', save);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onHide);
+      window.removeEventListener('pagehide', save);
+    };
+  }, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement;
+      if (useUi.getState().dialog || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (el.closest('input, select, textarea, button, summary, [role="slider"]')) return;
+      const u = useUniverse.getState();
+      if (e.key === ' ') { e.preventDefault(); u.togglePaused(); }
+      else if (e.key === 'o') u.toggleOrbits();
+      else if (e.key === 'h') u.toggleHabitableZone();
+      else if (e.key === 'r') useUi.getState().setView('system');
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+}

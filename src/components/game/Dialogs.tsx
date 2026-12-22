@@ -1,0 +1,242 @@
+import { Check, Lock } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { createWorld } from '../../app/actions';
+import { ACHIEVEMENTS, MISSIONS, UPCOMING_MISSIONS } from '../../missions/catalog';
+import { exportJson, importJson, peek, resetUniverse, restore, saveTo } from '../../persistence/saveManager';
+import { SaveError, type SaveFile } from '../../persistence/schema';
+import type { Slot } from '../../persistence/adapter';
+import { TYPE_INFO } from '../../simulation/planetFactory';
+import { useMissions } from '../../store/missionStore';
+import { useSettings, type Quality } from '../../store/settingsStore';
+import { useUi } from '../../store/uiStore';
+import { useUniverse } from '../../store/universeStore';
+import type { PlanetType } from '../../types/planet';
+import { Button } from '../ui/Button';
+import { Dialog } from '../ui/Dialog';
+import { Slider } from '../ui/Slider';
+import { Toggle } from '../ui/Toggle';
+import { TypeGlyph } from './TypeGlyph';
+
+const done = (title: string, body?: string) => {
+  useUi.getState().close();
+  useUi.getState().toast(title, body);
+};
+const afterLoad = (title: string, body?: string) => {
+  useUi.getState().setView('system');
+  done(title, body);
+};
+
+function Row({ title, note, children }: { title: string; note: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-line py-4 first:border-0 first:pt-1">
+      <div className="min-w-44 flex-1"><p>{title}</p><p className="text-sm text-soft">{note}</p></div>
+      {children}
+    </div>
+  );
+}
+
+function SaveDialog() {
+  const [error, setError] = useState('');
+  const name = useUniverse((s) => s.name);
+  const toBrowser = async () => {
+    try {
+      await saveTo('manual');
+      done('Universe saved', `${name} is stored in this browser.`);
+    } catch {
+      setError('This browser refused to store the save. Export a file instead.');
+    }
+  };
+  const toFile = () => {
+    const { filename, json } = exportJson();
+    const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    done('Universe exported', filename);
+  };
+  return (
+    <Dialog title="Save your universe">
+      <Row title="In this browser" note="One save, ready whenever you come back."><Button tone="primary" onClick={toBrowser}>Save</Button></Row>
+      <Row title="As a file" note="A JSON file you can keep, share or move to another device."><Button onClick={toFile}>Export JSON</Button></Row>
+      {error && <p role="alert" className="text-hot">{error}</p>}
+    </Dialog>
+  );
+}
+
+function LoadDialog() {
+  const file = useRef<HTMLInputElement>(null);
+  const [error, setError] = useState('');
+  const [saves, setSaves] = useState<Partial<Record<Slot, SaveFile | null>>>({});
+  useEffect(() => {
+    void Promise.all([peek('manual'), peek('previous')]).then(([manual, previous]) => setSaves({ manual, previous }));
+  }, []);
+  const describe = (s: SaveFile | null | undefined, empty: string) =>
+    s ? `${s.universe.name}, ${s.universe.planets.length} ${s.universe.planets.length === 1 ? 'world' : 'worlds'}, ${new Date(s.savedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}` : empty;
+  const load = async (slot: Slot) => {
+    if (await restore(slot)) afterLoad('Universe restored', useUniverse.getState().name);
+  };
+  const onFile = async (f: File | undefined) => {
+    if (!f) return;
+    setError('');
+    try {
+      if (f.size > 1_000_000) throw new SaveError('This file is too large to be a save.');
+      await importJson(await f.text());
+      afterLoad('Universe loaded', useUniverse.getState().name);
+    } catch (e) {
+      setError(e instanceof SaveError ? e.message : "This file couldn't be read.");
+    }
+    if (file.current) file.current.value = '';
+  };
+  return (
+    <Dialog title="Load a universe">
+      <Row title="Your save" note={describe(saves.manual, 'Nothing saved in this browser yet.')}><Button tone="primary" disabled={!saves.manual} onClick={() => load('manual')}>Load</Button></Row>
+      <Row title="From a file" note="Open a JSON file you exported earlier.">
+        <Button onClick={() => file.current?.click()}>Import JSON</Button>
+        <input ref={file} type="file" accept="application/json,.json" className="hidden" aria-label="Save file" onChange={(e) => void onFile(e.target.files?.[0])} />
+      </Row>
+      <Row title="Previous universe" note={describe(saves.previous, 'Kept automatically whenever you load or start over.')}><Button disabled={!saves.previous} onClick={() => load('previous')}>Restore</Button></Row>
+      {error && <p role="alert" className="mb-4 rounded-xl bg-raised p-3 text-hot">{error}</p>}
+      <Row title="Start over" note="Your current universe is kept as the previous one.">
+        <div className="flex flex-wrap gap-2">
+          <Button onClick={() => void resetUniverse('initial').then(() => afterLoad('Back to the beginning', 'Four worlds and one star.'))}>Four worlds</Button>
+          <Button onClick={() => void resetUniverse('empty').then(() => afterLoad('An empty sky', 'Add a planet to begin.'))}>Empty sky</Button>
+        </div>
+      </Row>
+    </Dialog>
+  );
+}
+
+function SettingsDialog() {
+  const s = useSettings();
+  const options: [Quality, string][] = [['auto', 'Automatic'], ['high', 'High'], ['low', 'Light']];
+  return (
+    <Dialog title="Settings">
+      <fieldset>
+        <legend className="mb-2">Graphics</legend>
+        <div className="flex gap-1 rounded-xl bg-raised p-1" role="radiogroup" aria-label="Graphics quality">
+          {options.map(([v, label]) => (
+            <button key={v} type="button" role="radio" aria-checked={s.quality === v} onClick={() => s.set({ quality: v })}
+              className={`min-h-11 flex-1 rounded-lg ${s.quality === v ? 'bg-paper font-medium text-void' : 'text-soft hover:text-paper'}`}>{label}</button>
+          ))}
+        </div>
+        <p className="mt-2 text-sm text-soft">Light turns off the glow and lowers surface detail to save battery. Automatic picks it on phones.</p>
+      </fieldset>
+      <div className="mt-5 flex flex-col gap-3 border-t border-line pt-4">
+        <Toggle label="Sound" checked={s.soundOn} onChange={(soundOn) => s.set({ soundOn })} />
+        <Slider label="Volume" value={s.volume} range={[0, 1]} display={`${Math.round(s.volume * 100)}%`} onChange={(volume) => s.set({ volume })} />
+        <Toggle label="Planet names in the scene" checked={s.showLabels} onChange={(showLabels) => s.set({ showLabels })} />
+        <Toggle label="Autosave in this browser" checked={s.autosave} onChange={(autosave) => s.set({ autosave })} />
+      </div>
+    </Dialog>
+  );
+}
+
+function HelpDialog() {
+  const items: [string, string][] = [
+    ['Look around', 'Drag to turn the system. Scroll or pinch to zoom.'],
+    ['Visit a world', 'Tap a planet, or pick it from the list. Its settings open beside it.'],
+    ['Shape it', 'Every change shows straight away, even while time is paused.'],
+    ['Bring it to life', 'Find a mild orbit, add water, then seed life. Keep it steady and life spreads.'],
+    ['Shortcuts', 'Space pauses, O shows orbits, H shows the habitable zone, R resets the camera.'],
+  ];
+  return (
+    <Dialog title="How to play">
+      <dl className="flex flex-col gap-4">
+        {items.map(([t, d]) => <div key={t}><dt className="font-display text-lg">{t}</dt><dd className="text-soft">{d}</dd></div>)}
+      </dl>
+      <p className="mt-5 border-t border-line pt-4 text-sm text-soft">Orbits are guided and sizes are stylised. Temperature and habitability follow simplified game rules inspired by real science, not precise predictions.</p>
+    </Dialog>
+  );
+}
+
+function CollectionDialog() {
+  const { unlocked, completed, discoveries } = useMissions();
+  return (
+    <Dialog title="Discoveries" wide>
+      <h3 className="mb-3 text-lg">Worlds</h3>
+      <ul className="grid grid-cols-3 gap-x-2 gap-y-4 sm:grid-cols-5">
+        {(Object.keys(TYPE_INFO) as PlanetType[]).map((t) => {
+          const has = unlocked.includes(t);
+          return (
+            <li key={t} className="text-center">
+              <TypeGlyph type={t} className={`mx-auto size-16 ${has ? '' : 'opacity-25 grayscale'}`} />
+              <p className={`mt-1.5 text-sm ${has ? '' : 'text-soft'}`}>{TYPE_INFO[t].label}</p>
+              {!has && <p className="text-xs text-soft">Complete First Life</p>}
+            </li>
+          );
+        })}
+      </ul>
+      <div className="mt-7 grid gap-7 sm:grid-cols-2">
+        <section>
+          <h3 className="mb-3 text-lg">Missions</h3>
+          <ul className="flex flex-col gap-2.5">
+            {Object.values(MISSIONS).map((m) => (
+              <li key={m.id} className="flex items-center gap-3">
+                <span className={`grid size-6 place-items-center rounded-full ${completed.includes(m.id) ? 'bg-leaf text-void' : 'border border-star'}`}>{completed.includes(m.id) && <Check size={14} strokeWidth={3} />}</span>
+                {m.title}{!completed.includes(m.id) && <span className="ml-auto text-sm text-soft">Ready to play</span>}
+              </li>
+            ))}
+            {UPCOMING_MISSIONS.map((m) => (
+              <li key={m} className="flex items-center gap-3 text-soft"><span className="grid size-6 place-items-center"><Lock size={14} /></span>{m}<span className="ml-auto text-sm">Later</span></li>
+            ))}
+          </ul>
+        </section>
+        <section>
+          <h3 className="mb-3 text-lg">Achievements</h3>
+          <ul className="flex flex-col gap-3">
+            {ACHIEVEMENTS.map((a) => {
+              const has = discoveries.includes(a.id);
+              return (
+                <li key={a.id} className="flex gap-3">
+                  <span className={`mt-0.5 grid size-6 shrink-0 place-items-center rounded-full ${has ? 'bg-star text-void' : 'border border-line'}`}>{has && <Check size={14} strokeWidth={3} />}</span>
+                  <span className={has ? '' : 'text-soft'}>{a.title}<span className="block text-sm text-soft">{a.description}</span></span>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      </div>
+    </Dialog>
+  );
+}
+
+function AddPlanetDialog() {
+  const unlocked = useMissions((s) => s.unlocked);
+  const close = useUi((s) => s.close);
+  return (
+    <Dialog title="What will you create?">
+      <ul className="-mx-2 flex flex-col">
+        {(Object.keys(TYPE_INFO) as PlanetType[]).map((t) => {
+          const locked = !unlocked.includes(t);
+          return (
+            <li key={t}>
+              <button type="button" disabled={locked} onClick={() => { close(); createWorld(t); }}
+                className="flex w-full items-center gap-4 rounded-2xl p-2 text-left transition-colors enabled:hover:bg-raised">
+                <TypeGlyph type={t} className={`size-15 shrink-0 ${locked ? 'opacity-25 grayscale' : ''}`} />
+                <span className={locked ? 'text-soft' : ''}>
+                  <span className="block font-display text-lg leading-tight">{TYPE_INFO[t].label}</span>
+                  <span className="text-sm text-soft">{locked ? 'Complete First Life to unlock.' : TYPE_INFO[t].blurb}</span>
+                </span>
+                {locked && <Lock size={16} className="mr-2 ml-auto shrink-0 text-soft" />}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </Dialog>
+  );
+}
+
+export function Dialogs() {
+  switch (useUi((s) => s.dialog)) {
+    case 'save': return <SaveDialog />;
+    case 'load': return <LoadDialog />;
+    case 'settings': return <SettingsDialog />;
+    case 'help': return <HelpDialog />;
+    case 'collection': return <CollectionDialog />;
+    case 'add-planet': return <AddPlanetDialog />;
+    default: return null;
+  }
+}

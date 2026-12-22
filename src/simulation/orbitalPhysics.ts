@@ -1,0 +1,64 @@
+/**
+ * Kepler-inspired guided orbits. Worlds follow fixed ellipses with the star at
+ * one focus; they do not attract each other.
+ */
+import type { Planet } from '../types/planet';
+import { seeded } from '../utils/math';
+
+const TAU = Math.PI * 2;
+
+/** Simulation seconds for one lap at 1 AU. */
+export const BASE_PERIOD = 80;
+/** Simulation seconds per displayed "day". */
+export const SECONDS_PER_DAY = 1.5;
+
+export interface OrbitPoint {
+  x: number;
+  z: number;
+}
+
+/** Stylised AU → scene units. Offset keeps close-in worlds clear of the star. */
+export const auToScene = (au: number) => 5 + au * 6.1;
+
+/** Kepler's third law: P² ∝ a³. */
+export const orbitalPeriod = (distance: number, speed = 1) =>
+  (BASE_PERIOD * Math.pow(distance, 1.5)) / speed;
+
+/** Solve M = E − e·sin E with Newton's method. */
+export function solveKepler(meanAnomaly: number, e: number): number {
+  let m = meanAnomaly % TAU;
+  if (m > Math.PI) m -= TAU;
+  if (m < -Math.PI) m += TAU;
+  let E = e < 0.8 ? m : Math.PI;
+  for (let i = 0; i < 8; i++) {
+    const d = (E - e * Math.sin(E) - m) / (1 - e * Math.cos(E));
+    E -= d;
+    if (Math.abs(d) < 1e-7) break;
+  }
+  return E;
+}
+
+/** Direction of closest approach, so neighbouring ellipses don't all line up. */
+export const orbitOrientation = (seed: number) => seeded(seed, 7) * TAU;
+
+export function pointOnOrbit(
+  semiMajor: number,
+  e: number,
+  omega: number,
+  E: number,
+  out: OrbitPoint = { x: 0, z: 0 },
+): OrbitPoint {
+  const px = semiMajor * (Math.cos(E) - e);
+  const pz = semiMajor * Math.sqrt(1 - e * e) * Math.sin(E);
+  const c = Math.cos(omega);
+  const s = Math.sin(omega);
+  out.x = px * c - pz * s;
+  out.z = px * s + pz * c;
+  return out;
+}
+
+export const advancePhase = (
+  phase: number,
+  dt: number,
+  planet: Pick<Planet, 'distance' | 'orbitSpeed'>,
+) => (phase + (TAU * dt) / orbitalPeriod(planet.distance, planet.orbitSpeed)) % TAU;

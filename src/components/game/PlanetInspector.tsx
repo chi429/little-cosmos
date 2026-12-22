@@ -1,0 +1,272 @@
+import { Droplets, Minus, Orbit, Plus, Sprout, Trash2, ZoomIn } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { addWaterTo, removeWorld, seedLifeOn } from '../../app/actions';
+import { useMissionStep } from '../../hooks/useMissionStep';
+import {
+  ENVIRONMENT_COPY, environmentState, habitabilityScore, habitableZone, surfaceTemperature,
+} from '../../simulation/habitability';
+import { LIMITS, MAX_MOONS, TYPE_INFO } from '../../simulation/planetFactory';
+import { canAddWater, canSeedLife } from '../../simulation/terraforming';
+import { useMissions } from '../../store/missionStore';
+import { useUi } from '../../store/uiStore';
+import { useUniverse } from '../../store/universeStore';
+import type { EnvironmentState, Planet, PlanetType } from '../../types/planet';
+import { Button, IconButton } from '../ui/Button';
+import { PlanetPortrait } from '../ui/PlanetPortrait';
+import { Slider } from '../ui/Slider';
+import { Toggle } from '../ui/Toggle';
+
+const STATE_COLOR: Record<EnvironmentState, string> = {
+  'too-hot': 'text-hot', 'too-cold': 'text-cold', frozen: 'text-cold', barren: 'text-soft',
+  'potentially-habitable': 'text-star', habitable: 'text-leaf', 'life-detected': 'text-leaf', thriving: 'text-leaf',
+};
+const SWATCHES: Record<PlanetType, string[]> = {
+  rocky: ['#a8765a', '#c2602f', '#8d8478', '#b99b6b', '#6f5a6b', '#7a8a86'],
+  ocean: ['#8a9a5e', '#b59a66', '#6f8f78', '#a3705a', '#8c8794', '#c4b08a'],
+  gas: ['#dcb57e', '#c98a6b', '#8fb0c9', '#a99bc4', '#d3a3a0', '#9db59a'],
+  ice: ['#cfe6ee', '#b7cfe6', '#d9d6e6', '#c4e3d8', '#e8e0d2', '#a9bccb'],
+  bloom: ['#8fa06a', '#a08a72', '#7f94a0', '#b08a8a', '#9a9a5e', '#77907c'],
+};
+
+/** Colour the distance track by the climate a world would have there. */
+function climateTrack(atmosphere: number) {
+  const [lo, hi] = LIMITS.distance;
+  const at = (d: number) => `${Math.min(100, Math.max(0, ((d - lo) / (hi - lo)) * 100)).toFixed(1)}%`;
+  const z = habitableZone(atmosphere);
+  return `linear-gradient(90deg, #b9583a, #8a5a44 ${at(z.inner)}, var(--color-leaf) ${at(z.inner)}, var(--color-leaf) ${at(z.outer)}, #3f5f86 ${at(z.outer)}, #324766)`;
+}
+
+function useOrbitTuning() {
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => { clearTimeout(timer.current); useUi.getState().setTuningOrbit(false); }, []);
+  return {
+    start: () => {
+      clearTimeout(timer.current);
+      const ui = useUi.getState();
+      if (!ui.tuningOrbit) ui.setTuningOrbit(true);
+      if (ui.view === 'planet') ui.setView('system'); // step back to see the whole orbit
+      timer.current = setTimeout(() => useUi.getState().setTuningOrbit(false), 4000);
+    },
+    end: () => {
+      clearTimeout(timer.current);
+      timer.current = setTimeout(() => useUi.getState().setTuningOrbit(false), 1400);
+    },
+  };
+}
+
+function NameField({ planet }: { planet: Planet }) {
+  const [draft, setDraft] = useState(planet.name);
+  const update = useUniverse((s) => s.updatePlanet);
+  useEffect(() => setDraft(planet.name), [planet.id, planet.name]);
+  const commit = () => {
+    const name = draft.trim();
+    if (name) update(planet.id, { name });
+    else setDraft(planet.name);
+  };
+  return (
+    <input
+      aria-label="Planet name"
+      value={draft}
+      maxLength={24}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+      className="h-11 w-full min-w-0 rounded-lg border border-transparent bg-transparent px-2 font-display text-[27px] leading-none hover:border-line focus:border-star focus:outline-none"
+    />
+  );
+}
+
+export function PlanetHeading({ planet }: { planet: Planet }) {
+  const unlocked = useMissions((s) => s.unlocked);
+  const changeType = useUniverse((s) => s.changeType);
+  return (
+    <div className="min-w-0 flex-1">
+      <NameField planet={planet} />
+      <select
+        aria-label="Planet type"
+        value={planet.type}
+        onChange={(e) => changeType(planet.id, e.target.value as PlanetType)}
+        className="h-11 max-w-full rounded-lg border border-transparent bg-ink px-1.5 text-soft hover:border-line hover:text-paper"
+      >
+        {(Object.keys(TYPE_INFO) as PlanetType[]).map((t) => (
+          <option key={t} value={t} disabled={!unlocked.includes(t) && t !== planet.type}>
+            {TYPE_INFO[t].label}{unlocked.includes(t) ? '' : ' (locked)'}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+export function Conditions({ planet }: { planet: Planet }) {
+  const state = environmentState(planet);
+  const score = habitabilityScore(planet);
+  const { label, note } = ENVIRONMENT_COPY[state];
+  return (
+    <section aria-label="Conditions">
+      <div className="flex items-end justify-between gap-4">
+        <div className="min-w-0">
+          <p className={`font-display text-xl leading-tight ${STATE_COLOR[state]}`} data-testid="env-state">{label}</p>
+          <p className="mt-1 text-sm text-soft">{planet.type === 'gas' ? 'No solid ground, only weather.' : note}</p>
+        </div>
+        <p className="font-display text-[34px] leading-none tabular-nums" data-testid="temperature">
+          {Math.round(surfaceTemperature(planet))}°<span className="text-xl">C</span>
+        </p>
+      </div>
+      <div className="mt-3">
+        <div className="flex justify-between text-sm">
+          <span className="text-soft">Habitability</span>
+          <span className="tabular-nums"><span data-testid="habitability">{score}</span> of 100</span>
+        </div>
+        <div className="mt-1.5 h-[5px] overflow-hidden rounded-full bg-raised-2" role="meter" aria-label="Habitability" aria-valuenow={score} aria-valuemin={0} aria-valuemax={100}>
+          <div className="h-full origin-left rounded-full bg-leaf transition-transform duration-500" style={{ transform: `scaleX(${score / 100})` }} />
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function Terraforming({ planet, guide }: { planet: Planet; guide: boolean }) {
+  const water = canAddWater(planet);
+  const life = canSeedLife(planet);
+  const paused = useUniverse((s) => s.paused);
+  const filling = planet.waterTarget > planet.water + 0.005;
+  const growing = planet.lifeSeeded && planet.life < 1;
+  if (planet.type === 'gas') return null;
+  const message = paused && (filling || growing)
+    ? 'Time is paused. Press play to let it unfold.'
+    : filling ? `Oceans forming, ${Math.round(planet.water * 100)}% covered.`
+    : growing ? `Life is spreading, ${Math.round(planet.life * 100)}% settled.`
+    : planet.life >= 1 ? 'Life has settled everywhere it can.'
+    : !water.ok && planet.water < 0.3 ? water.reason
+    : !life.ok ? life.reason : 'Ready for life.';
+  return (
+    <section aria-label="Terraforming" className={guide ? 'guide -m-2 p-2' : ''}>
+      <div className="grid grid-cols-2 gap-2">
+        <Button icon={<Droplets size={17} />} disabled={!water.ok} tone={water.ok ? 'primary' : 'plain'} className="px-2" onClick={() => addWaterTo(planet.id)}>Add water</Button>
+        <Button icon={<Sprout size={17} />} disabled={!life.ok} tone={life.ok ? 'primary' : 'plain'} className="px-2" onClick={() => seedLifeOn(planet.id)}>Seed life</Button>
+      </div>
+      <p className="mt-2 text-sm text-soft" aria-live="polite">{message}</p>
+    </section>
+  );
+}
+
+export function PlanetControls({ planet }: { planet: Planet }) {
+  const update = useUniverse((s) => s.updatePlanet);
+  const view = useUi((s) => s.view);
+  const setView = useUi((s) => s.setView);
+  const { highlight, planetId } = useMissionStep();
+  const guided = planetId === planet.id ? highlight : null;
+  const tuning = useOrbitTuning();
+  const root = useRef<HTMLDivElement>(null);
+  const sheet = useUi((s) => s.sheet);
+  useEffect(() => {
+    if (!guided || sheet === 'collapsed') return;
+    // After the sheet has finished opening, bring the control the mission needs into view.
+    const t = setTimeout(() => root.current?.querySelector('.guide')?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 380);
+    return () => clearTimeout(t);
+  }, [guided, sheet]);
+  const [confirming, setConfirming] = useState(false);
+  useEffect(() => setConfirming(false), [planet.id]);
+  const set = (patch: Partial<Planet>) => update(planet.id, patch);
+  const solid = planet.type !== 'gas';
+
+  return (
+    <div ref={root} className="flex flex-col gap-6">
+      <Conditions planet={planet} />
+      <Terraforming planet={planet} guide={guided === 'terraform'} />
+
+      <section aria-label="Orbit">
+        <div className="mb-2 flex items-center justify-between">
+          <h3 className="text-lg">Orbit</h3>
+          <Button
+            tone="quiet"
+            className="-mr-3 px-3 text-sm"
+            icon={view === 'planet' ? <Orbit size={16} /> : <ZoomIn size={16} />}
+            onClick={() => setView(view === 'planet' ? 'system' : 'planet')}
+          >
+            {view === 'planet' ? 'See whole system' : 'Move in close'}
+          </Button>
+        </div>
+        <div className="flex flex-col gap-2">
+          <Slider
+            label="Orbital distance" value={planet.distance} range={LIMITS.distance} display={`${planet.distance.toFixed(2)} AU`}
+            track={climateTrack(planet.atmosphere)} guide={guided === 'distance'}
+            onChange={(distance) => set({ distance })} onAdjustStart={tuning.start} onAdjustEnd={tuning.end}
+          />
+          <Slider
+            label="Eccentricity" value={planet.eccentricity} range={LIMITS.eccentricity}
+            display={planet.eccentricity < 0.02 ? 'Circular' : planet.eccentricity.toFixed(2)}
+            onChange={(eccentricity) => set({ eccentricity })} onAdjustStart={tuning.start} onAdjustEnd={tuning.end}
+          />
+        </div>
+      </section>
+
+      <section aria-label="World">
+        <h3 className="mb-2 text-lg">World</h3>
+        <div className="flex flex-col gap-2">
+          <Slider label="Size" value={planet.radius} range={LIMITS.radius} display={`${Math.round(planet.radius * 6400).toLocaleString('en')} km`} onChange={(radius) => set({ radius })} />
+          {solid && (
+            <Slider label="Water" value={planet.water} range={LIMITS.water} display={`${Math.round(planet.water * 100)}%`} onChange={(water) => set({ water, waterTarget: water })} />
+          )}
+          <fieldset>
+            <legend className="mb-1 text-soft">Surface colour</legend>
+            <div className="-mx-1.5 flex flex-wrap">
+              {SWATCHES[planet.type].map((c) => (
+                <button
+                  key={c} type="button" aria-label={`Colour ${c}`} aria-pressed={planet.color === c}
+                  onClick={() => set({ color: c })} className="grid size-11 place-items-center rounded-full"
+                >
+                  <span className={`size-7 rounded-full transition-shadow ${planet.color === c ? 'shadow-[0_0_0_3px_var(--color-ink),0_0_0_5px_var(--color-paper)]' : ''}`} style={{ background: c }} />
+                </button>
+              ))}
+              <label className="grid size-11 place-items-center" title="Custom colour">
+                <span className="relative grid size-7 place-items-center overflow-hidden rounded-full border border-dashed border-soft text-soft focus-within:outline-2 focus-within:outline-star">
+                  <Plus size={14} />
+                  <input type="color" aria-label="Custom colour" value={planet.color} onChange={(e) => set({ color: e.target.value })} className="absolute inset-0 size-full cursor-pointer opacity-0" />
+                </span>
+              </label>
+            </div>
+          </fieldset>
+          <Toggle label="Rings" checked={planet.rings} onChange={(rings) => set({ rings })} />
+          <div className="flex min-h-11 items-center justify-between">
+            <span className="text-soft">Moons</span>
+            <div className="flex items-center rounded-xl bg-raised">
+              <IconButton label="Remove a moon" disabled={planet.moons === 0} className="disabled:opacity-35" onClick={() => set({ moons: planet.moons - 1 })}><Minus size={16} /></IconButton>
+              <span className="w-6 text-center tabular-nums" data-testid="moon-count">{planet.moons}</span>
+              <IconButton label="Add a moon" disabled={planet.moons === MAX_MOONS} className="disabled:opacity-35" onClick={() => set({ moons: planet.moons + 1 })}><Plus size={16} /></IconButton>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <details className="group border-t border-line pt-2">
+        <summary className="flex min-h-11 list-none items-center justify-between font-display text-lg">
+          Air and motion <Plus size={17} className="text-soft transition-transform group-open:rotate-45" />
+        </summary>
+        <div className="flex flex-col gap-2 pt-1">
+          <Slider label="Atmosphere" value={planet.atmosphere} range={LIMITS.atmosphere} display={planet.atmosphere < 0.05 ? 'None' : `${Math.round(planet.atmosphere * 100)}%`} onChange={(atmosphere) => set({ atmosphere })} />
+          <Slider label="Orbital speed" value={planet.orbitSpeed} range={LIMITS.orbitSpeed} step={0.05} display={`${planet.orbitSpeed.toFixed(2)}×`} onChange={(orbitSpeed) => set({ orbitSpeed })} />
+          <Slider label="Rotation" value={planet.rotationSpeed} range={LIMITS.rotationSpeed} display={planet.rotationSpeed < 0.01 ? 'Still' : `${(planet.rotationSpeed / 0.16).toFixed(1)}×`} onChange={(rotationSpeed) => set({ rotationSpeed })} />
+        </div>
+      </details>
+
+      <div className="border-t border-line pt-4">
+        {confirming ? (
+          <div className="flex items-center gap-2">
+            <span className="mr-auto text-sm text-soft">Delete {planet.name}?</span>
+            <Button tone="quiet" className="px-3" onClick={() => setConfirming(false)}>Keep</Button>
+            <Button tone="danger" className="px-3" onClick={() => removeWorld(planet.id)}>Delete</Button>
+          </div>
+        ) : (
+          <Button tone="quiet" className="-ml-4 text-soft" icon={<Trash2 size={16} />} onClick={() => setConfirming(true)}>Delete planet</Button>
+        )}
+        <p className="mt-3 text-xs text-soft">Habitability here is a simplified game rule, not a scientific prediction.</p>
+      </div>
+    </div>
+  );
+}
+
+export function InspectorPortrait({ planetId, className }: { planetId: string; className: string }) {
+  return <PlanetPortrait key={planetId} planetId={planetId} resolution={320} live className={className} />;
+}

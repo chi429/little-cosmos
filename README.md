@@ -1,1 +1,78 @@
-# little-cosmos
+# Little Cosmos — Planet Playground
+
+A relaxing 3D sandbox where you build a miniature solar system and bring its worlds to life. It runs entirely in the browser: no account, no backend, no downloads.
+
+![The Daydream System](docs/screenshots/desktop-system.jpg)
+
+## Play
+
+- **Discovery** guides you through *First Life*: create a scorched rock called Nova, find it a mild orbit, fill its seas, and seed life until it covers the land. Finishing unlocks the Bloom world.
+- **Free Play** has no goals. Keep up to twelve worlds and change anything about them.
+
+| | Desktop | Phone |
+| --- | --- | --- |
+| Look around | Drag | One finger |
+| Zoom | Scroll | Pinch |
+| Visit a world | Click it, or pick it from the list | Tap it, or pick it from the list |
+| Resize the inspector | – | Drag its handle: peek, half, full |
+
+Shortcuts: `Space` pauses, `O` shows orbits, `H` shows the habitable zone, `R` resets the camera.
+
+### How a world comes alive
+
+1. **Temperature** depends on distance from the star and thickness of the air. Life needs 0 to 45°C.
+2. **Water** fills gradually once a world is mild. Rising seas thicken a thin sky, which warms it a little.
+3. **Life** spreads from the shores while conditions hold, and fades if they don't.
+
+Orbits are guided ellipses that follow Kepler's third law. Worlds don't pull on each other. Temperature and habitability are simplified game rules, not scientific predictions.
+
+![Life spreading on Nova](docs/screenshots/desktop-life.jpg)
+![Little Cosmos on a phone](docs/screenshots/phone.jpg)
+
+## Saving
+
+The game autosaves in your browser. **Save** also keeps one manual save or exports a JSON file. **Load** opens either one and can bring back the universe you last replaced. Files carry a format version and are validated before anything changes.
+
+## Develop
+
+Needs Node 20.19 or newer.
+
+```bash
+npm install
+npm run dev        # http://localhost:5173
+npm run build      # typecheck, then build to dist/
+npm run test       # simulation, mission and save tests
+npm run test:e2e   # full play-through in Chrome (must be installed)
+```
+
+`SHOTS=some/folder npm run test:e2e` also saves screenshots of each stage.
+
+### Layout
+
+```
+src/
+  simulation/   Orbits, climate, terraforming. No React, no Three.js.
+  missions/     Mission engine and definitions
+  store/        Zustand stores: universe, missions, interface, settings
+  persistence/  Versioned save schema and swappable storage adapter
+  scene/        Three.js world: planets, stars, orbits, effects, camera
+  shaders/      GLSL
+  audio/        Synthesised sound
+  components/   ui/ primitives, game/ panels, mobile/ bottom sheet
+  app/          Shell, player actions, game director
+```
+
+- **Terrain** is baked once per world into a cubemap. Sea level, ice, clouds and plants are thresholds over it in the shader, so every edit animates without re-baking.
+- **A mission** is a list of conditions on the universe. The current step is the first one not yet true, so undoing something moves you back. To add a mission, write a definition like [`firstLife.ts`](src/missions/firstLife.ts) and register it in [`catalog.ts`](src/missions/catalog.ts).
+- **Cloud saves** would be a new `PersistenceAdapter`; see [`adapter.ts`](src/persistence/adapter.ts).
+
+## Deploy
+
+The build is a static site with relative paths, so it works from any folder.
+
+- **GitHub Pages**: in *Settings → Pages*, set the source to *GitHub Actions*. Then run the *Deploy to GitHub Pages* workflow from the Actions tab.
+- **Vercel**: import the repository. `vercel.json` has the settings.
+
+## Assets
+
+Every planet, sky, icon emblem and sound is generated in code. Fonts and libraries are listed in [docs/ASSETS.md](docs/ASSETS.md).

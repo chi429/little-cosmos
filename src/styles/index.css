@@ -1,0 +1,105 @@
+@import 'tailwindcss';
+@import '@fontsource/marcellus/latin-400.css';
+@import '@fontsource-variable/instrument-sans';
+
+@theme {
+  --font-display: 'Marcellus', 'Palatino Linotype', serif;
+  --font-sans: 'Instrument Sans Variable', 'Helvetica Neue', sans-serif;
+
+  /* Night ink, chart paper, starlight */
+  --color-void: #04060c;
+  --color-ink: #0b101b;
+  --color-raised: #161d2b;
+  --color-raised-2: #212a3b;
+  --color-paper: #f3ead7;
+  --color-soft: #b9b5a8;
+  --color-star: #f2c879;
+  --color-leaf: #96d0a4;
+  --color-hot: #f1936a;
+  --color-cold: #8fbdea;
+  --color-line: rgb(243 234 215 / 0.13);
+}
+
+@layer base {
+  html, body, #root { height: 100%; overflow: hidden; overscroll-behavior: none; }
+  body {
+    background: var(--color-void);
+    color: var(--color-paper);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  input, textarea { -webkit-user-select: text; user-select: text; }
+  button, summary, label, select { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  :focus-visible { outline: 2px solid var(--color-star); outline-offset: 2px; }
+  h1, h2, h3 { font-family: var(--font-display); font-weight: 400; text-wrap: balance; }
+  p { text-wrap: pretty; }
+}
+
+@layer components {
+  .panel {
+    background: var(--color-ink);
+    border: 1px solid var(--color-line);
+    border-radius: 18px;
+    box-shadow: 0 18px 50px rgb(0 0 0 / 0.45);
+  }
+  .scroll-quiet { scrollbar-width: thin; scrollbar-color: rgb(243 234 215 / 0.22) transparent; }
+  .no-bar { scrollbar-width: none; }
+  .no-bar::-webkit-scrollbar { display: none; }
+}
+
+/* ---- range input: 44px target, slim track ---- */
+.range {
+  appearance: none; width: 100%; height: 44px; background: transparent; margin: 0; cursor: pointer;
+  touch-action: pan-y;
+}
+.range:focus-visible { outline: none; }
+.range::-webkit-slider-runnable-track {
+  height: 5px; border-radius: 3px;
+  background: var(--track, linear-gradient(90deg, var(--color-paper) var(--fill), var(--color-raised-2) var(--fill)));
+}
+.range::-moz-range-track {
+  height: 5px; border-radius: 3px;
+  background: var(--track, linear-gradient(90deg, var(--color-paper) var(--fill), var(--color-raised-2) var(--fill)));
+}
+.range::-webkit-slider-thumb {
+  appearance: none; width: 22px; height: 22px; margin-top: -8.5px; border-radius: 50%;
+  background: var(--color-paper); border: 5px solid var(--color-ink); box-shadow: 0 0 0 1.5px var(--color-paper);
+  transition: transform 0.15s ease-out;
+}
+.range::-moz-range-thumb {
+  width: 12px; height: 12px; border-radius: 50%;
+  background: var(--color-paper); border: 5px solid var(--color-ink); box-shadow: 0 0 0 1.5px var(--color-paper);
+}
+.range:active::-webkit-slider-thumb { transform: scale(1.18); }
+.range:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px var(--color-star); }
+.range:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 3px var(--color-star); }
+
+/* ---- guidance: a warm outline that breathes ---- */
+.guide { border-radius: 14px; animation: guide 2.2s ease-in-out infinite; }
+@keyframes guide {
+  0%, 100% { box-shadow: 0 0 0 1.5px rgb(242 200 121 / 0.85), 0 0 0 5px rgb(242 200 121 / 0); }
+  50% { box-shadow: 0 0 0 1.5px rgb(242 200 121 / 1), 0 0 0 7px rgb(242 200 121 / 0.16); }
+}
+
+/* ---- dialogs ---- */
+dialog { color: inherit; }
+dialog::backdrop { background: rgb(4 6 12 / 0.66); }
+dialog[open] { animation: rise 0.32s cubic-bezier(0.2, 0.8, 0.2, 1); }
+@keyframes rise { from { opacity: 0; transform: translateY(14px); } }
+
+.fade-up { animation: fade-up 1s cubic-bezier(0.16, 0.9, 0.3, 1) both; }
+@keyframes fade-up { from { opacity: 0; transform: translateY(18px); } }
+.settle { animation: settle 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes settle { from { opacity: 0; transform: translateY(8px); } }
+.letterbox { animation: letterbox 1.2s cubic-bezier(0.3, 0.8, 0.2, 1) both; }
+@keyframes letterbox { from { transform: scaleY(0); } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}

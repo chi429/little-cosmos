@@ -1,0 +1,269 @@
+import { NOISE, OUTPUT, RING } from './noise';
+
+export const PLANET_VERTEX = /* glsl */ `
+varying vec3 vObj;varying vec3 vWorld;varying vec3 vNormalW;
+void main(){
+  vObj=position;
+  vec4 w=modelMatrix*vec4(position,1.);
+  vWorld=w.xyz;vNormalW=normalize(mat3(modelMatrix)*normal);
+  gl_Position=projectionMatrix*viewMatrix*w;
+}
+`;
+
+const COMMON = /* glsl */ `
+precision highp float;
+varying vec3 vObj;varying vec3 vWorld;varying vec3 vNormalW;
+uniform samplerCube uMap;uniform float uTime,uSeed,uEncode,uRings,uRadius,uAtmos,uTemp;
+uniform vec3 uColor,uCenter,uPole;
+const vec3 SUN=vec3(1.,.955,.88);
+${RING}
+vec3 rotY(vec3 p,float a){float c=cos(a),s=sin(a);return vec3(c*p.x+s*p.z,p.y,-s*p.x+c*p.z);}
+float ringShadow(vec3 L){
+  if(uRings<.01)return 1.;
+  float dn=dot(L,uPole);if(abs(dn)<1e-3)return 1.;
+  float t=dot(uCenter-vWorld,uPole)/dn;if(t<0.)return 1.;
+  float r=length(vWorld+L*t-uCenter)/uRadius;
+  return 1.-.78*uRings*ringDensity(r,uSeed);
+}
+`;
+
+export const SOLID_FRAGMENT = /* glsl */ `
+${COMMON}
+uniform float uWater,uLife,uBloom,uIce;
+uniform mat4 modelMatrix;
+${NOISE}
+float craterAmt;float sea;
+float heightAt(vec3 d){vec4 m=textureCube(uMap,d);return max(m.r+m.b*craterAmt,sea);}
+// Height that leaves a given fraction of the globe under water.
+float seaLevel(float w){w=clamp(w,0.,1.);return .5+.135*4.91*(pow(w,.14)-pow(1.-w,.14));}
+
+void main(){
+  vec3 d=normalize(vObj);
+  vec3 L=normalize(-vWorld);vec3 V=normalize(cameraPosition-vWorld);vec3 N=normalize(vNormalW);
+  vec4 m=textureCube(uMap,d);
+  float wet=smoothstep(0.,.35,uWater);
+  craterAmt=mix(.52,.03,wet)*(1.-.45*uAtmos);
+  sea=uWater<.002?-1.:seaLevel(uWater);
+  float raw=m.r+m.b*craterAmt;
+  float h=max(raw,sea);
+
+  // Close-up grain, faded out before it can alias.
+  float px=length(fwidth(d));
+  float grain=snoise(d*46.+uSeed)*smoothstep(.02,.004,px)+.6*snoise(d*110.)*smoothstep(.008,.0018,px);
+
+  vec3 T=normalize(cross(abs(d.y)>.98?vec3(1.,0.,0.):vec3(0.,1.,0.),d));vec3 B=cross(d,T);
+  float e=max(.0042,px);
+  vec2 g=vec2(heightAt(normalize(d+T*e))-h,heightAt(normalize(d+B*e))-h)/e;
+  float relief=mix(.2,.075,wet);
+  vec3 nO=normalize(d-(T*g.x+B*g.y)*relief);
+  vec3 n=normalize(mat3(modelMatrix)*nO);
+
+  // ---- bare ground
+  vec3 deep=uColor*vec3(.40,.34,.34);
+  vec3 high=mix(uColor,vec3(.93,.87,.79),.42);
+  float rel=clamp(raw,0.,1.);
+  vec3 land=mix(deep,uColor,smoothstep(.28,.52,rel));
+  land=mix(land,high,smoothstep(.54,.82,rel));
+  land=mix(land,land*vec3(1.22,.92,.72),smoothstep(.45,.8,m.g)*.75);
+  land*=mix(.72,1.18,smoothstep(.2,.8,m.g))*(1.+.13*grain);
+  land*=1.+m.b*craterAmt*1.8;
+
+  // ---- heat
+  float hot=smoothstep(42.,125.,uTemp);
+  land=mix(land,land*vec3(1.02,.66,.50)+vec3(.035,.004,0.),hot*.7);
+  float vein=smoothstep(.045,0.,abs(m.g-.47))*smoothstep(.5,.3,raw);
+  vec3 lava=vec3(2.6,.62,.10)*vein*smoothstep(88.,150.,uTemp)*(.75+.25*sin(uTime*.8+m.r*30.));
+
+  // ---- life
+  float lat=abs(d.y);
+  float shore=sea<0.?0.:1.-smoothstep(0.,.24,raw-sea);
+  float suit=clamp(.52*smoothstep(.18,.8,m.g)+.34*shore+.2*(1.-lat),0.,1.);
+  float edge=1.02-uLife*1.02;
+  float veg=smoothstep(edge-.05,edge+.09,suit)*(1.-smoothstep(.72,.86,raw))*smoothstep(0.,.06,uLife);
+  vec3 forest=mix(vec3(.035,.115,.045),vec3(.17,.30,.085),smoothstep(.3,.72,m.g+grain*.07));
+  vec3 petals=mix(vec3(.46,.12,.24),vec3(.95,.52,.60),smoothstep(.3,.78,m.g+grain*.1));
+  float patchy=smoothstep(.34,.62,m.g*.55+suit*.45+snoise(d*7.+uSeed)*.12);
+  vec3 green=mix(forest,petals,uBloom*patchy);
+  land=mix(land,green,veg*.94);
+
+  // ---- sea
+  float isSea=sea<0.?0.:smoothstep(-.004,.006,sea-raw);
+  float depth=sea-raw;
+  vec3 water=mix(vec3(.055,.34,.40),vec3(.012,.115,.24),smoothstep(0.,.10,depth));
+  water=mix(water,vec3(.004,.035,.105),smoothstep(.08,.34,depth));
+  water=mix(water,vec3(.05,.24,.20),uLife*.35*smoothstep(.09,0.,depth));
+  float beach=(1.-isSea)*(sea<0.?0.:smoothstep(.022,.004,raw-sea));
+  land=mix(land,mix(uColor,vec3(.86,.76,.56),.65),beach*.55*(1.-hot));
+  vec3 col=mix(land,water,isSea);
+
+  // ---- ice
+  float line=.88+(uTemp-20.)*.0165;
+  float moist=max(smoothstep(0.,.18,uWater),uIce);
+  float frost=smoothstep(-10.,-75.,uTemp)*.45*(1.-moist);
+  float iceN=lat+(m.g-.5)*.34+(raw-.5)*.3*(1.-isSea);
+  float ice=smoothstep(line-.03,line+.07,iceN)*moist;
+  float crack=smoothstep(.022,.0,abs(m.g-.5))+.6*smoothstep(.014,.0,abs(m.a-.52));
+  vec3 iceCol=mix(vec3(.23,.46,.60),vec3(.74,.84,.89),smoothstep(.36,.66,h+m.b*.12+grain*.02));
+  iceCol=mix(iceCol,iceCol*mix(vec3(1.),uColor,.7)*1.06,uIce);
+  iceCol=mix(iceCol,vec3(.10,.33,.47),crack*.6*mix(1.,.5,1.-isSea));
+  col=mix(col,iceCol,clamp(ice+frost*smoothstep(.35,.7,m.g),0.,1.));
+
+  // ---- clouds and their shadows
+  vec3 LO=normalize(L*mat3(modelMatrix));
+  float cover=smoothstep(.08,.5,uAtmos)*smoothstep(.02,.45,uWater);
+  float th=mix(.98,.50,cover);
+  float drift=uTime*.008;
+  float c1=textureCube(uMap,rotY(d,drift)).a;
+  float c2=textureCube(uMap,rotY(d,-drift*.6+2.1)).g;
+  vec3 dc=rotY(d,drift);
+  float wisp=snoise(dc*vec3(13.,19.,13.)+c1*3.)*.055*smoothstep(.05,.012,px)+snoise(dc*vec3(34.,48.,34.)+c1*5.)*.032*smoothstep(.02,.005,px);
+  float cloud=smoothstep(th-.05,th+.36,c1*.86+c2*.17+wisp)*smoothstep(0.,.1,cover);
+  cloud*=.55+.45*smoothstep(.1,.7,cloud);
+  float cs=textureCube(uMap,rotY(normalize(d+LO*.03),drift)).a;
+  float cloudShade=smoothstep(th,th+.34,cs*.86+c2*.17)*cover;
+
+  // ---- light
+  float nl=dot(n,L);float nlG=dot(N,L);
+  float soft=.10+.16*uAtmos;
+  float day=max(0.,nl)*smoothstep(-soft*.4,soft,nlG);
+  float glowDay=smoothstep(-soft,soft*1.6,nlG);
+  float shade=ringShadow(L);
+  vec3 lit=col*(SUN*day*1.85*shade*(1.-.55*cloudShade)+vec3(.010,.014,.024)*(1.+uAtmos));
+  vec3 H=normalize(L+V);
+  vec3 nSea=normalize(N+(snoise(d*70.+uTime*.05)*.012)*T);
+  float spec=pow(max(dot(nSea,H),0.),160.)*.85+pow(max(dot(nSea,H),0.),22.)*.12;
+  lit+=SUN*spec*isSea*(1.-ice)*day*shade*(1.-cloud);
+  float cl=smoothstep(-soft,.75,nlG+(c1-cs)*.55);
+  vec3 cloudCol=mix(vec3(.90,.62,.45),vec3(1.),smoothstep(0.,.35,nlG))*SUN*cl*1.28*shade+vec3(.006,.009,.016);
+  lit=mix(lit,cloudCol,cloud*.93);
+  lit+=lava*(1.-cloud);
+  // Living worlds glimmer faintly along the night shore.
+  lit+=mix(vec3(.05,.42,.34),vec3(.55,.18,.36),uBloom)*veg*shore*smoothstep(.12,-.15,nlG)
+      *smoothstep(.55,.8,m.g+grain*.1)*uLife*.32*(1.-cloud);
+
+  // ---- air
+  vec3 air=mix(vec3(.30,.55,1.),vec3(1.,.48,.22),hot);
+  air=mix(air,vec3(.62,.86,1.),uIce*.6);air=mix(air,vec3(.78,.60,1.),uBloom*.45);
+  float fres=pow(1.-max(dot(N,V),0.),3.2);
+  lit=mix(lit,air*glowDay*1.15,clamp(fres*uAtmos*1.15,0.,.85));
+  float dusk=exp(-pow(nlG/.16,2.));
+  lit+=vec3(.75,.26,.09)*dusk*uAtmos*.022;
+
+  gl_FragColor=vec4(lit,1.);
+  ${OUTPUT}
+}
+`;
+
+export const GAS_FRAGMENT = /* glsl */ `
+${COMMON}
+float hash1(float n){return fract(sin(n*78.233+uSeed)*43758.5453);}
+float n1(float x){float i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(hash1(i),hash1(i+1.),f);}
+void main(){
+  vec3 d=normalize(vObj);
+  vec3 L=normalize(-vWorld);vec3 V=normalize(cameraPosition-vWorld);vec3 N=normalize(vNormalW);
+  vec4 m=textureCube(uMap,d);
+  vec4 m2=textureCube(uMap,rotY(d,uTime*.006*(1.+d.y)));
+  float mixv=mix(m.r,m2.r,.35);
+  float y=d.y+mixv*.055+m.g*.012;
+  float band=.62*n1(y*7.5)+.27*n1(y*17.+4.)+.11*n1(y*41.+9.);
+  band=smoothstep(.22,.78,band+(m2.g)*.13+m.r*.07);
+  vec3 dark=uColor*vec3(.56,.36,.25);
+  vec3 light=mix(uColor,vec3(.98,.90,.76),.62);
+  vec3 col=mix(dark,uColor,smoothstep(0.,.5,band));
+  col=mix(col,light,smoothstep(.42,1.,band));
+  col=mix(col,col*vec3(1.16,.84,.66),smoothstep(.5,.8,n1(y*5.+20.))*.55);
+  col=mix(col,mix(uColor*vec3(.92,.50,.34),light,smoothstep(.3,1.1,m.b)),clamp(abs(m.b),0.,1.)*.62);
+  col*=.94+.12*m.a+m.g*.10;
+  col=mix(col,uColor*vec3(.62,.66,.72),smoothstep(.74,.98,abs(d.y))*.6);
+  float nl=dot(N,L);
+  float day=smoothstep(-.10,1.05,nl)*1.18;
+  float shade=ringShadow(L);
+  float mu=max(dot(N,V),0.);
+  vec3 lit=col*(SUN*day*1.22*shade+vec3(.010,.012,.02))*mix(.55,1.,pow(mu,.55));
+  vec3 air=mix(uColor,vec3(1.,.86,.66),.5);
+  lit+=air*pow(1.-mu,3.)*smoothstep(-.12,.4,nl)*.42*uAtmos*mix(.5,1.,shade);
+  lit+=vec3(.7,.25,.08)*exp(-pow(nl/.14,2.))*.05;
+  gl_FragColor=vec4(lit,1.);
+  ${OUTPUT}
+}
+`;
+
+/** Glow outside the limb, from how close each view ray passes to the world. */
+export const ATMOSPHERE_FRAGMENT = /* glsl */ `
+precision highp float;
+varying vec3 vWorld;
+uniform vec3 uCenter,uAir;uniform float uRadius,uShell,uDensity,uEncode;
+void main(){
+  vec3 V=normalize(vWorld-cameraPosition);
+  vec3 oc=uCenter-cameraPosition;
+  vec3 near=cameraPosition+V*dot(oc,V);
+  vec3 off=near-uCenter;
+  float alt=clamp((length(off)/uRadius-1.)/(uShell-1.),0.,1.);
+  float a=(exp(-alt*6.5)*.9+exp(-alt*2.2)*.14)*(1.-alt)*(1.-alt);
+  float nl=dot(normalize(off),normalize(-uCenter));
+  float lit=smoothstep(-.55,.75,nl);
+  vec3 c=mix(uAir*vec3(1.35,.62,.42),uAir,smoothstep(-.25,.45,nl));
+  gl_FragColor=vec4(c*a*lit*uDensity*.85,1.);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}
+`;
+
+export const RING_VERTEX = /* glsl */ `
+varying vec2 vPos;varying vec3 vWorld;
+void main(){vPos=position.xy;vec4 w=modelMatrix*vec4(position,1.);vWorld=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}
+`;
+export const RING_FRAGMENT = /* glsl */ `
+precision highp float;
+varying vec2 vPos;varying vec3 vWorld;
+uniform vec3 uCenter,uColor;uniform float uRadius,uRings,uSeed,uEncode;
+${RING}
+void main(){
+  float r=length(vPos);
+  float reveal=smoothstep(0.,.2,uRings*1.25-(r-RING_IN)/(RING_OUT-RING_IN));
+  float dens=ringDensity(r,uSeed)*reveal;
+  if(dens<.004)discard;
+  vec3 L=normalize(-uCenter);vec3 v=vWorld-uCenter;
+  float along=dot(v,L);float off=length(v-L*along)/uRadius;
+  float shadow=along<0.?smoothstep(.97,1.03,off):1.;
+  float t=(r-RING_IN)/(RING_OUT-RING_IN);
+  vec3 ice=mix(uColor*vec3(1.,.93,.84),vec3(1.,.93,.80),.34);
+  vec3 col=mix(ice*vec3(.60,.48,.40),ice,ringNoise(t*17.+uSeed));
+  col=mix(col,ice*vec3(.72,.74,.82),smoothstep(.7,1.,t)*.6);
+  // Light scattering forward through the ice when looking towards the star.
+  float fwd=pow(max(dot(normalize(vWorld-cameraPosition),L),0.),5.);
+  vec3 lit=col*(.72+fwd*.8)*mix(.035,1.,shadow);
+  gl_FragColor=vec4(lit,clamp(dens*1.12,0.,.95));
+  ${OUTPUT}
+}
+`;
+
+export const MOON_VERTEX = /* glsl */ `
+attribute vec4 aParent;attribute vec3 aTint;
+varying vec3 vObj;varying vec3 vWorld;varying vec3 vNormalW;varying vec4 vParent;varying vec3 vTint;
+void main(){
+  vObj=position;vParent=aParent;vTint=aTint;
+  mat4 M=modelMatrix*instanceMatrix;vec4 w=M*vec4(position,1.);
+  vWorld=w.xyz;vNormalW=normalize(mat3(M)*normal);
+  gl_Position=projectionMatrix*viewMatrix*w;
+}
+`;
+export const MOON_FRAGMENT = /* glsl */ `
+precision highp float;
+varying vec3 vObj;varying vec3 vWorld;varying vec3 vNormalW;varying vec4 vParent;varying vec3 vTint;
+uniform samplerCube uMap;uniform float uEncode;
+float hgt(vec3 d){vec4 m=textureCube(uMap,d);return m.r*.5+m.b*.55;}
+void main(){
+  vec3 d=normalize(vObj);vec3 L=normalize(-vWorld);vec3 N=normalize(vNormalW);
+  vec4 m=textureCube(uMap,d);
+  vec3 T=normalize(cross(abs(d.y)>.98?vec3(1.,0.,0.):vec3(0.,1.,0.),d));vec3 B=cross(d,T);
+  float e=max(.008,length(fwidth(d)));float h=hgt(d);
+  vec2 g=vec2(hgt(normalize(d+T*e))-h,hgt(normalize(d+B*e))-h)/e;
+  vec3 n=normalize(N-(T*g.x+B*g.y)*.3);
+  vec3 v=vWorld-vParent.xyz;float along=dot(v,L);float off=length(v-L*along)/vParent.w;
+  float eclipse=along<0.?smoothstep(.9,1.08,off):1.;
+  vec3 col=vTint*mix(.42,1.05,smoothstep(.3,.7,m.r))*(1.+m.b*.9);
+  gl_FragColor=vec4(col*(max(dot(n,L),0.)*2.*eclipse+.012),1.);
+  ${OUTPUT}
+}
+`;

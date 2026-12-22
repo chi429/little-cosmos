@@ -1,0 +1,14 @@
+import { useCallback } from 'react';
+import { sound } from '../audio/engine';
+import { useUi } from '../store/uiStore';
+import { useUniverse } from '../store/universeStore';
+
+/** Select a world and glide the camera to it. */
+export function focusPlanet(id: string) {
+  useUniverse.getState().select(id);
+  const ui = useUi.getState();
+  if (ui.sheet === 'collapsed') ui.setSheet('half');
+  ui.setView('planet');
+  sound.select();
+}
+export const useFocusPlanet = () => useCallback(focusPlanet, []);

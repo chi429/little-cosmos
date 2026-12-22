@@ -1,0 +1,84 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { PersistenceAdapter, Slot } from '../../src/persistence/adapter';
+import {
+  captureSave, exportJson, importJson, resetUniverse, restore, saveTo, setPersistenceAdapter,
+} from '../../src/persistence/saveManager';
+import { parseSave } from '../../src/persistence/schema';
+import { initialMissions, useMissions } from '../../src/store/missionStore';
+import { initialUniverse, useUniverse } from '../../src/store/universeStore';
+
+class MemoryAdapter implements PersistenceAdapter {
+  data = new Map<Slot, string>();
+  async read(slot: Slot) {
+    const raw = this.data.get(slot);
+    return raw ? JSON.parse(raw) : null;
+  }
+  async write(slot: Slot, d: unknown) {
+    this.data.set(slot, JSON.stringify(d));
+  }
+  async remove(slot: Slot) {
+    this.data.delete(slot);
+  }
+}
+
+beforeEach(() => {
+  setPersistenceAdapter(new MemoryAdapter());
+  useUniverse.getState().replace(initialUniverse());
+  useMissions.getState().replace(initialMissions());
+});
+
+describe('saves', () => {
+  it('round-trips everything through JSON', async () => {
+    const u = useUniverse.getState();
+    u.setName('Test Sky');
+    u.updatePlanet('maris', { moons: 3, rings: true, life: 0.5, lifeSeeded: true, eccentricity: 0.3 });
+    u.setSpeed(3);
+    useMissions.setState({ unlocked: ['rocky', 'ocean', 'gas', 'ice', 'bloom'], discoveries: ['first-life'], completed: ['first-life'] });
+    const before = captureSave();
+    const { json, filename } = exportJson();
+    expect(filename).toBe('test-sky.json');
+    await resetUniverse('empty');
+    expect(useUniverse.getState().planets).toHaveLength(0);
+    await importJson(json);
+    const after = captureSave();
+    expect({ ...after, savedAt: '' }).toEqual({ ...before, savedAt: '' });
+  });
+
+  it('can undo a reset', async () => {
+    useUniverse.getState().setName('Precious');
+    await resetUniverse('empty');
+    expect(await restore('previous')).toBe(true);
+    expect(useUniverse.getState().name).toBe('Precious');
+  });
+
+  it('restores a manual save', async () => {
+    await saveTo('manual');
+    useUniverse.getState().removePlanet('ember');
+    await restore('manual');
+    expect(useUniverse.getState().planets).toHaveLength(4);
+  });
+
+  it('rejects files it cannot trust and leaves the universe alone', async () => {
+    const good = captureSave();
+    const bad: unknown[] = [
+      null, [], {}, { format: 'other' },
+      { ...good, version: 99 },
+      { ...good, universe: {} },
+      { ...good, universe: { ...good.universe, planets: [{ type: 'cheese' }] } },
+      { ...good, universe: { ...good.universe, planets: Array(13).fill(good.universe.planets[0]) } },
+    ];
+    for (const b of bad) expect(() => parseSave(b)).toThrow();
+    await expect(importJson('not json')).rejects.toThrow('valid JSON');
+    expect(useUniverse.getState().planets).toHaveLength(4);
+  });
+
+  it('clamps out-of-range numbers', () => {
+    const s = captureSave();
+    const p = { ...s.universe.planets[0]!, radius: 999, moons: 50, color: 'url(x)', distance: NaN };
+    const out = parseSave({ ...s, universe: { ...s.universe, planets: [p] } }).universe.planets[0]!;
+    expect(out.radius).toBe(2.4);
+    expect(out.moons).toBe(3);
+    expect(out.color).toMatch(/^#/);
+    expect(Number.isFinite(out.distance)).toBe(true);
+  });
+});

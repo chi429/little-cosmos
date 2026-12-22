@@ -1,0 +1,63 @@
+import { Plus, Sprout } from 'lucide-react';
+import { useEffect, useRef } from 'react';
+import { focusPlanet } from '../../hooks/useFocusPlanet';
+import { MAX_PLANETS, TYPE_INFO } from '../../simulation/planetFactory';
+import { useMissionStep } from '../../hooks/useMissionStep';
+import { useUi } from '../../store/uiStore';
+import { useUniverse } from '../../store/universeStore';
+import { PlanetPortrait } from '../ui/PlanetPortrait';
+
+export function PlanetNavigator({ compact }: { compact?: boolean }) {
+  const planets = useUniverse((s) => s.planets);
+  const selectedId = useUniverse((s) => s.selectedId);
+  const open = useUi((s) => s.open);
+  const { step, planetId, status } = useMissionStep();
+  const list = useRef<HTMLUListElement>(null);
+
+  useEffect(() => {
+    list.current?.querySelector(`[data-id="${selectedId}"]`)?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
+  }, [selectedId, planets.length]);
+
+  return (
+    <nav aria-label="Planets" className="flex min-w-0 items-stretch">
+      <ul ref={list} className="no-bar flex min-w-0 touch-pan-x overflow-x-auto overscroll-x-contain p-1.5">
+        {planets.map((p) => {
+          const selected = p.id === selectedId;
+          const guided = status === 'active' && step?.id === 'select' && planetId === p.id;
+          return (
+            <li key={p.id} data-id={p.id}>
+              <button
+                type="button"
+                aria-pressed={selected}
+                aria-label={`Select ${p.name}, ${TYPE_INFO[p.type].label}${p.life > 0.01 ? ', life present' : ''}`}
+                onClick={() => focusPlanet(p.id)}
+                className={`relative flex items-center rounded-xl transition-colors ${compact ? 'w-[70px] flex-col px-1 py-1.5' : 'gap-2 py-1 pr-3.5 pl-1.5'} ${selected ? 'bg-raised-2' : 'hover:bg-raised'} ${guided ? 'guide' : ''}`}
+              >
+                <PlanetPortrait planetId={p.id} resolution={112} className={compact ? 'size-11' : 'size-13'} />
+                <span className={`min-w-0 ${compact ? 'w-full text-center' : 'text-left'}`}>
+                  <span className={`block truncate ${compact ? 'text-[13px]' : 'max-w-28 leading-tight'}`}>{p.name}</span>
+                  {!compact && <span className="block text-[13px] leading-tight whitespace-nowrap text-soft">{TYPE_INFO[p.type].label}</span>}
+                </span>
+                {p.life > 0.01 && (
+                  <span className={`absolute grid size-[18px] place-items-center rounded-full bg-leaf text-void ${compact ? 'top-1 right-2.5' : 'top-1 left-11'}`} title="Life present"><Sprout size={12} strokeWidth={2.5} /></span>
+                )}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      <div className="flex shrink-0 items-center border-l border-line p-1.5">
+        <button
+          type="button"
+          onClick={() => open('add-planet')}
+          disabled={planets.length >= MAX_PLANETS}
+          aria-label="Add a planet"
+          title={planets.length >= MAX_PLANETS ? 'The system is full' : 'Add a planet'}
+          className={`flex h-full min-h-13 items-center justify-center rounded-xl text-star hover:bg-raised disabled:text-soft/50 ${compact ? 'w-12' : 'gap-2 px-4'}`}
+        >
+          <Plus size={20} />{!compact && <span className="whitespace-nowrap">Add planet</span>}
+        </button>
+      </div>
+    </nav>
+  );
+}

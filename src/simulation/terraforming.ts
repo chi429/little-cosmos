@@ -1,0 +1,89 @@
+import type { Planet } from '../types/planet';
+import { clamp } from '../utils/math';
+import {
+  MIN_AIR_FOR_LIFE,
+  MIN_WATER_FOR_LIFE,
+  isTemperate,
+  surfaceTemperature,
+} from './habitability';
+
+export const WATER_FILL_TARGET = 0.6;
+/** Simulation seconds for an empty world to fill completely. */
+const WATER_SECONDS = 14;
+const LIFE_SECONDS = 38;
+const STABILITY_SECONDS = 20;
+const OCEAN_AIR = 0.45;
+
+export interface Check {
+  ok: boolean;
+  reason: string;
+}
+const yes: Check = { ok: true, reason: '' };
+const no = (reason: string): Check => ({ ok: false, reason });
+
+export function canAddWater(p: Planet): Check {
+  if (p.type === 'gas') return no('A gas giant has no surface to hold an ocean.');
+  if (p.water >= 0.5) return no('Oceans already cover this world.');
+  if (p.waterTarget >= WATER_FILL_TARGET) return no('Oceans are already forming.');
+  const t = surfaceTemperature(p);
+  if (t > 45) return no('Too hot. Water would boil away.');
+  if (t < 0) return no('Too cold. Water would freeze.');
+  return yes;
+}
+
+export function canSeedLife(p: Planet): Check {
+  if (p.type === 'gas') return no('A gas giant has no surface to live on.');
+  if (p.lifeSeeded) return no('Life has already been seeded.');
+  if (p.water < MIN_WATER_FOR_LIFE) return no('Life needs oceans first.');
+  if (!isTemperate(surfaceTemperature(p))) return no('Bring the temperature to 0–45°C first.');
+  if (p.atmosphere < MIN_AIR_FOR_LIFE) return no('The air is too thin.');
+  return yes;
+}
+
+export const addWater = (p: Planet): Planet =>
+  canAddWater(p).ok ? { ...p, waterTarget: WATER_FILL_TARGET } : p;
+
+export const seedLife = (p: Planet): Planet =>
+  canSeedLife(p).ok ? { ...p, lifeSeeded: true, life: 0.02 } : p;
+
+const approach = (v: number, target: number, step: number) =>
+  Math.abs(target - v) <= step ? target : v + Math.sign(target - v) * step;
+
+/**
+ * Advance one world's climate. Returns the same object when nothing changed so
+ * callers can skip updates.
+ */
+export function stepEnvironment(p: Planet, dt: number): Planet {
+  if (dt <= 0) return p;
+  const temperate = isTemperate(surfaceTemperature(p));
+
+  const water = approach(p.water, p.waterTarget, dt / WATER_SECONDS);
+  // Rising oceans release vapour and thicken a thin sky.
+  const atmosphere =
+    water > p.water && p.atmosphere < OCEAN_AIR
+      ? Math.min(OCEAN_AIR, p.atmosphere + (dt / WATER_SECONDS) * 0.7)
+      : p.atmosphere;
+
+  const stability = clamp(
+    p.stability + ((temperate ? 1 : -1.5) * dt) / STABILITY_SECONDS,
+    0,
+    1,
+  );
+
+  let { life, lifeSeeded } = p;
+  if (lifeSeeded) {
+    const supported =
+      temperate && water >= MIN_WATER_FOR_LIFE && atmosphere >= MIN_AIR_FOR_LIFE && p.type !== 'gas';
+    life = clamp(life + (supported ? 1 : -1) * (dt / LIFE_SECONDS), 0, 1);
+    if (life === 0) lifeSeeded = false;
+  }
+
+  if (
+    water === p.water &&
+    atmosphere === p.atmosphere &&
+    stability === p.stability &&
+    life === p.life
+  )
+    return p;
+  return { ...p, water, atmosphere, stability, life, lifeSeeded };
+}

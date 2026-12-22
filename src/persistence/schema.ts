@@ -1,0 +1,126 @@
+import { MISSIONS } from '../missions/catalog';
+import { createProgress, type MissionProgress } from '../missions/missionEngine';
+import { LIMITS, MAX_MOONS, MAX_PLANETS, createPlanet } from '../simulation/planetFactory';
+import { STARTER_TYPES, type MissionSnapshot } from '../store/missionStore';
+import { SPEEDS, type UniverseSnapshot } from '../store/universeStore';
+import type { Planet, PlanetType } from '../types/planet';
+import { clamp } from '../utils/math';
+
+export const SAVE_FORMAT = 'little-cosmos';
+export const SAVE_VERSION = 1;
+
+export interface SaveFile {
+  format: typeof SAVE_FORMAT;
+  version: typeof SAVE_VERSION;
+  savedAt: string;
+  /** Simulation seconds since this universe began. */
+  clock: number;
+  universe: UniverseSnapshot;
+  missions: MissionSnapshot;
+}
+
+export class SaveError extends Error {}
+
+type Obj = Record<string, unknown>;
+const TYPES: PlanetType[] = ['rocky', 'ocean', 'gas', 'ice', 'bloom'];
+
+const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
+const num = (v: unknown, fallback: number, [lo, hi]: readonly [number, number]) =>
+  typeof v === 'number' && Number.isFinite(v) ? clamp(v, lo, hi) : fallback;
+const bool = (v: unknown, fallback: boolean) => (typeof v === 'boolean' ? v : fallback);
+const text = (v: unknown, fallback: string, max: number) =>
+  typeof v === 'string' && v.trim() ? v.slice(0, max) : fallback;
+const strings = (v: unknown) =>
+  Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string'))].slice(0, 100) : [];
+
+function parsePlanet(raw: unknown, index: number): Planet {
+  if (!isObj(raw)) throw new SaveError(`World ${index + 1} in this file is unreadable.`);
+  if (!TYPES.includes(raw.type as PlanetType))
+    throw new SaveError(`World ${index + 1} has a type this version doesn't know.`);
+  const d = createPlanet(raw.type as PlanetType);
+  const unit = [0, 1] as const;
+  const water = num(raw.water, d.water, unit);
+  return {
+    id: text(raw.id, d.id, 40),
+    name: text(raw.name, `World ${index + 1}`, 24),
+    type: d.type,
+    radius: num(raw.radius, d.radius, LIMITS.radius),
+    distance: num(raw.distance, d.distance, LIMITS.distance),
+    eccentricity: num(raw.eccentricity, d.eccentricity, LIMITS.eccentricity),
+    orbitSpeed: num(raw.orbitSpeed, d.orbitSpeed, LIMITS.orbitSpeed),
+    rotationSpeed: num(raw.rotationSpeed, d.rotationSpeed, LIMITS.rotationSpeed),
+    color: typeof raw.color === 'string' && /^#[0-9a-f]{6}$/i.test(raw.color) ? raw.color : d.color,
+    atmosphere: num(raw.atmosphere, d.atmosphere, unit),
+    water,
+    waterTarget: num(raw.waterTarget, water, unit),
+    rings: bool(raw.rings, d.rings),
+    moons: Math.round(num(raw.moons, 0, [0, MAX_MOONS])),
+    life: num(raw.life, 0, unit),
+    lifeSeeded: bool(raw.lifeSeeded, false),
+    stability: num(raw.stability, 0, unit),
+    seed: num(raw.seed, d.seed, [0, 1e6]),
+    phase: num(raw.phase, d.phase, [-1e3, 1e3]),
+  };
+}
+
+function parseMissions(raw: unknown, ids: Set<string>): MissionSnapshot {
+  const m = isObj(raw) ? raw : {};
+  const p = isObj(m.progress) ? m.progress : {};
+  const missionId = typeof p.missionId === 'string' && MISSIONS[p.missionId] ? p.missionId : 'first-life';
+  const status = (['idle', 'active', 'complete'] as const).find((s) => s === p.status) ?? 'idle';
+  const progress: MissionProgress = {
+    ...createProgress(missionId),
+    status,
+    planetId: typeof p.planetId === 'string' && ids.has(p.planetId) ? p.planetId : null,
+    flags: strings(p.flags),
+  };
+  const unlocked = strings(m.unlocked).filter((t): t is PlanetType => TYPES.includes(t as PlanetType));
+  return {
+    progress,
+    completed: strings(m.completed).filter((id) => MISSIONS[id]),
+    unlocked: [...new Set([...STARTER_TYPES, ...unlocked])],
+    discoveries: strings(m.discoveries),
+  };
+}
+
+/** Upgrades from older versions, keyed by the version they upgrade from. */
+const MIGRATIONS: Record<number, (raw: Obj) => Obj> = {};
+
+/** Validate untrusted data. Throws SaveError with a player-friendly message. */
+export function parseSave(input: unknown): SaveFile {
+  if (!isObj(input) || input.format !== SAVE_FORMAT)
+    throw new SaveError("This doesn't look like a Little Cosmos save.");
+  let raw = input;
+  if (typeof raw.version !== 'number') throw new SaveError('This save has no version number.');
+  if (raw.version > SAVE_VERSION)
+    throw new SaveError('This save was made with a newer version of Little Cosmos.');
+  while ((raw.version as number) < SAVE_VERSION) {
+    const up = MIGRATIONS[raw.version as number];
+    if (!up) throw new SaveError('This save is too old to open.');
+    raw = up(raw);
+  }
+  const u = raw.universe;
+  if (!isObj(u) || !Array.isArray(u.planets)) throw new SaveError('This save has no worlds in it.');
+  if (u.planets.length > MAX_PLANETS)
+    throw new SaveError(`This save has more than ${MAX_PLANETS} worlds.`);
+  const planets = u.planets.map(parsePlanet);
+  const ids = new Set(planets.map((p) => p.id));
+  if (ids.size !== planets.length) throw new SaveError('Two worlds in this save share an id.');
+
+  return {
+    format: SAVE_FORMAT,
+    version: SAVE_VERSION,
+    savedAt: text(raw.savedAt, new Date(0).toISOString(), 40),
+    clock: num(raw.clock, 0, [0, 1e9]),
+    universe: {
+      name: text(u.name, 'Unnamed system', 40),
+      mode: u.mode === 'free' ? 'free' : 'discovery',
+      planets,
+      paused: bool(u.paused, false),
+      speed: SPEEDS.find((s) => s === u.speed) ?? 1,
+      showOrbits: bool(u.showOrbits, true),
+      showHabitableZone: bool(u.showHabitableZone, false),
+    },
+    missions: parseMissions(raw.missions, ids),
+  };
+}

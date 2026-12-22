@@ -1,0 +1,95 @@
+import { PerformanceMonitor } from '@react-three/drei';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { useEffect, useState } from 'react';
+import * as THREE from 'three';
+import { usePageVisible } from '../hooks/usePageVisible';
+import { runtime } from '../simulation/runtime';
+import { useIsLowQuality } from '../store/settingsStore';
+import { useUniverse } from '../store/universeStore';
+import { CameraRig, FOV } from './CameraRig';
+import { LabelProjector } from './Labels';
+import { Bursts } from './effects/Bursts';
+import { PostEffects } from './effects/PostEffects';
+import { SelectionMarker } from './effects/SelectionMarker';
+import { HabitableZone } from './orbits/HabitableZone';
+import { Orbit } from './orbits/Orbit';
+import { Moons } from './planets/Moons';
+import { PlanetBody } from './planets/PlanetBody';
+import { PortraitRenderer } from './planets/PortraitRenderer';
+import { sharedUniforms } from './shared';
+import { Sky } from './stars/Sky';
+import { Star } from './stars/Star';
+
+/** Climate runs at 10 Hz; that is plenty and keeps React quiet. */
+const CLIMATE_STEP = 0.1;
+
+function Clock() {
+  const dpr = useThree((s) => s.viewport.dpr);
+  const low = useIsLowQuality();
+  useEffect(() => { sharedUniforms.uPixel.value = dpr; }, [dpr]);
+  useEffect(() => { sharedUniforms.uDirect.value = low ? 1 : 0; }, [low]);
+  const [climate] = useState({ due: 0 });
+  useFrame((_, raw) => {
+    const real = Math.min(raw, 0.1);
+    const { planets, paused, speed, tick } = useUniverse.getState();
+    const dt = paused ? 0 : real * speed;
+    sharedUniforms.uTime.value += real * (paused ? 0.15 : 1);
+    runtime.advance(planets, dt, real);
+    climate.due += dt;
+    if (climate.due >= CLIMATE_STEP) {
+      tick(climate.due);
+      climate.due = 0;
+    }
+  }, -3);
+  return null;
+}
+
+function Worlds() {
+  const planets = useUniverse((s) => s.planets);
+  return (
+    <>
+      {planets.map((p, i) => (
+        <PlanetBody key={p.id} planet={p} order={runtime.time < 1 ? i : 0} />
+      ))}
+      {planets.map((p) => <Orbit key={p.id} id={p.id} color={p.color} />)}
+    </>
+  );
+}
+
+export function UniverseCanvas({ onLost }: { onLost: () => void }) {
+  const low = useIsLowQuality();
+  const visible = usePageVisible();
+  const ceiling = Math.min(window.devicePixelRatio || 1, low ? 1.5 : 2);
+  const [factor, setFactor] = useState(1);
+
+  return (
+    <Canvas
+      className="touch-none"
+      style={{ position: 'absolute', inset: 0 }}
+      dpr={Math.max(0.85, ceiling * (0.6 + 0.4 * factor))}
+      frameloop={visible ? 'always' : 'never'}
+      camera={{ fov: FOV, near: 0.1, far: 1600, position: [-38, 58, 92] }}
+      gl={{ antialias: low, powerPreference: 'high-performance', toneMapping: THREE.ACESFilmicToneMapping }}
+      onCreated={({ gl }) => {
+        gl.setClearColor('#04060c');
+        gl.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); onLost(); });
+      }}
+      aria-label="Interactive planetary system. Drag to look around, scroll or pinch to zoom, select a world to edit it."
+      role="img"
+    >
+      <PerformanceMonitor factor={1} step={0.2} onChange={({ factor: f }) => setFactor(f)} />
+      <Clock />
+      <CameraRig />
+      <Sky />
+      <Star />
+      <Worlds />
+      <Moons />
+      <HabitableZone />
+      <SelectionMarker />
+      <Bursts />
+      <LabelProjector />
+      <PortraitRenderer />
+      {!low && <PostEffects />}
+    </Canvas>
+  );
+}
