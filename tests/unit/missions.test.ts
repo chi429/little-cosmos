@@ -1,16 +1,19 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { firstLife } from '../../src/missions/firstLife';
+import { MISSIONS, nextMission } from '../../src/missions/catalog';
+import { FRONTIER } from '../../src/missions/frozenFrontier';
 import { currentStepIndex } from '../../src/missions/missionEngine';
+import { surfaceTemperature } from '../../src/simulation/habitability';
+import { createEira, createNova } from '../../src/simulation/planetFactory';
 import { initialMissions, useMissions } from '../../src/store/missionStore';
 import { initialUniverse, useUniverse } from '../../src/store/universeStore';
 
 const u = () => useUniverse.getState();
 const m = () => useMissions.getState();
 const evaluate = () => m().evaluate(u().planets, u().selectedId, true);
-const step = () =>
-  firstLife.steps[
-    currentStepIndex(firstLife, { planets: u().planets, selectedId: u().selectedId, progress: m().progress })
-  ]?.id;
+const step = () => {
+  const def = MISSIONS[m().progress.missionId]!;
+  return def.steps[currentStepIndex(def, { planets: u().planets, selectedId: u().selectedId, progress: m().progress })]?.id;
+};
 const wait = (seconds: number) => {
   for (let t = 0; t < seconds; t += 0.1) {
     u().tick(0.1);
@@ -25,9 +28,9 @@ beforeEach(() => {
 
 describe('First Life', () => {
   it('plays through from a barren world to a living one', () => {
-    m().begin();
+    m().start('first-life');
     expect(step()).toBe('create');
-    const id = u().addNova()!;
+    const id = u().addWorld(createNova())!;
     m().assignPlanet(id);
     evaluate();
     expect(step()).toBe('select');
@@ -60,8 +63,8 @@ describe('First Life', () => {
   });
 
   it('slips back when the player undoes a condition', () => {
-    m().begin();
-    const id = u().addNova()!;
+    m().start('first-life');
+    const id = u().addWorld(createNova())!;
     m().assignPlanet(id);
     u().select(id);
     u().updatePlanet(id, { distance: 1.15 });
@@ -76,10 +79,85 @@ describe('First Life', () => {
   });
 
   it('does not advance before it begins', () => {
-    const id = u().addNova()!;
+    const id = u().addWorld(createNova())!;
     m().assignPlanet(id);
     evaluate();
     expect(m().progress.flags).toEqual([]);
+  });
+});
+
+describe('The Frozen Frontier', () => {
+  const meetEira = () => {
+    m().start('frozen-frontier');
+    const id = u().addWorld(createEira())!;
+    m().assignPlanet(id);
+    u().select(id);
+    evaluate();
+    return id;
+  };
+
+  it('opens once First Life is complete', () => {
+    expect(nextMission([])?.id).toBe('first-life');
+    expect(nextMission(['first-life'])?.id).toBe('frozen-frontier');
+    expect(nextMission(['first-life', 'frozen-frontier'])).toBeNull();
+  });
+
+  it('plays through from silent ice to a living world', () => {
+    const id = meetEira();
+    expect(step()).toBe('orbit');
+    u().updatePlanet(id, { distance: 1.55 });
+    evaluate();
+    expect(step()).toBe('round');
+    u().updatePlanet(id, { eccentricity: 0.05 });
+    evaluate();
+    expect(step()).toBe('thaw');
+
+    u().seedLife(id); // still frozen: must have no effect
+    wait(10);
+    expect(step()).toBe('thaw');
+    u().thickenAir(id);
+    wait(2);
+    expect(step()).toBe('thaw'); // it takes time
+    wait(14);
+    expect(step()).toBe('life');
+    u().seedLife(id);
+    wait(35);
+    expect(m().progress.status).toBe('complete');
+    expect(m().unlocked).toContain('aurora');
+    expect(m().discoveries).toContain('frozen-frontier');
+  });
+
+  it('can be thawed anywhere on the frontier, and only with thicker air', () => {
+    for (let d = FRONTIER[0]; d <= FRONTIER[1] + 1e-9; d += 0.01) {
+      const eira = { ...createEira(), distance: d };
+      expect(surfaceTemperature(eira)).toBeLessThan(0);
+      expect(surfaceTemperature({ ...eira, atmosphere: 0.9 })).toBeGreaterThan(0);
+    }
+  });
+
+  it('is not won by moving Eira into the warm zone', () => {
+    const id = meetEira();
+    u().updatePlanet(id, { distance: 1.1, eccentricity: 0 });
+    evaluate();
+    expect(step()).toBe('orbit');
+    u().updatePlanet(id, { distance: 1.55 });
+    u().thickenAir(id);
+    wait(16);
+    expect(step()).toBe('life');
+    u().updatePlanet(id, { distance: 1.2 });
+    evaluate();
+    expect(step()).toBe('orbit');
+  });
+
+  it('keeps its place while another mission is replayed', () => {
+    const id = meetEira();
+    u().updatePlanet(id, { distance: 1.55 });
+    evaluate();
+    m().start('first-life');
+    expect(step()).toBe('create');
+    m().start('frozen-frontier');
+    expect(m().progress.planetId).toBe(id);
+    expect(step()).toBe('round');
   });
 });
 

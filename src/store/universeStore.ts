@@ -1,7 +1,7 @@
 import { create } from 'zustand';
-import { addWater, seedLife, stepEnvironment } from '../simulation/terraforming';
+import { addWater, seedLife, stepEnvironment, thickenAir } from '../simulation/terraforming';
 import {
-  MAX_PLANETS, createNova, createPlanet, findOpenDistance, initialPlanets, suggestName,
+  MAX_PLANETS, createPlanet, findOpenDistance, findOpenPhase, initialPlanets, suggestName,
 } from '../simulation/planetFactory';
 import { runtime } from '../simulation/runtime';
 import type { GameMode, Planet, PlanetType } from '../types/planet';
@@ -26,9 +26,11 @@ export interface UniverseState {
   changeType: (id: string, type: PlanetType) => void;
   /** Returns the new world's id, or null when the system is full. */
   addPlanet: (type: PlanetType) => string | null;
-  addNova: () => string | null;
+  /** Adds a mission's own world, unselected: meeting it is the next step. */
+  addWorld: (world: Planet) => string | null;
   removePlanet: (id: string) => void;
   addWater: (id: string) => void;
+  thickenAir: (id: string) => void;
   seedLife: (id: string) => void;
   tick: (dt: number) => void;
   togglePaused: () => void;
@@ -77,7 +79,7 @@ export const useUniverse = create<UniverseState>()((set, get) => ({
       planets: mapOne(s.planets, id, (p) => {
         const d = createPlanet(type);
         return {
-          ...p, type, color: d.color, atmosphere: d.atmosphere, water: d.water,
+          ...p, type, color: d.color, atmosphere: d.atmosphere, airTarget: d.airTarget, water: d.water,
           waterTarget: d.waterTarget, life: d.life, lifeSeeded: d.lifeSeeded,
         };
       }),
@@ -89,16 +91,15 @@ export const useUniverse = create<UniverseState>()((set, get) => ({
       name: suggestName(planets),
       distance: findOpenDistance(type, planets),
     });
+    planet.phase = findOpenPhase(planet, runtime.withPhases(planets));
     set({ planets: [...planets, planet], selectedId: planet.id });
     return planet.id;
   },
-  addNova: () => {
+  addWorld: (world) => {
     const { planets } = get();
     if (planets.length >= MAX_PLANETS) return null;
-    const nova = createNova();
-    // Left unselected: meeting Nova is the next step of the mission.
-    set({ planets: [...planets, nova], selectedId: null });
-    return nova.id;
+    set({ planets: [...planets, world], selectedId: null });
+    return world.id;
   },
   removePlanet: (id) =>
     set((s) => ({
@@ -106,6 +107,7 @@ export const useUniverse = create<UniverseState>()((set, get) => ({
       selectedId: s.selectedId === id ? null : s.selectedId,
     })),
   addWater: (id) => set((s) => ({ planets: mapOne(s.planets, id, addWater) })),
+  thickenAir: (id) => set((s) => ({ planets: mapOne(s.planets, id, thickenAir) })),
   seedLife: (id) => set((s) => ({ planets: mapOne(s.planets, id, seedLife) })),
   tick: (dt) => {
     const { planets } = get();

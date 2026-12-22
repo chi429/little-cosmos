@@ -1,19 +1,19 @@
-import { Droplets, Minus, Orbit, Plus, Sprout, Trash2, ZoomIn } from 'lucide-react';
+import { Droplets, Minus, Orbit, Plus, Sprout, Trash2, Wind, ZoomIn } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { addWaterTo, removeWorld, seedLifeOn } from '../../app/actions';
+import { addWaterTo, removeWorld, seedLifeOn, thickenAirOn } from '../../app/actions';
 import { useMissionStep } from '../../hooks/useMissionStep';
 import {
-  ENVIRONMENT_COPY, environmentState, habitabilityScore, habitableZone, surfaceTemperature,
+  ENVIRONMENT_COPY, LIFE_MIN_C, environmentState, habitabilityScore, habitableZone, surfaceTemperature,
 } from '../../simulation/habitability';
 import { LIMITS, MAX_MOONS, TYPE_INFO } from '../../simulation/planetFactory';
-import { canAddWater, canSeedLife } from '../../simulation/terraforming';
+import { canAddWater, canSeedLife, canThickenAir } from '../../simulation/terraforming';
 import { useMissions } from '../../store/missionStore';
 import { useUi } from '../../store/uiStore';
 import { useUniverse } from '../../store/universeStore';
 import type { EnvironmentState, Planet, PlanetType } from '../../types/planet';
 import { Button, IconButton } from '../ui/Button';
 import { PlanetPortrait } from '../ui/PlanetPortrait';
-import { Slider } from '../ui/Slider';
+import { Slider, trackPosition } from '../ui/Slider';
 import { Toggle } from '../ui/Toggle';
 
 const STATE_COLOR: Record<EnvironmentState, string> = {
@@ -26,12 +26,12 @@ const SWATCHES: Record<PlanetType, string[]> = {
   gas: ['#dcb57e', '#c98a6b', '#8fb0c9', '#a99bc4', '#d3a3a0', '#9db59a'],
   ice: ['#cfe6ee', '#b7cfe6', '#d9d6e6', '#c4e3d8', '#e8e0d2', '#a9bccb'],
   bloom: ['#8fa06a', '#a08a72', '#7f94a0', '#b08a8a', '#9a9a5e', '#77907c'],
+  aurora: ['#a9b8a8', '#8fa3a8', '#b4a98f', '#8d95a8', '#a8918f', '#7f9484'],
 };
 
 /** Colour the distance track by the climate a world would have there. */
 function climateTrack(atmosphere: number) {
-  const [lo, hi] = LIMITS.distance;
-  const at = (d: number) => `${Math.min(100, Math.max(0, ((d - lo) / (hi - lo)) * 100)).toFixed(1)}%`;
+  const at = (d: number) => trackPosition(d, LIMITS.distance);
   const z = habitableZone(atmosphere);
   return `linear-gradient(90deg, #b9583a, #8a5a44 ${at(z.inner)}, var(--color-leaf) ${at(z.inner)}, var(--color-leaf) ${at(z.outer)}, #3f5f86 ${at(z.outer)}, #324766)`;
 }
@@ -126,22 +126,29 @@ export function Conditions({ planet }: { planet: Planet }) {
   );
 }
 
-function Terraforming({ planet, guide }: { planet: Planet; guide: boolean }) {
+function Terraforming({ planet, guide, aside }: { planet: Planet; guide: boolean; aside: boolean }) {
   const water = canAddWater(planet);
   const life = canSeedLife(planet);
+  const air = canThickenAir(planet);
+  const cold = surfaceTemperature(planet) < LIFE_MIN_C;
+  const thickening = planet.airTarget > planet.atmosphere + 0.005;
   const paused = useUniverse((s) => s.paused);
   const filling = planet.waterTarget > planet.water + 0.005;
   const growing = planet.lifeSeeded && planet.life < 1;
   if (planet.type === 'gas') return null;
-  const message = paused && (filling || growing)
+  const message = paused && (filling || growing || thickening)
     ? 'Time is paused. Press play to let it unfold.'
     : filling ? `Oceans forming, ${Math.round(planet.water * 100)}% covered.`
+    : thickening ? `The air is thickening, ${Math.round(planet.atmosphere * 100)}% dense.`
     : growing ? `Life is spreading, ${Math.round(planet.life * 100)}% settled.`
     : planet.life >= 1 ? 'Life has settled everywhere it can.'
+    : cold ? (air.ok ? 'Thicker air would keep more warmth.' : air.reason)
     : !water.ok && planet.water < 0.3 ? water.reason
     : !life.ok ? life.reason : 'Ready for life.';
   return (
     <section aria-label="Terraforming" className={guide ? 'guide -m-2 p-2' : ''}>
+      {/* Only a cold world has a use for it, so only a cold world shows it. */}
+      {cold && air.ok && <Button icon={<Wind size={17} />} tone={aside ? 'plain' : 'primary'} className="mb-2 w-full" onClick={() => thickenAirOn(planet.id)}>Thicken air</Button>}
       <div className="grid grid-cols-2 gap-2">
         <Button icon={<Droplets size={17} />} disabled={!water.ok} tone={water.ok ? 'primary' : 'plain'} className="px-2" onClick={() => addWaterTo(planet.id)}>Add water</Button>
         <Button icon={<Sprout size={17} />} disabled={!life.ok} tone={life.ok ? 'primary' : 'plain'} className="px-2" onClick={() => seedLifeOn(planet.id)}>Seed life</Button>
@@ -155,7 +162,7 @@ export function PlanetControls({ planet }: { planet: Planet }) {
   const update = useUniverse((s) => s.updatePlanet);
   const view = useUi((s) => s.view);
   const setView = useUi((s) => s.setView);
-  const { highlight, planetId } = useMissionStep();
+  const { highlight, planetId, target } = useMissionStep();
   const guided = planetId === planet.id ? highlight : null;
   const tuning = useOrbitTuning();
   const root = useRef<HTMLDivElement>(null);
@@ -174,7 +181,7 @@ export function PlanetControls({ planet }: { planet: Planet }) {
   return (
     <div ref={root} className="flex flex-col gap-6">
       <Conditions planet={planet} />
-      <Terraforming planet={planet} guide={guided === 'terraform'} />
+      <Terraforming planet={planet} guide={guided === 'terraform'} aside={!!guided && guided !== 'terraform'} />
 
       <section aria-label="Orbit">
         <div className="mb-2 flex items-center justify-between">
@@ -191,12 +198,13 @@ export function PlanetControls({ planet }: { planet: Planet }) {
         <div className="flex flex-col gap-2">
           <Slider
             label="Orbital distance" value={planet.distance} range={LIMITS.distance} display={`${planet.distance.toFixed(2)} AU`}
-            track={climateTrack(planet.atmosphere)} guide={guided === 'distance'}
+            track={climateTrack(planet.atmosphere)} guide={guided === 'distance'} target={guided === 'distance' ? target : undefined}
             onChange={(distance) => set({ distance })} onAdjustStart={tuning.start} onAdjustEnd={tuning.end}
           />
           <Slider
             label="Eccentricity" value={planet.eccentricity} range={LIMITS.eccentricity}
             display={planet.eccentricity < 0.02 ? 'Circular' : planet.eccentricity.toFixed(2)}
+            guide={guided === 'eccentricity'} target={guided === 'eccentricity' ? target : undefined}
             onChange={(eccentricity) => set({ eccentricity })} onAdjustStart={tuning.start} onAdjustEnd={tuning.end}
           />
         </div>
@@ -245,7 +253,7 @@ export function PlanetControls({ planet }: { planet: Planet }) {
           Air and motion <Plus size={17} className="text-soft transition-transform group-open:rotate-45" />
         </summary>
         <div className="flex flex-col gap-2 pt-1">
-          <Slider label="Atmosphere" value={planet.atmosphere} range={LIMITS.atmosphere} display={planet.atmosphere < 0.05 ? 'None' : `${Math.round(planet.atmosphere * 100)}%`} onChange={(atmosphere) => set({ atmosphere })} />
+          <Slider label="Atmosphere" value={planet.atmosphere} range={LIMITS.atmosphere} display={planet.atmosphere < 0.05 ? 'None' : `${Math.round(planet.atmosphere * 100)}%`} onChange={(atmosphere) => set({ atmosphere, airTarget: atmosphere })} />
           <Slider label="Orbital speed" value={planet.orbitSpeed} range={LIMITS.orbitSpeed} step={0.05} display={`${planet.orbitSpeed.toFixed(2)}×`} onChange={(orbitSpeed) => set({ orbitSpeed })} />
           <Slider label="Rotation" value={planet.rotationSpeed} range={LIMITS.rotationSpeed} display={planet.rotationSpeed < 0.01 ? 'Still' : `${(planet.rotationSpeed / 0.16).toFixed(1)}×`} onChange={(rotationSpeed) => set({ rotationSpeed })} />
         </div>

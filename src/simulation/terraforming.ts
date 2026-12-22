@@ -1,6 +1,7 @@
 import type { Planet } from '../types/planet';
 import { clamp } from '../utils/math';
 import {
+  LIFE_MAX_C,
   MIN_AIR_FOR_LIFE,
   MIN_WATER_FOR_LIFE,
   isTemperate,
@@ -13,6 +14,9 @@ const WATER_SECONDS = 14;
 const LIFE_SECONDS = 38;
 const STABILITY_SECONDS = 20;
 const OCEAN_AIR = 0.45;
+/** How dense released air gets, and how long an airless world takes to get there. */
+export const AIR_TARGET = 0.9;
+const AIR_SECONDS = 18;
 
 export interface Check {
   ok: boolean;
@@ -40,6 +44,19 @@ export function canSeedLife(p: Planet): Check {
   return yes;
 }
 
+/** Thicker air keeps more warmth, so this is how a world beyond the warm zone thaws. */
+export function canThickenAir(p: Planet): Check {
+  if (p.type === 'gas') return no('A gas giant is all air already.');
+  if (p.atmosphere >= AIR_TARGET) return no('The air is as thick as it gets. Move closer to the star for more warmth.');
+  if (p.airTarget > p.atmosphere) return no('The air is already thickening.');
+  if (surfaceTemperature({ ...p, atmosphere: AIR_TARGET }) > LIFE_MAX_C)
+    return no('Thicker air would make this world too hot.');
+  return yes;
+}
+
+export const thickenAir = (p: Planet): Planet =>
+  canThickenAir(p).ok ? { ...p, airTarget: AIR_TARGET } : p;
+
 export const addWater = (p: Planet): Planet =>
   canAddWater(p).ok ? { ...p, waterTarget: WATER_FILL_TARGET } : p;
 
@@ -59,10 +76,11 @@ export function stepEnvironment(p: Planet, dt: number): Planet {
 
   const water = approach(p.water, p.waterTarget, dt / WATER_SECONDS);
   // Rising oceans release vapour and thicken a thin sky.
-  const atmosphere =
+  let atmosphere =
     water > p.water && p.atmosphere < OCEAN_AIR
       ? Math.min(OCEAN_AIR, p.atmosphere + (dt / WATER_SECONDS) * 0.7)
       : p.atmosphere;
+  if (p.airTarget > atmosphere) atmosphere = Math.min(p.airTarget, atmosphere + dt / AIR_SECONDS);
 
   const stability = clamp(
     p.stability + ((temperate ? 1 : -1.5) * dt) / STABILITY_SECONDS,

@@ -29,7 +29,7 @@ float ringShadow(vec3 L){
 
 export const SOLID_FRAGMENT = /* glsl */ `
 ${COMMON}
-uniform float uWater,uLife,uBloom,uIce;
+uniform float uWater,uLife,uBloom,uIce,uAurora;
 uniform mat4 modelMatrix;
 ${NOISE}
 float craterAmt;float sea;
@@ -98,6 +98,8 @@ void main(){
 
   // ---- ice
   float line=.88+(uTemp-20.)*.0165;
+  // Ice worlds stay sealed until they pass freezing, then open from the equator.
+  line=mix(line,min(line,-.25+.95*smoothstep(-5.,4.,uTemp)),uIce);
   float moist=max(smoothstep(0.,.18,uWater),uIce);
   float frost=smoothstep(-10.,-75.,uTemp)*.45*(1.-moist);
   float iceN=lat+(m.g-.5)*.34+(raw-.5)*.3*(1.-isSea);
@@ -141,9 +143,22 @@ void main(){
   lit+=mix(vec3(.05,.42,.34),vec3(.55,.18,.36),uBloom)*veg*shore*smoothstep(.12,-.15,nlG)
       *smoothstep(.55,.8,m.g+grain*.1)*uLife*.32*(1.-cloud);
 
+  // ---- aurora: folded curtains around both poles, brightest at night
+  if(uAurora>.01){
+    float fold=snoise(vec3(d.xz*2.3,uTime*.035+d.y))*.075+snoise(vec3(d.xz*6.5,uTime*.06))*.022;
+    float up=lat-.60-fold;
+    float curtain=smoothstep(-.012,.012,up)*exp(-max(up,0.)*9.);
+    float up2=lat-.78-fold*.7;
+    curtain+=.7*smoothstep(-.01,.01,up2)*exp(-max(up2,0.)*14.);
+    float rays=.6+.4*snoise(vec3(normalize(d.xz+1e-4)*15.,uTime*.14));
+    float swell=.65+.35*snoise(vec3(normalize(d.xz+1e-4)*1.6,uTime*.07+5.));
+    vec3 veil=mix(vec3(.10,1.,.52),vec3(.62,.26,1.),smoothstep(.02,.19,up));
+    lit+=veil*curtain*rays*swell*uAurora*mix(1.7,.36,smoothstep(-.15,.38,nlG));
+  }
+
   // ---- air
   vec3 air=mix(vec3(.30,.55,1.),vec3(1.,.48,.22),hot);
-  air=mix(air,vec3(.62,.86,1.),uIce*.6);air=mix(air,vec3(.78,.60,1.),uBloom*.45);
+  air=mix(air,vec3(.62,.86,1.),uIce*.6);air=mix(air,vec3(.78,.60,1.),uBloom*.45);air=mix(air,vec3(.42,.95,.78),uAurora*.45);
   float fres=pow(1.-max(dot(N,V),0.),3.2);
   lit=mix(lit,air*glowDay*1.15,clamp(fres*uAtmos*1.15,0.,.85));
   float dusk=exp(-pow(nlG/.16,2.));

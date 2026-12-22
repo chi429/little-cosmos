@@ -97,7 +97,7 @@ test('export and import keep everything; bad files are refused', async ({ page }
     page.waitForEvent('download'),
     page.getByRole('button', { name: 'Export JSON' }).click(),
   ]);
-  expect(download.suggestedFilename()).toBe('kept-sky.json');
+  expect(download.suggestedFilename()).toMatch(/^kept-sky-[\d-]+\.json$/);
   const json = await readFile(await download.path(), 'utf8');
 
   await page.getByRole('button', { name: 'Load', exact: true }).click();
@@ -114,6 +114,21 @@ test('export and import keep everything; bad files are refused', async ({ page }
   await pick(page, 'Maris');
   await expect(page.getByTestId('moon-count')).toHaveText('2');
   clean();
+});
+
+test('Save keeps the universe in the browser and downloads it as a file', async ({ page }) => {
+  await enter(page, 'free');
+  await page.getByRole('textbox', { name: 'Universe name' }).fill('Two Places');
+  await page.getByRole('textbox', { name: 'Universe name' }).press('Enter');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click(),
+  ]);
+  expect(JSON.parse(await readFile(await download.path(), 'utf8')).universe.name).toBe('Two Places');
+  await expect(page.getByText('Universe saved')).toBeVisible();
+  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('little-cosmos:save:manual')!).universe.name);
+  expect(stored).toBe('Two Places');
 });
 
 test('autosave brings the universe back after a reload', async ({ page }) => {

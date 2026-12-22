@@ -1,12 +1,26 @@
-import type { Planet } from '../types/planet';
+import type { Planet, PlanetType } from '../types/planet';
 import { firstLife } from './firstLife';
+import { frozenFrontier } from './frozenFrontier';
 import type { MissionDefinition } from './missionEngine';
 
-/** Playable missions. Add a definition here and the engine and UI pick it up. */
-export const MISSIONS: Record<string, MissionDefinition> = { [firstLife.id]: firstLife };
+/** Playable missions, in order. Add a definition here and the engine and UI pick it up. */
+export const MISSIONS: Record<string, MissionDefinition> = {
+  [firstLife.id]: firstLife,
+  [frozenFrontier.id]: frozenFrontier,
+};
+
+export const isAvailable = (m: MissionDefinition, completed: readonly string[]) =>
+  !m.requires || completed.includes(m.requires);
+
+/** The first mission the player can start and hasn't finished. */
+export const nextMission = (completed: readonly string[]) =>
+  Object.values(MISSIONS).find((m) => !completed.includes(m.id) && isAvailable(m, completed)) ?? null;
+
+/** Title of the mission that unlocks a type of world. */
+export const unlockedBy = (type: PlanetType) =>
+  Object.values(MISSIONS).find((m) => m.rewards.unlocks.includes(type))?.title;
 
 export const UPCOMING_MISSIONS = [
-  'The Frozen Frontier',
   'A World with Two Moons',
   'The Ring Maker',
   'Ocean of Life',

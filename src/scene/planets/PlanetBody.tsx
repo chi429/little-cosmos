@@ -10,6 +10,7 @@ import { clamp, easeOutBack } from '../../utils/math';
 import { Atmosphere } from '../atmosphere/Atmosphere';
 import { bakeCubemap } from '../bakeCubemap';
 import { PORTRAIT_LAYER, sphereHigh, sphereLow } from '../shared';
+import { subjects } from './portraits';
 import { axialTilt, createSurfaceMaterial, createSurfaceUniforms, easeAppearance } from './appearance';
 
 const ringGeometry = new THREE.RingGeometry(1.42, 2.42, 160, 1);
@@ -60,6 +61,11 @@ export const PlanetBody = memo(function PlanetBody({ planet, order }: { planet: 
     uniforms.uMap.value = map.texture;
     return () => map.dispose();
   }, [gl, isGas, seed, low, uniforms]);
+
+  useEffect(() => {
+    subjects.set(id, position.current!);
+    return () => void subjects.delete(id);
+  }, [id]);
 
   const rotation = useMemo(() => axialTilt(planet), [isGas, seed]); // eslint-disable-line
 

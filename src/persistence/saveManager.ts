@@ -1,3 +1,5 @@
+import { nextMission } from '../missions/catalog';
+import { createProgress } from '../missions/missionEngine';
 import { runtime } from '../simulation/runtime';
 import { initialMissions, useMissions } from '../store/missionStore';
 import { emptyUniverse, initialUniverse, useUniverse } from '../store/universeStore';
@@ -22,7 +24,7 @@ export function captureSave(): SaveFile {
       speed: u.speed, showOrbits: u.showOrbits, showHabitableZone: u.showHabitableZone,
     },
     missions: {
-      progress: m.progress, completed: m.completed, unlocked: m.unlocked, discoveries: m.discoveries,
+      progress: m.progress, shelved: m.shelved, completed: m.completed, unlocked: m.unlocked, discoveries: m.discoveries,
     },
   };
 }
@@ -77,15 +79,21 @@ export async function importJson(json: string) {
 export function exportJson(): { filename: string; json: string } {
   const save = captureSave();
   const slug = save.universe.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-  return { filename: `${slug || 'little-cosmos'}.json`, json: JSON.stringify(save, null, 2) };
+  // Dated, so a folder of saves stays readable.
+  const d = new Date();
+  const two = (n: number) => String(n).padStart(2, '0');
+  const stamp = `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}`;
+  return { filename: `${slug || 'little-cosmos'}-${stamp}.json`, json: JSON.stringify(save, null, 2) };
 }
 
 /** Back to the four starting worlds. Unlocks and discoveries are kept. */
 export async function resetUniverse(kind: 'initial' | 'empty') {
   await backup();
   const m = useMissions.getState();
+  const fresh = initialMissions();
+  const next = nextMission(m.completed);
   m.replace({
-    ...initialMissions(), completed: m.completed, unlocked: m.unlocked, discoveries: m.discoveries,
+    ...fresh, progress: next ? createProgress(next.id) : fresh.progress, completed: m.completed, unlocked: m.unlocked, discoveries: m.discoveries,
   });
   useUniverse.getState().replace(kind === 'initial' ? initialUniverse() : emptyUniverse());
 }

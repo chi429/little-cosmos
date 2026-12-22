@@ -21,7 +21,8 @@ export function useMissionStep() {
       hint: step?.hint(ctx) ?? '',
       fraction: step?.progress?.(ctx),
       highlight: active ? (step?.highlight ?? null) : null,
-      nova: planets.find((p) => p.id === progress.planetId) ?? null,
+      target: active ? step?.target : undefined,
+      world: planets.find((p) => p.id === progress.planetId) ?? null,
     };
   }, [progress, planets, selectedId, mode]);
 }

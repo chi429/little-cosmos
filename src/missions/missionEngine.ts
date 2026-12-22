@@ -5,8 +5,8 @@
  */
 import type { Planet, PlanetType } from '../types/planet';
 
-export type MissionAction = 'create-nova' | 'select-nova' | 'add-water' | 'seed-life';
-export type ControlHighlight = 'distance' | 'terraform' | null;
+export type MissionAction = 'create-world' | 'select-world' | 'add-water' | 'thicken-air' | 'seed-life';
+export type ControlHighlight = 'distance' | 'eccentricity' | 'terraform' | null;
 
 export interface MissionProgress {
   missionId: string;
@@ -33,6 +33,8 @@ export interface MissionStep {
   progress?: (ctx: MissionContext) => number;
   action?: { kind: MissionAction; label: string };
   highlight?: ControlHighlight;
+  /** The range to aim for on the highlighted slider. */
+  target?: readonly [number, number];
   /** Set when reached; the step then stays complete. */
   latch?: boolean;
 }
@@ -41,10 +43,16 @@ export interface MissionDefinition {
   id: string;
   title: string;
   summary: string;
+  /** The summary in a few words, for phones. */
+  teaser: string;
   beginLabel: string;
+  /** Mission that has to be finished first. */
+  requires?: string;
+  /** The world this mission is about. */
+  createWorld: () => Planet;
   steps: MissionStep[];
   rewards: { unlocks: PlanetType[]; discovery: string };
-  completion: { title: string; body: string };
+  completion: { title: string; body: string; after: string };
 }
 
 export const createProgress = (missionId: string): MissionProgress => ({

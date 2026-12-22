@@ -1,3 +1,5 @@
+import type { Object3D } from 'three';
+
 /** Interface canvases that want a live picture of a world. */
 export interface Portrait {
   canvas: HTMLCanvasElement;
@@ -9,3 +11,6 @@ export interface Portrait {
   drawn?: boolean;
 }
 export const portraits = new Set<Portrait>();
+
+/** Each world's place in the scene, so a portrait can leave its neighbours out. */
+export const subjects = new Map<string, Object3D>();

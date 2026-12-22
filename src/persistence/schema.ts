@@ -1,6 +1,6 @@
 import { MISSIONS } from '../missions/catalog';
 import { createProgress, type MissionProgress } from '../missions/missionEngine';
-import { LIMITS, MAX_MOONS, MAX_PLANETS, createPlanet } from '../simulation/planetFactory';
+import { LIMITS, MAX_MOONS, MAX_PLANETS, TYPE_INFO, createPlanet } from '../simulation/planetFactory';
 import { STARTER_TYPES, type MissionSnapshot } from '../store/missionStore';
 import { SPEEDS, type UniverseSnapshot } from '../store/universeStore';
 import type { Planet, PlanetType } from '../types/planet';
@@ -22,7 +22,7 @@ export interface SaveFile {
 export class SaveError extends Error {}
 
 type Obj = Record<string, unknown>;
-const TYPES: PlanetType[] = ['rocky', 'ocean', 'gas', 'ice', 'bloom'];
+const TYPES = Object.keys(TYPE_INFO) as PlanetType[];
 
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 const num = (v: unknown, fallback: number, [lo, hi]: readonly [number, number]) =>
@@ -51,6 +51,7 @@ function parsePlanet(raw: unknown, index: number): Planet {
     rotationSpeed: num(raw.rotationSpeed, d.rotationSpeed, LIMITS.rotationSpeed),
     color: typeof raw.color === 'string' && /^#[0-9a-f]{6}$/i.test(raw.color) ? raw.color : d.color,
     atmosphere: num(raw.atmosphere, d.atmosphere, unit),
+    airTarget: num(raw.airTarget, 0, unit),
     water,
     waterTarget: num(raw.waterTarget, water, unit),
     rings: bool(raw.rings, d.rings),
@@ -63,21 +64,28 @@ function parsePlanet(raw: unknown, index: number): Planet {
   };
 }
 
-function parseMissions(raw: unknown, ids: Set<string>): MissionSnapshot {
-  const m = isObj(raw) ? raw : {};
-  const p = isObj(m.progress) ? m.progress : {};
-  const missionId = typeof p.missionId === 'string' && MISSIONS[p.missionId] ? p.missionId : 'first-life';
-  const status = (['idle', 'active', 'complete'] as const).find((s) => s === p.status) ?? 'idle';
-  const progress: MissionProgress = {
+function parseProgress(raw: unknown, ids: Set<string>): MissionProgress {
+  const p = isObj(raw) ? raw : {};
+  const missionId = typeof p.missionId === 'string' && Object.hasOwn(MISSIONS, p.missionId) ? p.missionId : 'first-life';
+  return {
     ...createProgress(missionId),
-    status,
+    status: (['idle', 'active', 'complete'] as const).find((s) => s === p.status) ?? 'idle',
     planetId: typeof p.planetId === 'string' && ids.has(p.planetId) ? p.planetId : null,
     flags: strings(p.flags),
   };
+}
+
+function parseMissions(raw: unknown, ids: Set<string>): MissionSnapshot {
+  const m = isObj(raw) ? raw : {};
+  const progress = parseProgress(m.progress, ids);
+  const shelved = Object.values(isObj(m.shelved) ? m.shelved : {})
+    .map((p) => parseProgress(p, ids))
+    .filter((p) => p.status === 'active' && p.missionId !== progress.missionId);
   const unlocked = strings(m.unlocked).filter((t): t is PlanetType => TYPES.includes(t as PlanetType));
   return {
     progress,
-    completed: strings(m.completed).filter((id) => MISSIONS[id]),
+    shelved: Object.fromEntries(shelved.map((p) => [p.missionId, p])),
+    completed: strings(m.completed).filter((id) => Object.hasOwn(MISSIONS, id)),
     unlocked: [...new Set([...STARTER_TYPES, ...unlocked])],
     discoveries: strings(m.discoveries),
   };

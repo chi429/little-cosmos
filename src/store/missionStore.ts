@@ -10,14 +10,16 @@ export const STARTER_TYPES: PlanetType[] = ['rocky', 'ocean', 'gas', 'ice'];
 
 export interface MissionSnapshot {
   progress: MissionProgress;
+  /** Missions set aside half-way, so switching never loses a player's place. */
+  shelved: Record<string, MissionProgress>;
   completed: string[];
   unlocked: PlanetType[];
   discoveries: string[];
 }
 
 interface MissionState extends MissionSnapshot {
-  begin: () => void;
-  restart: () => void;
+  /** Begin a mission, pick it up again, or replay it. */
+  start: (missionId: string) => void;
   assignPlanet: (id: string) => void;
   /** Re-check conditions. Returns what was newly earned. */
   evaluate: (planets: readonly Planet[], selectedId: string | null, inMission: boolean) => {
@@ -29,6 +31,7 @@ interface MissionState extends MissionSnapshot {
 
 export const initialMissions = (): MissionSnapshot => ({
   progress: createProgress(firstLife.id),
+  shelved: {},
   completed: [],
   unlocked: [...STARTER_TYPES],
   discoveries: [],
@@ -36,8 +39,14 @@ export const initialMissions = (): MissionSnapshot => ({
 
 export const useMissions = create<MissionState>()((set, get) => ({
   ...initialMissions(),
-  begin: () => set((s) => ({ progress: { ...s.progress, status: 'active' } })),
-  restart: () => set((s) => ({ progress: { ...createProgress(s.progress.missionId), status: 'active' } })),
+  start: (id) =>
+    set((s) => {
+      const active = s.progress.status === 'active';
+      if (active && s.progress.missionId === id) return s;
+      const { [id]: resumed, ...shelved } = s.shelved;
+      if (active) shelved[s.progress.missionId] = s.progress;
+      return { shelved, progress: resumed ?? { ...createProgress(id), status: 'active' } };
+    }),
   assignPlanet: (planetId) => set((s) => ({ progress: { ...s.progress, planetId } })),
   evaluate: (planets, selectedId, inMission) => {
     const s = get();

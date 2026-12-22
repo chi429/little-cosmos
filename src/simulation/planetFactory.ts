@@ -1,5 +1,6 @@
 import type { Planet, PlanetType } from '../types/planet';
 import { uid } from '../utils/math';
+import { auToScene, orbitOrientation, pointOnOrbit, solveKepler } from './orbitalPhysics';
 
 export const MAX_PLANETS = 12;
 export const MAX_MOONS = 3;
@@ -20,6 +21,7 @@ export const TYPE_INFO: Record<PlanetType, { label: string; blurb: string }> = {
   gas: { label: 'Gas giant', blurb: 'Enormous, banded and ringed.' },
   ice: { label: 'Ice world', blurb: 'Pale, quiet and far from the light.' },
   bloom: { label: 'Bloom world', blurb: 'Lush continents of pink blossom.' },
+  aurora: { label: 'Aurora world', blurb: 'Ice and open sea under dancing light.' },
 };
 
 const BASE: Planet = {
@@ -33,6 +35,7 @@ const BASE: Planet = {
   rotationSpeed: 0.16,
   color: '#a8765a',
   atmosphere: 0.1,
+  airTarget: 0,
   water: 0,
   waterTarget: 0,
   rings: false,
@@ -59,12 +62,23 @@ const TYPE_DEFAULTS: Record<PlanetType, Partial<Planet>> = {
     lifeSeeded: true,
     stability: 1,
   },
+  aurora: {
+    radius: 0.92,
+    color: '#a9b8a8',
+    atmosphere: 0.9,
+    water: 0.58,
+    waterTarget: 0.58,
+    life: 1,
+    lifeSeeded: true,
+    stability: 1,
+  },
 };
 
 const TYPE_DISTANCE: Record<PlanetType, number> = {
   rocky: 0.85,
   ocean: 1.2,
   bloom: 1.2,
+  aurora: 1.55,
   gas: 2.7,
   ice: 3.8,
 };
@@ -98,7 +112,8 @@ export function findOpenDistance(type: PlanetType, existing: readonly Planet[]):
   let best = home;
   let bestScore = -Infinity;
   // Worlds that arrive with oceans or life must start somewhere mild.
-  const [lo, hi] = type === 'ocean' || type === 'bloom' ? [1.02, 1.42] : LIMITS.distance;
+  const [lo, hi] =
+    type === 'ocean' || type === 'bloom' ? [1.02, 1.42] : type === 'aurora' ? [1.25, 1.65] : LIMITS.distance;
   for (let d = lo; d <= hi; d += 0.05) {
     const score = Math.min(gap(d), 0.35) * 3 - Math.abs(d - home) * 0.6;
     if (score > bestScore) {
@@ -118,6 +133,40 @@ export const createNova = (): Planet =>
     atmosphere: 0.2,
     seed: 412,
     phase: 0.9,
+  });
+
+/** Where on its orbit a new world should appear to be furthest from the others. */
+export function findOpenPhase(world: Planet, existing: readonly Planet[]): number {
+  const place = (p: Planet, phase: number) =>
+    pointOnOrbit(auToScene(p.distance), p.eccentricity, orbitOrientation(p.seed), solveKepler(phase, p.eccentricity));
+  const others = existing.map((p) => place(p, p.phase));
+  let best = world.phase;
+  let bestGap = -1;
+  for (let i = 0; i < 24; i++) {
+    const phase = (world.phase + (i / 24) * Math.PI * 2) % (Math.PI * 2);
+    const at = place(world, phase);
+    const gap = Math.min(...others.map((o) => Math.hypot(o.x - at.x, o.z - at.z)));
+    if (gap > bestGap) {
+      bestGap = gap;
+      best = phase;
+    }
+  }
+  return best;
+}
+
+/** The ice world of The Frozen Frontier: far out, on a badly stretched orbit. */
+export const createEira = (): Planet =>
+  createPlanet('ice', {
+    name: 'Eira',
+    radius: 0.92,
+    distance: 4.1,
+    eccentricity: 0.38,
+    color: '#bcd8e4',
+    atmosphere: 0.08,
+    water: 0.58,
+    waterTarget: 0.58,
+    seed: 655,
+    phase: 5.6,
   });
 
 export const initialPlanets = (): Planet[] => [

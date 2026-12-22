@@ -36,12 +36,37 @@ describe('saves', () => {
     useMissions.setState({ unlocked: ['rocky', 'ocean', 'gas', 'ice', 'bloom'], discoveries: ['first-life'], completed: ['first-life'] });
     const before = captureSave();
     const { json, filename } = exportJson();
-    expect(filename).toBe('test-sky.json');
+    expect(filename).toMatch(/^test-sky-\d{4}-\d\d-\d\d-\d{4}\.json$/);
     await resetUniverse('empty');
     expect(useUniverse.getState().planets).toHaveLength(0);
     await importJson(json);
     const after = captureSave();
     expect({ ...after, savedAt: '' }).toEqual({ ...before, savedAt: '' });
+  });
+
+  it('keeps missions, thickening air and Aurora worlds', async () => {
+    const m = useMissions.getState();
+    m.start('first-life');
+    m.assignPlanet('ember');
+    m.start('frozen-frontier');
+    useUniverse.getState().updatePlanet('lumi', { airTarget: 0.9 });
+    useUniverse.getState().changeType('maris', 'aurora');
+    const before = captureSave();
+    await importJson(exportJson().json);
+    expect({ ...captureSave(), savedAt: '' }).toEqual({ ...before, savedAt: '' });
+    expect(useMissions.getState().shelved['first-life']?.planetId).toBe('ember');
+  });
+
+  it('opens saves made before The Frozen Frontier', () => {
+    const save = JSON.parse(exportJson().json);
+    delete save.missions.shelved;
+    for (const p of save.universe.planets) delete p.airTarget;
+    save.missions.progress = { missionId: 'first-life', status: 'complete', planetId: null, flags: ['select'] };
+    save.missions.completed = ['first-life'];
+    const parsed = parseSave(save);
+    expect(parsed.missions.shelved).toEqual({});
+    expect(parsed.universe.planets.every((p) => p.airTarget === 0)).toBe(true);
+    expect(parsed.missions.completed).toEqual(['first-life']);
   });
 
   it('can undo a reset', async () => {

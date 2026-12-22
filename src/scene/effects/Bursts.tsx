@@ -11,6 +11,7 @@ const LOOK: Record<PulseKind, { tint: string; seconds: number; swirl: number }> 
   create: { tint: '#ffd592', seconds: 1.8, swirl: 0 },
   remove: { tint: '#c9b8a4', seconds: 1.6, swirl: 0 },
   water: { tint: '#7cc4ff', seconds: 4.5, swirl: 1 },
+  air: { tint: '#ffd9b0', seconds: 6, swirl: 1 },
   life: { tint: '#b7f0a0', seconds: 6, swirl: 1 },
 };
 

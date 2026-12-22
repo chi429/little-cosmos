@@ -1,10 +1,11 @@
 /** Player actions that touch more than one system: state, effects and sound. */
 import { sound } from '../audio/engine';
 import { focusPlanet } from '../hooks/useFocusPlanet';
+import { MISSIONS } from '../missions/catalog';
 import type { MissionAction } from '../missions/missionEngine';
 import { MAX_PLANETS } from '../simulation/planetFactory';
 import { runtime } from '../simulation/runtime';
-import { canAddWater, canSeedLife } from '../simulation/terraforming';
+import { canAddWater, canSeedLife, canThickenAir } from '../simulation/terraforming';
 import { useMissions } from '../store/missionStore';
 import { useUi } from '../store/uiStore';
 import { useUniverse } from '../store/universeStore';
@@ -47,6 +48,15 @@ export function addWaterTo(id: string) {
   sound.water();
 }
 
+export function thickenAirOn(id: string) {
+  const p = planet(id);
+  if (!p || !canThickenAir(p).ok) return;
+  useUniverse.getState().thickenAir(id);
+  useUi.getState().pulse({ kind: 'air', planetId: id });
+  focusPlanet(id);
+  sound.air();
+}
+
 export function seedLifeOn(id: string) {
   const p = planet(id);
   if (!p || !canSeedLife(p).ok) return;
@@ -56,18 +66,18 @@ export function seedLifeOn(id: string) {
   sound.life();
 }
 
-export function beginMission() {
+export function startMission(id: string) {
+  useMissions.getState().start(id);
   useUniverse.getState().setMode('discovery');
-  const m = useMissions.getState();
-  if (m.progress.status === 'complete') m.restart();
-  else m.begin();
+  useUi.getState().close();
+  closeInspector();
 }
 
 export function runMissionAction(kind: MissionAction) {
-  const { planetId } = useMissions.getState().progress;
+  const { missionId, planetId } = useMissions.getState().progress;
   switch (kind) {
-    case 'create-nova': {
-      const id = useUniverse.getState().addNova();
+    case 'create-world': {
+      const id = useUniverse.getState().addWorld(MISSIONS[missionId]!.createWorld());
       if (!id) return void isFull();
       useMissions.getState().assignPlanet(id);
       useUi.getState().pulse({ kind: 'create', planetId: id });
@@ -75,10 +85,12 @@ export function runMissionAction(kind: MissionAction) {
       sound.create();
       return;
     }
-    case 'select-nova':
+    case 'select-world':
       return void (planetId && focusPlanet(planetId));
     case 'add-water':
       return void (planetId && addWaterTo(planetId));
+    case 'thicken-air':
+      return void (planetId && thickenAirOn(planetId));
     case 'seed-life':
       return void (planetId && seedLifeOn(planetId));
   }

@@ -1,4 +1,4 @@
-export type PlanetType = 'rocky' | 'ocean' | 'gas' | 'ice' | 'bloom';
+export type PlanetType = 'rocky' | 'ocean' | 'gas' | 'ice' | 'bloom' | 'aurora';
 
 export interface Planet {
   id: string;
@@ -16,6 +16,8 @@ export interface Planet {
   color: string;
   /** 0 = airless, 1 = dense. */
   atmosphere: number;
+  /** Density the air is thickening towards. Nothing happens unless it's above atmosphere. */
+  airTarget: number;
   /** Current surface water coverage, 0–1. */
   water: number;
   /** Coverage the world is filling (or draining) towards. */

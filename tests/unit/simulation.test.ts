@@ -3,9 +3,9 @@ import {
   environmentState, habitabilityScore, habitableZone, isTemperate, surfaceTemperature,
 } from '../../src/simulation/habitability';
 import {
-  advancePhase, auToScene, orbitalPeriod, pointOnOrbit, solveKepler,
+  advancePhase, auToScene, orbitOrientation, orbitalPeriod, pointOnOrbit, solveKepler,
 } from '../../src/simulation/orbitalPhysics';
-import { createNova, createPlanet, findOpenDistance, initialPlanets } from '../../src/simulation/planetFactory';
+import { createNova, createPlanet, findOpenDistance, findOpenPhase, initialPlanets } from '../../src/simulation/planetFactory';
 import { SimulationRuntime } from '../../src/simulation/runtime';
 import { canAddWater, canSeedLife, seedLife, stepEnvironment, addWater } from '../../src/simulation/terraforming';
 import type { Planet } from '../../src/types/planet';
@@ -121,4 +121,21 @@ describe('terraforming', () => {
     const p = initialPlanets()[0]!;
     expect(stepEnvironment(p, 0.1)).toBe(p);
   });
+});
+
+it('puts a new world well away from a neighbour on a similar orbit', () => {
+  const eira = createPlanet('ice', { distance: 1.55, seed: 655, phase: 1 });
+  const fresh = createPlanet('aurora', { distance: 1.4, seed: 5000, phase: 0 });
+  const at = (p: Planet, phase: number) =>
+    pointOnOrbit(auToScene(p.distance), p.eccentricity, orbitOrientation(p.seed), solveKepler(phase, p.eccentricity));
+  const a = at(eira, eira.phase);
+  const b = at(fresh, findOpenPhase(fresh, [eira]));
+  expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan(20);
+});
+
+it('gives new Aurora worlds a climate they can live in', () => {
+  const crowd = [1.02, 1.22, 1.55].map((distance) => createPlanet('rocky', { distance }));
+  const t = surfaceTemperature(createPlanet('aurora', { distance: findOpenDistance('aurora', crowd) }));
+  expect(t).toBeGreaterThan(0);
+  expect(t).toBeLessThan(45);
 });

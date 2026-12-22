@@ -7,6 +7,11 @@ import { damp, seeded } from '../../utils/math';
 
 const target = new THREE.Color();
 
+const icy = (p: Planet) => (p.type === 'ice' || p.type === 'aurora' ? 1 : 0);
+/** Ice worlds grow their own aurora once they have thick air and living things. */
+export const auroraStrength = (p: Planet) =>
+  p.type === 'aurora' ? 1 : p.type === 'ice' ? p.life * THREE.MathUtils.smoothstep(p.atmosphere, 0.35, 0.8) : 0;
+
 export const createSurfaceUniforms = (p: Planet) => ({
   ...sharedUniforms,
   uMap: { value: null as THREE.CubeTexture | null },
@@ -21,7 +26,8 @@ export const createSurfaceUniforms = (p: Planet) => ({
   uWater: { value: p.water },
   uLife: { value: p.life },
   uBloom: { value: p.type === 'bloom' ? 1 : 0 },
-  uIce: { value: p.type === 'ice' ? 1 : 0 },
+  uIce: { value: icy(p) },
+  uAurora: { value: auroraStrength(p) },
 });
 export type SurfaceUniforms = ReturnType<typeof createSurfaceUniforms>;
 
@@ -42,14 +48,15 @@ export function easeAppearance(u: SurfaceUniforms, p: Planet, dt: number) {
   u.uTemp.value = damp(u.uTemp.value, surfaceTemperature(p), k, dt);
   u.uRings.value = damp(u.uRings.value, p.rings ? 1 : 0, 4, dt);
   u.uBloom.value = damp(u.uBloom.value, p.type === 'bloom' ? 1 : 0, k, dt);
-  u.uIce.value = damp(u.uIce.value, p.type === 'ice' ? 1 : 0, k, dt);
+  u.uIce.value = damp(u.uIce.value, icy(p), k, dt);
+  u.uAurora.value = damp(u.uAurora.value, auroraStrength(p), k, dt);
 }
 
 export function airColor(p: Planet, out: THREE.Color) {
   const t = surfaceTemperature(p);
   if (p.type === 'gas') return out.set(p.color).lerp(target.set('#ffdfae'), 0.5);
   if (t > 60) return out.set('#ff9a5c');
-  if (p.type === 'ice') return out.set('#a9dcff');
+  if (icy(p)) return out.set('#a9dcff').lerp(target.set('#6ff0c0'), auroraStrength(p) * 0.75);
   if (p.type === 'bloom') return out.set('#b79dff');
   return out.set('#5f9cff');
 }

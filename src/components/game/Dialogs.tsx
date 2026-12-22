@@ -1,7 +1,7 @@
 import { Check, Lock } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { createWorld } from '../../app/actions';
-import { ACHIEVEMENTS, MISSIONS, UPCOMING_MISSIONS } from '../../missions/catalog';
+import { createWorld, startMission } from '../../app/actions';
+import { ACHIEVEMENTS, MISSIONS, UPCOMING_MISSIONS, isAvailable, unlockedBy } from '../../missions/catalog';
 import { exportJson, importJson, peek, resetUniverse, restore, saveTo } from '../../persistence/saveManager';
 import { SaveError, type SaveFile } from '../../persistence/schema';
 import type { Slot } from '../../persistence/adapter';
@@ -38,15 +38,7 @@ function Row({ title, note, children }: { title: string; note: string; children:
 function SaveDialog() {
   const [error, setError] = useState('');
   const name = useUniverse((s) => s.name);
-  const toBrowser = async () => {
-    try {
-      await saveTo('manual');
-      done('Universe saved', `${name} is stored in this browser.`);
-    } catch {
-      setError('This browser refused to store the save. Export a file instead.');
-    }
-  };
-  const toFile = () => {
+  const download = () => {
     const { filename, json } = exportJson();
     const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
     const a = document.createElement('a');
@@ -54,12 +46,21 @@ function SaveDialog() {
     a.download = filename;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    done('Universe exported', filename);
+    return filename;
+  };
+  const save = async () => {
+    const filename = download(); // first, while the browser still counts this as the player's click
+    try {
+      await saveTo('manual');
+      done('Universe saved', `${name} is in this browser and in ${filename}.`);
+    } catch {
+      setError(`This browser refused to store the save. Keep ${filename} safe instead.`);
+    }
   };
   return (
     <Dialog title="Save your universe">
-      <Row title="In this browser" note="One save, ready whenever you come back."><Button tone="primary" onClick={toBrowser}>Save</Button></Row>
-      <Row title="As a file" note="A JSON file you can keep, share or move to another device."><Button onClick={toFile}>Export JSON</Button></Row>
+      <Row title="This browser and a file" note="Saved here, and downloaded so you can open it on another device."><Button tone="primary" onClick={save}>Save</Button></Row>
+      <Row title="File only" note="Leaves the save in this browser as it was."><Button onClick={() => done('Universe exported', download())}>Export JSON</Button></Row>
       {error && <p role="alert" className="text-hot">{error}</p>}
     </Dialog>
   );
@@ -138,7 +139,7 @@ function HelpDialog() {
     ['Look around', 'Drag to turn the system. Scroll or pinch to zoom.'],
     ['Visit a world', 'Tap a planet, or pick it from the list. Its settings open beside it.'],
     ['Shape it', 'Every change shows straight away, even while time is paused.'],
-    ['Bring it to life', 'Find a mild orbit, add water, then seed life. Keep it steady and life spreads.'],
+    ['Bring it to life', 'Find a mild orbit, add water, then seed life. Too cold? Thicker air holds in warmth.'],
     ['Shortcuts', 'Space pauses, O shows orbits, H shows the habitable zone, R resets the camera.'],
   ];
   return (
@@ -152,18 +153,18 @@ function HelpDialog() {
 }
 
 function CollectionDialog() {
-  const { unlocked, completed, discoveries } = useMissions();
+  const { unlocked, completed, discoveries, progress } = useMissions();
   return (
     <Dialog title="Discoveries" wide>
       <h3 className="mb-3 text-lg">Worlds</h3>
-      <ul className="grid grid-cols-3 gap-x-2 gap-y-4 sm:grid-cols-5">
+      <ul className="grid grid-cols-3 gap-x-2 gap-y-4 sm:grid-cols-6">
         {(Object.keys(TYPE_INFO) as PlanetType[]).map((t) => {
           const has = unlocked.includes(t);
           return (
             <li key={t} className="text-center">
               <TypeGlyph type={t} className={`mx-auto size-16 ${has ? '' : 'opacity-25 grayscale'}`} />
               <p className={`mt-1.5 text-sm ${has ? '' : 'text-soft'}`}>{TYPE_INFO[t].label}</p>
-              {!has && <p className="text-xs text-soft">Complete First Life</p>}
+              {!has && <p className="text-xs text-soft">Complete {unlockedBy(t)}</p>}
             </li>
           );
         })}
@@ -175,7 +176,10 @@ function CollectionDialog() {
             {Object.values(MISSIONS).map((m) => (
               <li key={m.id} className="flex items-center gap-3">
                 <span className={`grid size-6 place-items-center rounded-full ${completed.includes(m.id) ? 'bg-leaf text-void' : 'border border-star'}`}>{completed.includes(m.id) && <Check size={14} strokeWidth={3} />}</span>
-                {m.title}{!completed.includes(m.id) && <span className="ml-auto text-sm text-soft">Ready to play</span>}
+                <span className="flex-1">{m.title}</span>
+                {progress.missionId === m.id && progress.status === 'active' ? <span className="text-sm text-soft">In progress</span>
+                  : isAvailable(m, completed) ? <Button className="px-3.5 text-sm" tone={completed.includes(m.id) ? 'quiet' : 'primary'} aria-label={`Play ${m.title}`} onClick={() => startMission(m.id)}>{completed.includes(m.id) ? 'Play again' : 'Play'}</Button>
+                  : <span className="text-right text-sm text-soft">After {MISSIONS[m.requires!]!.title}</span>}
               </li>
             ))}
             {UPCOMING_MISSIONS.map((m) => (
@@ -217,7 +221,7 @@ function AddPlanetDialog() {
                 <TypeGlyph type={t} className={`size-15 shrink-0 ${locked ? 'opacity-25 grayscale' : ''}`} />
                 <span className={locked ? 'text-soft' : ''}>
                   <span className="block font-display text-lg leading-tight">{TYPE_INFO[t].label}</span>
-                  <span className="text-sm text-soft">{locked ? 'Complete First Life to unlock.' : TYPE_INFO[t].blurb}</span>
+                  <span className="text-sm text-soft">{locked ? `Complete ${unlockedBy(t)} to unlock.` : TYPE_INFO[t].blurb}</span>
                 </span>
                 {locked && <Lock size={16} className="mr-2 ml-auto shrink-0 text-soft" />}
               </button>

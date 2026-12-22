@@ -127,6 +127,9 @@ class SoundEngine {
   water() {
     [523.3, 587.3, 698.5, 880, 1046.5].forEach((hz, i) => this.tone(hz, i * 0.14, 1.6, 0.05));
   }
+  air() {
+    [130.8, 196, 246.9, 293.7, 370].forEach((hz, i) => this.tone(hz, i * 0.22, 2.8, 0.06, 'triangle'));
+  }
   life() {
     [392, 493.9, 587.3, 740, 880].forEach((hz, i) => this.tone(hz, i * 0.19, 2.2, 0.065));
   }

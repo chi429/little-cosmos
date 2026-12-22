@@ -123,7 +123,7 @@ void main(){
 `;
 
 export const ZONE_FRAGMENT = /* glsl */ `
-precision highp float;varying vec2 vPos;uniform float uInner,uOuter,uOpacity,uTime,uDirect;
+precision highp float;varying vec2 vPos;uniform float uInner,uOuter,uOpacity,uTime,uDirect,uGoal;
 void main(){
   float r=length(vPos);float w=fwidth(r);
   float t=(r-uInner)/(uOuter-uInner);
@@ -133,6 +133,7 @@ void main(){
   float tick=smoothstep(.10,.0,abs(fract(ang*28.6479+.5)-.5))*smoothstep(.9,1.,t)*step(t,1.);
   vec3 c=mix(vec3(.95,.76,.42),vec3(.45,.80,.62),smoothstep(0.,.35,t));
   c=mix(c,vec3(.48,.70,.95),smoothstep(.65,1.,t));
+  c=mix(c,vec3(1.,.86,.56),uGoal);
   c*=c*.9;
   float a=body*(.24+.03*sin(uTime*.7+r))+lines*.6+tick*.4;
   if(a<.002)discard;

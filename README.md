@@ -9,6 +9,7 @@ A relaxing 3D sandbox where you build a miniature solar system and bring its wor
 ## Play
 
 - **Discovery** guides you through *First Life*: create a scorched rock called Nova, find it a mild orbit, fill its seas, and seed life until it covers the land. Finishing unlocks the Bloom world.
+  Next comes *The Frozen Frontier*: wake Eira, an ice world, without bringing it into the warm zone. Finishing unlocks the Aurora world.
 - **Free Play** has no goals. Keep up to twelve worlds and change anything about them.
 
 | | Desktop | Phone |
@@ -24,18 +25,20 @@ Shortcuts: `Space` pauses, `O` shows orbits, `H` shows the habitable zone, `R` r
 
 1. **Temperature** depends on distance from the star and thickness of the air. Life needs 0 to 45°C.
 2. **Water** fills gradually once a world is mild. Rising seas thicken a thin sky, which warms it a little.
-3. **Life** spreads from the shores while conditions hold, and fades if they don't.
+3. **Air** holds in warmth. Thickening it can thaw a world just past the warm zone.
+4. **Life** spreads from the shores while conditions hold, and fades if they don't.
 
 Orbits are guided ellipses that follow Kepler's third law. Worlds don't pull on each other. Temperature and habitability are simplified game rules, not scientific predictions.
 
 ![Life spreading on Nova](docs/screenshots/desktop-life.jpg)
+![An Aurora world](docs/screenshots/desktop-aurora.jpg)
 ![Little Cosmos on a phone](docs/screenshots/phone.jpg)
 
 ## Saving
 
 The game autosaves in your browser within about a second of any change. Open it again in the same browser on the same device and choose **Return to** your system. Private windows, clearing site data, and Safari after seven days without a visit all remove it, so export a file to keep a universe for good.
 
-**Save** also keeps one manual save or exports a JSON file. **Load** opens either one and can bring back the universe you last replaced. Files carry a format version and are validated before anything changes.
+**Save** also keeps one manual save in the browser and downloads it as a JSON file, so you always have a copy to keep or move to another device. **Load** opens either one and can bring back the universe you last replaced. Files carry a format version and are validated before anything changes.
 
 ## Develop
 
@@ -67,7 +70,7 @@ src/
 ```
 
 - **Terrain** is baked once per world into a cubemap. Sea level, ice, clouds and plants are thresholds over it in the shader, so every edit animates without re-baking.
-- **A mission** is a list of conditions on the universe. The current step is the first one not yet true, so undoing something moves you back. To add a mission, write a definition like [`firstLife.ts`](src/missions/firstLife.ts) and register it in [`catalog.ts`](src/missions/catalog.ts).
+- **A mission** is a list of conditions on the universe. The current step is the first one not yet true, so undoing something moves you back. To add a mission, write a definition like [`frozenFrontier.ts`](src/missions/frozenFrontier.ts) and register it in [`catalog.ts`](src/missions/catalog.ts).
 - **Cloud saves** would be a new `PersistenceAdapter`; see [`adapter.ts`](src/persistence/adapter.ts).
 
 ## Deploy

@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { runtime } from '../../simulation/runtime';
 import { useUniverse } from '../../store/universeStore';
 import { PORTRAIT_LAYER, sharedUniforms } from '../shared';
-import { portraits, type Portrait } from './portraits';
+import { portraits, subjects, type Portrait } from './portraits';
 
 const LIVE_INTERVAL = 0.09;
 const THUMB_INTERVAL = 0.22;
@@ -52,7 +52,9 @@ export function PortraitRenderer() {
     gl.setClearAlpha(0);
     gl.clear();
     sharedUniforms.uEncode.value = 1;
+    subjects.forEach((o, id) => { o.visible = id === p.planetId; });
     gl.render(scene, camera);
+    subjects.forEach((o) => { o.visible = true; });
     sharedUniforms.uEncode.value = 0;
     gl.setClearAlpha(alpha);
     gl.setRenderTarget(previous);

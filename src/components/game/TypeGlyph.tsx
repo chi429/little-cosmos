@@ -7,6 +7,7 @@ const P: Record<PlanetType, { base: string; dark: string; light: string }> = {
   gas: { base: '#d5a869', dark: '#8a5a36', light: '#f6e3bd' },
   ice: { base: '#a9cfdd', dark: '#5a8ba4', light: '#f1f8fa' },
   bloom: { base: '#2f7480', dark: '#143f52', light: '#efa3b4' },
+  aurora: { base: '#1d5a74', dark: '#0c2c44', light: '#eaf5f6' },
 };
 
 /** Engraved emblems for world types, used where no real planet exists yet. */
@@ -29,8 +30,10 @@ export function TypeGlyph({ type, className }: { type: PlanetType; className?: s
         {type === 'gas' && [[14, 5, 'light'], [21, 3, 'dark'], [27, 5, 'light'], [35, 4, 'dark'], [41, 3, 'light'], [47, 6, 'dark']].map(([y, h, k]) => <path key={String(y)} d={`M8 ${Number(y) + 3}q12 -3 24 0t24 -2v${h}q-12 3 -24 0t-24 2z`} fill={c[k as 'light' | 'dark']} opacity=".7" />)}
         {type === 'ice' && (<g><path d="M10 10h44v12c-9 6-14-2-22 2s-13 1-22 4z" fill={c.light} /><path d="M12 48c8-6 14-2 22-4s12-2 20 0v14H12z" fill={c.light} /><path d="M22 28l8 6 5-3 9 8M30 34l-3 8" stroke={c.dark} strokeWidth="1.3" fill="none" /></g>)}
         {type === 'bloom' && (<g><path d="M12 24c7-9 18-6 20 0s10 1 9 8-11 4-14 9-10 1-12-6-5-8-3-11zM42 38c6-3 11 0 10 5s-9 7-13 4-2-7 3-9z" fill="#4f8a57" /><path d="M17 24c4-5 10-4 11 0s-5 5-8 8-6-4-3-8zM43 40c3-1 6 0 5 3s-6 3-7 1 0-3 2-4zM33 29c3-1 5 1 4 3s-5 2-5 0 0-2 1-3z" fill={c.light} /></g>)}
+        {type === 'aurora' && (<g><path d="M10 10h44v9c-8 5-15-1-23 2s-13 1-21 3z" fill={c.light} /><path d="M12 53c9-5 15-1 22-3s12-2 18 0v8H12z" fill={c.light} /><path d="M15 34c6-4 12-1 14 2s-4 6-8 5-9-4-6-7zM40 38c5-2 9 0 8 4s-7 3-9 1 0-4 1-5z" fill="#7d9a80" /></g>)}
         <circle cx="32" cy="32" r="20" fill={`url(#${id}s)`} />
       </g>
+      {type === 'aurora' && (<g fill="none" strokeLinecap="round"><path d="M13 24c6-7 11 1 18-4s12-5 20 2" stroke="#4fe39a" strokeWidth="3.4" /><path d="M15 18c6-6 11 0 17-4s11-3 16 2" stroke="#a477f2" strokeWidth="2.2" opacity=".85" /></g>)}
       {type === 'gas' && <path d="M5 40 A29 8 -18 0 0 59 24" fill="none" stroke={c.light} strokeWidth="3" />}
     </svg>
   );

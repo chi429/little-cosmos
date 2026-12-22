@@ -1,20 +1,22 @@
 import { Check, ChevronDown, ChevronUp } from 'lucide-react';
 import { useState } from 'react';
-import { beginMission, runMissionAction } from '../../app/actions';
+import { runMissionAction, startMission } from '../../app/actions';
 import { focusPlanet } from '../../hooks/useFocusPlanet';
 import { useMissionStep } from '../../hooks/useMissionStep';
-import { canAddWater, canSeedLife } from '../../simulation/terraforming';
+import { nextMission } from '../../missions/catalog';
+import { canAddWater, canSeedLife, canThickenAir } from '../../simulation/terraforming';
+import { useMissions } from '../../store/missionStore';
 import { useUi } from '../../store/uiStore';
 import { useUniverse } from '../../store/universeStore';
 import { Button } from '../ui/Button';
 
 function StepAction({ compact }: { compact?: boolean }) {
-  const { step, nova } = useMissionStep();
+  const { step, world } = useMissionStep();
   if (!step?.action) return null;
   const { kind, label } = step.action;
-  // Once started, water and life take care of themselves.
-  if (kind === 'add-water' && nova && !canAddWater(nova).ok) return null;
-  if (kind === 'seed-life' && nova && !canSeedLife(nova).ok) return null;
+  // Once started, water, air and life take care of themselves.
+  const check = { 'add-water': canAddWater, 'thicken-air': canThickenAir, 'seed-life': canSeedLife }[kind as string];
+  if (check && world && !check(world).ok) return null;
   return (
     <Button tone="primary" className={compact ? 'shrink-0 px-3.5 text-sm' : 'w-full'} onClick={() => runMissionAction(kind)}>
       {label}
@@ -55,18 +57,30 @@ function StepRing({ index, total }: { index: number; total: number }) {
 }
 
 export function MissionPanel() {
-  const { def, index, step, status, hint, fraction, nova } = useMissionStep();
+  const { def, index, step, status, hint, fraction } = useMissionStep();
+  const next = nextMission(useMissions((s) => s.completed));
   const setMode = useUniverse((s) => s.setMode);
   const [open, setOpen] = useState(true);
 
   if (status === 'complete')
     return (
       <section aria-label="Mission" className="panel settle p-5">
-        <h2 className="text-xl">First Life, complete</h2>
-        <p className="mt-1.5 text-sm text-soft">{nova ? 'Nova is thriving.' : 'You brought a world to life.'} Bloom worlds are yours to create.</p>
+        {next ? (
+          <>
+            <p className="text-sm text-soft">{def.title} is complete. Next:</p>
+            <h2 className="mt-1 text-[28px] leading-tight">{next.title}</h2>
+            <p className="mt-2 text-soft">{next.summary}</p>
+          </>
+        ) : (
+          <>
+            <h2 className="text-xl">{def.title}, complete</h2>
+            <p className="mt-1.5 text-sm text-soft">{def.completion.after}</p>
+          </>
+        )}
         <div className="mt-4 flex flex-col gap-2">
-          <Button tone="primary" onClick={() => setMode('free')}>Continue in Free Play</Button>
-          <Button tone="quiet" onClick={beginMission}>Play it again</Button>
+          {next && <Button tone="primary" onClick={() => startMission(next.id)}>{next.beginLabel}</Button>}
+          <Button tone={next ? 'plain' : 'primary'} onClick={() => setMode('free')}>Continue in Free Play</Button>
+          <Button tone="quiet" onClick={() => startMission(def.id)}>Play {def.title} again</Button>
         </div>
       </section>
     );
@@ -76,7 +90,7 @@ export function MissionPanel() {
       <section aria-label="Mission" className="panel settle p-5">
         <h2 className="text-[28px] leading-tight">{def.title}</h2>
         <p className="mt-2 text-soft">{def.summary}</p>
-        <Button tone="primary" className="mt-5 w-full" onClick={beginMission}>{def.beginLabel}</Button>
+        <Button tone="primary" className="mt-5 w-full" onClick={() => startMission(def.id)}>{def.beginLabel}</Button>
       </section>
     );
 
@@ -120,26 +134,28 @@ export function MissionStrip() {
   const setMode = useUniverse((s) => s.setMode);
   const selectedId = useUniverse((s) => s.selectedId);
   const sheet = useUi((s) => s.sheet);
+  const next = nextMission(useMissions((s) => s.completed));
 
-  if (status === 'complete')
+  if (status === 'complete' && !next)
     return (
       <section aria-label="Mission" className="panel flex items-center gap-3 py-2 pr-2 pl-4">
-        <p className="flex-1 text-sm">First Life complete</p>
+        <p className="flex-1 text-sm">{def.title} complete</p>
         <Button tone="primary" className="px-3.5 text-sm" onClick={() => setMode('free')}>Free Play</Button>
       </section>
     );
-  if (status === 'idle')
+  const offered = status === 'complete' ? next : status === 'idle' ? def : null;
+  if (offered)
     return (
       <section aria-label="Mission" className="panel flex items-center gap-3 py-2.5 pr-2.5 pl-4">
         <div className="min-w-0 flex-1">
-          <h2 className="text-lg leading-tight">{def.title}</h2>
-          <p className="text-sm text-soft">Bring a barren world to life.</p>
+          <h2 className="text-lg leading-tight">{offered.title}</h2>
+          <p className="text-sm text-soft">{offered.teaser}</p>
         </div>
-        <Button tone="primary" className="shrink-0 px-3.5 text-sm" onClick={beginMission}>{def.beginLabel}</Button>
+        <Button tone="primary" className="shrink-0 px-3.5 text-sm" onClick={() => startMission(offered.id)}>{offered.beginLabel}</Button>
       </section>
     );
   // The control this step needs lives in the inspector; offer a way back to it.
-  const needsInspector = highlight === 'distance' && planetId && (selectedId !== planetId || sheet === 'collapsed');
+  const needsInspector = (highlight === 'distance' || highlight === 'eccentricity') && planetId && (selectedId !== planetId || sheet === 'collapsed');
   return (
     <section aria-label="Mission" className="panel py-2.5 pr-2.5 pl-3">
       <div className="flex items-center gap-2.5">

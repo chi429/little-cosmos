@@ -33,7 +33,7 @@ export function habitableZone(atmosphere = 0.45) {
 
 export const isTemperate = (celsius: number) => celsius >= LIFE_MIN_C && celsius <= LIFE_MAX_C;
 
-const TYPE_SCORE: Record<PlanetType, number> = { rocky: 8, ocean: 10, bloom: 10, ice: 6, gas: 0 };
+const TYPE_SCORE: Record<PlanetType, number> = { rocky: 8, ocean: 10, bloom: 10, ice: 6, aurora: 8, gas: 0 };
 
 export function habitabilityScore(p: Planet): number {
   const t = surfaceTemperature(p);
@@ -63,7 +63,7 @@ export function environmentState(p: Planet): EnvironmentState {
 export const ENVIRONMENT_COPY: Record<EnvironmentState, { label: string; note: string }> = {
   'too-hot': { label: 'Too hot', note: 'Sunlight is scorching the surface. Move it further out.' },
   'too-cold': { label: 'Too cold', note: 'Too little sunlight reaches this world. Move it closer.' },
-  barren: { label: 'Barren', note: 'Mild, but there is nothing here to breathe or drink.' },
+  barren: { label: 'Barren', note: 'Mild, but the air is far too thin for anything to live.' },
   frozen: { label: 'Frozen', note: 'Its water is locked away as ice.' },
   'potentially-habitable': { label: 'Potentially habitable', note: 'Gentle sunlight. Water could stay liquid here.' },
   habitable: { label: 'Habitable', note: 'Liquid water and steady air. Life could take hold.' },

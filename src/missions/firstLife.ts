@@ -1,4 +1,5 @@
 import { MIN_WATER_FOR_LIFE, isTemperate, surfaceTemperature } from '../simulation/habitability';
+import { createNova } from '../simulation/planetFactory';
 import { missionPlanet, type MissionDefinition } from './missionEngine';
 
 const LIFE_GOAL = 0.8;
@@ -8,7 +9,9 @@ export const firstLife: MissionDefinition = {
   title: 'First Life',
   summary:
     'Somewhere near the star a barren world is waiting. Find it a gentler orbit, fill its seas, and see what grows.',
+  teaser: 'Bring a barren world to life.',
   beginLabel: 'Begin mission',
+  createWorld: createNova,
   steps: [
     {
       id: 'create',
@@ -16,7 +19,7 @@ export const firstLife: MissionDefinition = {
       objective: 'Create a new rocky world called Nova.',
       hint: () => 'Nova will form close to the star: dry, scorched and empty.',
       isComplete: (ctx) => missionPlanet(ctx) !== null,
-      action: { kind: 'create-nova', label: 'Create Nova' },
+      action: { kind: 'create-world', label: 'Create Nova' },
     },
     {
       id: 'select',
@@ -24,7 +27,7 @@ export const firstLife: MissionDefinition = {
       objective: 'Select Nova.',
       hint: () => 'Tap Nova in the scene, or pick it from the list of worlds.',
       isComplete: (ctx) => ctx.selectedId !== null && ctx.selectedId === ctx.progress.planetId,
-      action: { kind: 'select-nova', label: 'Show me Nova' },
+      action: { kind: 'select-world', label: 'Show me Nova' },
       latch: true,
     },
     {
@@ -78,5 +81,6 @@ export const firstLife: MissionDefinition = {
   completion: {
     title: 'Your world is alive.',
     body: 'Nova was dust when you found it. Now there are forests under its clouds.',
+    after: 'Nova is thriving. Bloom worlds are yours to create.',
   },
 };
