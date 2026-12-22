@@ -271,7 +271,9 @@ void main(){
   if(dens<.004)discard;
   vec3 L=normalize(-uCenter);vec3 v=vWorld-uCenter;
   float along=dot(v,L);float off=length(v-L*along)/uRadius;
-  float shadow=along<0.?smoothstep(.97,1.03,off):1.;
+  // Soft-edged and never black, or the planet's shadow looks like a piece missing from the ring.
+  float soft=.05+.08*max(0.,-along/uRadius);
+  float shadow=along<0.?smoothstep(1.-soft,1.+soft,off):1.;
   float t=(r-RING_IN)/(uRingOut-RING_IN);
   vec3 ice=mix(uColor*vec3(1.,.93,.84),vec3(1.,.93,.80),.34);
   vec3 col=mix(ice*vec3(.60,.48,.40),ice,ringNoise(t*17.+uSeed));
@@ -281,7 +283,7 @@ void main(){
   col*=mix(vec3(1.),hue,smoothstep(1.2,2.4,uRingOut-RING_IN)*.85);
   // Light scattering forward through the ice when looking towards the star.
   float fwd=pow(max(dot(normalize(vWorld-cameraPosition),L),0.),5.);
-  vec3 lit=col*(.72+fwd*.8)*mix(.035,1.,shadow);
+  vec3 lit=col*(.72+fwd*.8)*mix(.22,1.,shadow);
   gl_FragColor=vec4(lit,clamp(dens*1.12,0.,.95));
   ${OUTPUT}
 }
