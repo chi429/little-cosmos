@@ -5,7 +5,10 @@ import {
 import {
   advancePhase, auToScene, orbitOrientation, orbitalPeriod, pointOnOrbit, solveKepler,
 } from '../../src/simulation/orbitalPhysics';
-import { createNova, createPlanet, findOpenDistance, findOpenPhase, initialPlanets } from '../../src/simulation/planetFactory';
+import {
+  MAX_MOONS, convertPlanet, createNova, createPlanet, findOpenDistance, findOpenPhase, initialPlanets, moonLook,
+  restyleMoon,
+} from '../../src/simulation/planetFactory';
 import { SimulationRuntime } from '../../src/simulation/runtime';
 import { canAddWater, canSeedLife, seedLife, stepEnvironment, addWater } from '../../src/simulation/terraforming';
 import type { Planet } from '../../src/types/planet';
@@ -138,4 +141,51 @@ it('gives new Aurora worlds a climate they can live in', () => {
   const t = surfaceTemperature(createPlanet('aurora', { distance: findOpenDistance('aurora', crowd) }));
   expect(t).toBeGreaterThan(0);
   expect(t).toBeLessThan(45);
+});
+
+describe('dwarf planets and giants', () => {
+  const giants = ['gas', 'hot-jupiter', 'super-saturn', 'ice-giant'] as const;
+
+  it('never lets a giant hold an ocean or life, however mild', () => {
+    for (const type of giants) {
+      const p = createPlanet(type, { distance: 1.3, atmosphere: 0.45, water: 0.6 });
+      expect(isTemperate(surfaceTemperature(p))).toBe(true);
+      expect(canAddWater({ ...p, water: 0 }).ok).toBe(false);
+      expect(canSeedLife(p).ok).toBe(false);
+      expect(habitabilityScore(p)).toBeLessThan(15);
+    }
+  });
+  it('lets a dwarf planet come alive like any solid world', () => {
+    const p = run(addWater(createPlanet('dwarf', { distance: 1.1, eccentricity: 0 })), 15);
+    expect(environmentState(run(seedLife(p), 40))).toBe('thriving');
+  });
+  it('keeps hot Jupiters hot and the others cold, even in a busy system', () => {
+    const at = (type: Planet['type']) => {
+      const p = createPlanet(type, { distance: findOpenDistance(type, initialPlanets()) });
+      return environmentState(p);
+    };
+    expect(at('hot-jupiter')).toBe('too-hot');
+    for (const type of ['dwarf', 'super-saturn', 'ice-giant'] as const) expect(at(type)).toBe('too-cold');
+  });
+  it('gives a converted world the size or rings that define its new type', () => {
+    const [ember, , solace] = initialPlanets() as [Planet, Planet, Planet];
+    expect(convertPlanet(ember, 'super-saturn').rings).toBe(true);
+    expect(convertPlanet(ember, 'hot-jupiter').radius).toBeGreaterThan(1.5);
+    const small = convertPlanet(solace, 'dwarf');
+    expect(small.radius).toBeLessThan(0.5);
+    expect(small).toMatchObject({ id: 'solace', name: 'Solace', moons: 2, distance: solace.distance });
+    expect(convertPlanet(solace, 'ocean').radius).toBe(solace.radius);
+  });
+});
+
+describe('moons', () => {
+  it('changes one moon and leaves the others as they were', () => {
+    const p = { ...createPlanet('rocky', { seed: 91 }), moons: MAX_MOONS };
+    const q = { ...p, moonLooks: restyleMoon(p, 1, { color: '#c68ad0' }) };
+    expect(moonLook(q, 1)).toEqual({ size: moonLook(p, 1).size, color: '#c68ad0' });
+    expect(moonLook(q, 0)).toEqual(moonLook(p, 0));
+    expect(moonLook(q, 2)).toEqual(moonLook(p, 2));
+    const r = { ...q, moonLooks: restyleMoon(q, 1, { size: 0.3 }) };
+    expect(moonLook(r, 1)).toEqual({ size: 0.3, color: '#c68ad0' });
+  });
 });

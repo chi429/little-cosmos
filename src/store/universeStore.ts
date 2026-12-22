@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { addWater, seedLife, stepEnvironment, thickenAir } from '../simulation/terraforming';
 import {
-  MAX_PLANETS, createPlanet, findOpenDistance, findOpenPhase, initialPlanets, suggestName,
+  MAX_PLANETS, convertPlanet, createPlanet, findOpenDistance, findOpenPhase, initialPlanets, suggestName,
 } from '../simulation/planetFactory';
 import { runtime } from '../simulation/runtime';
 import type { GameMode, Planet, PlanetType } from '../types/planet';
@@ -74,16 +74,7 @@ export const useUniverse = create<UniverseState>()((set, get) => ({
   select: (selectedId) => set({ selectedId }),
   updatePlanet: (id, patch) =>
     set((s) => ({ planets: mapOne(s.planets, id, (p) => ({ ...p, ...patch })) })),
-  changeType: (id, type) =>
-    set((s) => ({
-      planets: mapOne(s.planets, id, (p) => {
-        const d = createPlanet(type);
-        return {
-          ...p, type, color: d.color, atmosphere: d.atmosphere, airTarget: d.airTarget, water: d.water,
-          waterTarget: d.waterTarget, life: d.life, lifeSeeded: d.lifeSeeded,
-        };
-      }),
-    })),
+  changeType: (id, type) => set((s) => ({ planets: mapOne(s.planets, id, (p) => convertPlanet(p, type)) })),
   addPlanet: (type) => {
     const { planets } = get();
     if (planets.length >= MAX_PLANETS) return null;

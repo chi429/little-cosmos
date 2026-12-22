@@ -7,6 +7,7 @@ import {
   isTemperate,
   surfaceTemperature,
 } from './habitability';
+import { isGiant } from './planetFactory';
 
 export const WATER_FILL_TARGET = 0.6;
 /** Simulation seconds for an empty world to fill completely. */
@@ -26,7 +27,7 @@ const yes: Check = { ok: true, reason: '' };
 const no = (reason: string): Check => ({ ok: false, reason });
 
 export function canAddWater(p: Planet): Check {
-  if (p.type === 'gas') return no('A gas giant has no surface to hold an ocean.');
+  if (isGiant(p.type)) return no('A giant has no surface to hold an ocean.');
   if (p.water >= 0.5) return no('Oceans already cover this world.');
   if (p.waterTarget >= WATER_FILL_TARGET) return no('Oceans are already forming.');
   const t = surfaceTemperature(p);
@@ -36,7 +37,7 @@ export function canAddWater(p: Planet): Check {
 }
 
 export function canSeedLife(p: Planet): Check {
-  if (p.type === 'gas') return no('A gas giant has no surface to live on.');
+  if (isGiant(p.type)) return no('A giant has no surface to live on.');
   if (p.lifeSeeded) return no('Life has already been seeded.');
   if (p.water < MIN_WATER_FOR_LIFE) return no('Life needs oceans first.');
   if (!isTemperate(surfaceTemperature(p))) return no('Bring the temperature to 0–45°C first.');
@@ -46,7 +47,7 @@ export function canSeedLife(p: Planet): Check {
 
 /** Thicker air keeps more warmth, so this is how a world beyond the warm zone thaws. */
 export function canThickenAir(p: Planet): Check {
-  if (p.type === 'gas') return no('A gas giant is all air already.');
+  if (isGiant(p.type)) return no('A giant is all air already.');
   if (p.atmosphere >= AIR_TARGET) return no('The air is as thick as it gets. Move closer to the star for more warmth.');
   if (p.airTarget > p.atmosphere) return no('The air is already thickening.');
   if (surfaceTemperature({ ...p, atmosphere: AIR_TARGET }) > LIFE_MAX_C)
@@ -91,7 +92,7 @@ export function stepEnvironment(p: Planet, dt: number): Planet {
   let { life, lifeSeeded } = p;
   if (lifeSeeded) {
     const supported =
-      temperate && water >= MIN_WATER_FOR_LIFE && atmosphere >= MIN_AIR_FOR_LIFE && p.type !== 'gas';
+      temperate && water >= MIN_WATER_FOR_LIFE && atmosphere >= MIN_AIR_FOR_LIFE && !isGiant(p.type);
     life = clamp(life + (supported ? 1 : -1) * (dt / LIFE_SECONDS), 0, 1);
     if (life === 0) lifeSeeded = false;
   }

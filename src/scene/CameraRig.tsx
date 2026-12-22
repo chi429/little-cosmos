@@ -3,11 +3,13 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import type { OrbitControls as Controls } from 'three-stdlib';
+import { moonLook, moonOrbit, ringOuter, ringScale } from '../simulation/planetFactory';
 import { runtime } from '../simulation/runtime';
 import { auToScene } from '../simulation/orbitalPhysics';
 import { useUi } from '../store/uiStore';
 import { useUniverse } from '../store/universeStore';
 import { clamp, damp, easeInOutCubic } from '../utils/math';
+import { axialTilt } from './planets/appearance';
 
 const FOV = 38;
 
@@ -32,7 +34,7 @@ interface Move {
 function systemDistance(width: number, height: number) {
   const { planets } = useUniverse.getState();
   const { insets } = useUi.getState();
-  const reach = Math.max(auToScene(2.2), ...planets.map((p) => auToScene(p.distance) * (1 + p.eccentricity) + p.radius));
+  const reach = Math.max(auToScene(2.2), ...planets.map((p) => auToScene(p.distance) * (1 + p.eccentricity) + p.radius * (p.type === 'super-saturn' && p.rings ? ringOuter(p.type) : 1)));
   const w = Math.max(200, width - insets.left - insets.right);
   const h = Math.max(200, height - insets.top - insets.bottom);
   const tan = Math.tan((FOV * Math.PI) / 360);
@@ -55,7 +57,7 @@ export function CameraRig() {
   const start = (seconds: number) => {
     const c = controls.current;
     if (!c) return;
-    const { view } = useUi.getState();
+    const { view, moon } = useUi.getState();
     const { selectedId } = useUniverse.getState();
     const b = view === 'planet' && selectedId ? runtime.bodies.get(selectedId) : undefined;
     // A world created this instant has no position yet; go as soon as it does.
@@ -68,10 +70,19 @@ export function CameraRig() {
       // Sunlit side, turned towards the terminator so the world keeps its volume.
       const sun = new THREE.Vector3(-b.x, 0, -b.z).normalize();
       const offset = sun.applyAxisAngle(up, 0.92).setY(planet?.rings ? 0.42 : 0.3).normalize();
+      if (planet?.rings) {
+        // Rise clear of the ring plane; seen edge-on, rings all but vanish.
+        const pole = up.clone().applyEuler(new THREE.Euler(...axialTilt(planet)));
+        const height = offset.dot(pole);
+        if (Math.abs(height) < 0.38) offset.addScaledVector(pole, 0.38 - height).normalize();
+      }
       // Fill most of the space the interface leaves, whatever its shape.
       const { insets: i } = useUi.getState();
       const free = Math.max(130, Math.min(size.width - i.left - i.right, size.height - i.top - i.bottom));
-      const reach = b.radius * (planet?.rings ? 2.15 : 1.16);
+      let span = planet?.rings ? 2.15 * ringScale(planet) : 1.16;
+      if (planet && moon !== null && moon < planet.moons)
+        span = Math.max(span, moonOrbit(planet, moon) + moonLook(planet, moon).size);
+      const reach = b.radius * span;
       const fit = (reach * size.height) / (free * 0.86 * Math.tan((FOV * Math.PI) / 360));
       to = new THREE.Spherical().setFromVector3(offset.multiplyScalar(Math.min(fit, 45)));
     } else {
@@ -89,9 +100,11 @@ export function CameraRig() {
   const introOpen = useUi((s) => s.dialog === 'intro');
   const cinematic = useUi((s) => s.dialog === 'intro' || s.dialog === 'complete');
   const insets = useUi((s) => s.insets);
+  const moon = useUi((s) => s.moon);
 
   useEffect(() => start(nonce === 0 ? 3.2 : 1.7), [nonce]); // eslint-disable-line
   useEffect(() => { if (!introOpen && useUi.getState().view === 'system') start(2.4); }, [introOpen]); // eslint-disable-line
+  useEffect(() => { if (useUi.getState().view === 'planet') start(1.4); }, [moon]); // eslint-disable-line
   // Reframe the overview when the free space or the number of worlds changes.
   useEffect(() => {
     if (useUi.getState().view === 'system') start(1.2);

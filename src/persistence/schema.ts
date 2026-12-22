@@ -3,7 +3,7 @@ import { createProgress, type MissionProgress } from '../missions/missionEngine'
 import { LIMITS, MAX_MOONS, MAX_PLANETS, TYPE_INFO, createPlanet } from '../simulation/planetFactory';
 import { STARTER_TYPES, type MissionSnapshot } from '../store/missionStore';
 import { SPEEDS, type UniverseSnapshot } from '../store/universeStore';
-import type { Planet, PlanetType } from '../types/planet';
+import type { MoonLook, Planet, PlanetType } from '../types/planet';
 import { clamp } from '../utils/math';
 
 export const SAVE_FORMAT = 'little-cosmos';
@@ -33,6 +33,11 @@ const text = (v: unknown, fallback: string, max: number) =>
 const strings = (v: unknown) =>
   Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string'))].slice(0, 100) : [];
 
+const isHex = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
+const moonLooks = (v: unknown): (MoonLook | null)[] =>
+  (Array.isArray(v) ? v.slice(0, MAX_MOONS) : []).map((m) =>
+    isObj(m) && isHex(m.color) ? { size: num(m.size, 0.16, LIMITS.moonSize), color: m.color } : null);
+
 function parsePlanet(raw: unknown, index: number): Planet {
   if (!isObj(raw)) throw new SaveError(`World ${index + 1} in this file is unreadable.`);
   if (!TYPES.includes(raw.type as PlanetType))
@@ -49,13 +54,14 @@ function parsePlanet(raw: unknown, index: number): Planet {
     eccentricity: num(raw.eccentricity, d.eccentricity, LIMITS.eccentricity),
     orbitSpeed: num(raw.orbitSpeed, d.orbitSpeed, LIMITS.orbitSpeed),
     rotationSpeed: num(raw.rotationSpeed, d.rotationSpeed, LIMITS.rotationSpeed),
-    color: typeof raw.color === 'string' && /^#[0-9a-f]{6}$/i.test(raw.color) ? raw.color : d.color,
+    color: isHex(raw.color) ? raw.color : d.color,
     atmosphere: num(raw.atmosphere, d.atmosphere, unit),
     airTarget: num(raw.airTarget, 0, unit),
     water,
     waterTarget: num(raw.waterTarget, water, unit),
     rings: bool(raw.rings, d.rings),
     moons: Math.round(num(raw.moons, 0, [0, MAX_MOONS])),
+    moonLooks: moonLooks(raw.moonLooks),
     life: num(raw.life, 0, unit),
     lifeSeeded: bool(raw.lifeSeeded, false),
     stability: num(raw.stability, 0, unit),

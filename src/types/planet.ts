@@ -1,4 +1,13 @@
-export type PlanetType = 'rocky' | 'ocean' | 'gas' | 'ice' | 'bloom' | 'aurora';
+export type PlanetType =
+  | 'rocky' | 'ocean' | 'gas' | 'ice'
+  | 'dwarf' | 'hot-jupiter' | 'super-saturn' | 'ice-giant'
+  | 'bloom' | 'aurora';
+
+export interface MoonLook {
+  /** Radius as a fraction of the world it circles. */
+  size: number;
+  color: string;
+}
 
 export interface Planet {
   id: string;
@@ -24,6 +33,8 @@ export interface Planet {
   waterTarget: number;
   rings: boolean;
   moons: number;
+  /** Moons the player has restyled, innermost first; null keeps the natural look. */
+  moonLooks: (MoonLook | null)[];
   /** Spread of living things, 0–1. */
   life: number;
   lifeSeeded: boolean;

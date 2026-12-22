@@ -29,6 +29,7 @@ float ringShadow(vec3 L){
 
 export const SOLID_FRAGMENT = /* glsl */ `
 ${COMMON}
+uniform float uDwarf,uHeart;
 uniform float uWater,uLife,uBloom,uIce,uAurora;
 uniform mat4 modelMatrix;
 ${NOISE}
@@ -47,6 +48,13 @@ void main(){
   float raw=m.r+m.b*craterAmt;
   float h=max(raw,sea);
 
+  // Dwarf planets carry one great heart of frost, which melts if they warm up.
+  vec3 hz=vec3(cos(uHeart),0.,sin(uHeart));
+  vec2 hp=vec2(dot(d,vec3(hz.z,0.,-hz.x)),d.y)*2.05+(vec2(m.g,m.a)-.5)*.17+vec2(0.,.05);
+  float ha=dot(hp,hp)-1.;
+  float heart=smoothstep(.05,-.04,ha*ha*ha-hp.x*hp.x*hp.y*hp.y*hp.y)*step(0.,dot(d,hz))
+    *uDwarf*smoothstep(5.,-55.,uTemp)*(1.-wet);
+
   // Close-up grain, faded out before it can alias.
   float px=length(fwidth(d));
   float grain=snoise(d*46.+uSeed)*smoothstep(.02,.004,px)+.6*snoise(d*110.)*smoothstep(.008,.0018,px);
@@ -54,7 +62,7 @@ void main(){
   vec3 T=normalize(cross(abs(d.y)>.98?vec3(1.,0.,0.):vec3(0.,1.,0.),d));vec3 B=cross(d,T);
   float e=max(.0042,px);
   vec2 g=vec2(heightAt(normalize(d+T*e))-h,heightAt(normalize(d+B*e))-h)/e;
-  float relief=mix(.2,.075,wet);
+  float relief=mix(.2,.075,wet)*(1.-.5*uDwarf)*(1.-.85*heart);
   vec3 nO=normalize(d-(T*g.x+B*g.y)*relief);
   vec3 n=normalize(mat3(modelMatrix)*nO);
 
@@ -67,6 +75,10 @@ void main(){
   land=mix(land,land*vec3(1.22,.92,.72),smoothstep(.45,.8,m.g)*.75);
   land*=mix(.72,1.18,smoothstep(.2,.8,m.g))*(1.+.13*grain);
   land*=1.+m.b*craterAmt*1.8;
+
+  // ---- dwarf planets: rusty highlands around the pale heart
+  land=mix(land,land*vec3(.50,.32,.27),smoothstep(.42,.66,m.g)*uDwarf*.9);
+  land=mix(land,vec3(.80,.72,.62)*(.80+.34*m.r+.06*grain),heart*.95);
 
   // ---- heat
   float hot=smoothstep(42.,125.,uTemp);
@@ -101,7 +113,7 @@ void main(){
   // Ice worlds stay sealed until they pass freezing, then open from the equator.
   line=mix(line,min(line,-.25+.95*smoothstep(-5.,4.,uTemp)),uIce);
   float moist=max(smoothstep(0.,.18,uWater),uIce);
-  float frost=smoothstep(-10.,-75.,uTemp)*.45*(1.-moist);
+  float frost=smoothstep(-10.,-75.,uTemp)*.45*(1.-moist)*(1.-.75*uDwarf);
   float iceN=lat+(m.g-.5)*.34+(raw-.5)*.3*(1.-isSea);
   float ice=smoothstep(line-.03,line+.07,iceN)*moist;
   float crack=smoothstep(.022,.0,abs(m.g-.5))+.6*smoothstep(.014,.0,abs(m.a-.52));
@@ -171,6 +183,7 @@ void main(){
 
 export const GAS_FRAGMENT = /* glsl */ `
 ${COMMON}
+uniform float uFurnace,uMethane;
 float hash1(float n){return fract(sin(n*78.233+uSeed)*43758.5453);}
 float n1(float x){float i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(hash1(i),hash1(i+1.),f);}
 void main(){
@@ -190,14 +203,32 @@ void main(){
   col=mix(col,mix(uColor*vec3(.92,.50,.34),light,smoothstep(.3,1.1,m.b)),clamp(abs(m.b),0.,1.)*.62);
   col*=.94+.12*m.a+m.g*.10;
   col=mix(col,uColor*vec3(.62,.66,.72),smoothstep(.74,.98,abs(d.y))*.6);
+
+  // ---- ice giants: calm blue haze, white streaks and one dark storm
+  vec3 calm=mix(uColor*vec3(.30,.52,.80),mix(uColor,vec3(.70,.92,1.),.22),smoothstep(.1,1.1,band*.62+.12+m.r*.4));
+  calm=mix(calm,uColor*vec3(.10,.17,.34),clamp(m.b,0.,1.)*.85);
+  float streaks=smoothstep(.08,.55,m.g)*smoothstep(.14,.46,m2.r)*smoothstep(.9,.6,abs(d.y));
+  calm=mix(calm,vec3(.92,.98,1.),streaks*.8);
+  calm=mix(calm,mix(uColor,vec3(.88,1.,1.),.42),smoothstep(.6,.98,abs(d.y))*.28);
+  col=mix(col,calm,uMethane);
+
+  // ---- hot Jupiters: soot-dark cloud over a glowing furnace
+  float heat=uFurnace*smoothstep(35.,95.,uTemp);
+  col=mix(col,uColor*mix(.18,.62,band)*(1.+m.g*.5),heat);
+
   float nl=dot(N,L);
   float day=smoothstep(-.10,1.05,nl)*1.18;
   float shade=ringShadow(L);
   float mu=max(dot(N,V),0.);
   vec3 lit=col*(SUN*day*1.22*shade+vec3(.010,.012,.02))*mix(.55,1.,pow(mu,.55));
-  vec3 air=mix(uColor,vec3(1.,.86,.66),.5);
+  float deep=clamp((1.-band)*.52+m.r*.62+m.g*.55+m.b*.18+.12,0.,1.);
+  vec3 ember=mix(vec3(.16,.008,.003),vec3(1.15,.13,.018),smoothstep(.05,.6,deep));
+  ember=mix(ember,vec3(2.7,.92,.20),smoothstep(.52,1.,deep));
+  lit+=ember*mix(.24,1.,smoothstep(-.55,.8,nl))*heat*mix(.55,1.,mu);
+  vec3 air=mix(uColor,mix(vec3(1.,.86,.66),vec3(.72,.94,1.),uMethane),.5);
+  air=mix(air,vec3(1.5,.42,.12),heat);
   lit+=air*pow(1.-mu,3.)*smoothstep(-.12,.4,nl)*.42*uAtmos*mix(.5,1.,shade);
-  lit+=vec3(.7,.25,.08)*exp(-pow(nl/.14,2.))*.05;
+  lit+=vec3(.7,.25,.08)*exp(-pow(nl/.14,2.))*.05*(1.-uMethane);
   gl_FragColor=vec4(lit,1.);
   ${OUTPUT}
 }
@@ -235,16 +266,19 @@ uniform vec3 uCenter,uColor;uniform float uRadius,uRings,uSeed,uEncode;
 ${RING}
 void main(){
   float r=length(vPos);
-  float reveal=smoothstep(0.,.2,uRings*1.25-(r-RING_IN)/(RING_OUT-RING_IN));
+  float reveal=smoothstep(0.,.2,uRings*1.25-(r-RING_IN)/(uRingOut-RING_IN));
   float dens=ringDensity(r,uSeed)*reveal;
   if(dens<.004)discard;
   vec3 L=normalize(-uCenter);vec3 v=vWorld-uCenter;
   float along=dot(v,L);float off=length(v-L*along)/uRadius;
   float shadow=along<0.?smoothstep(.97,1.03,off):1.;
-  float t=(r-RING_IN)/(RING_OUT-RING_IN);
+  float t=(r-RING_IN)/(uRingOut-RING_IN);
   vec3 ice=mix(uColor*vec3(1.,.93,.84),vec3(1.,.93,.80),.34);
   vec3 col=mix(ice*vec3(.60,.48,.40),ice,ringNoise(t*17.+uSeed));
   col=mix(col,ice*vec3(.72,.74,.82),smoothstep(.7,1.,t)*.6);
+  // Wide rings shift from rust to ice blue, lane by lane.
+  vec3 hue=mix(vec3(1.16,.84,.64),vec3(.74,.90,1.14),clamp(t*.8+ringNoise(r*2.6+uSeed*1.7)*.5-.12,0.,1.));
+  col*=mix(vec3(1.),hue,smoothstep(1.2,2.4,uRingOut-RING_IN)*.85);
   // Light scattering forward through the ice when looking towards the star.
   float fwd=pow(max(dot(normalize(vWorld-cameraPosition),L),0.),5.);
   vec3 lit=col*(.72+fwd*.8)*mix(.035,1.,shadow);

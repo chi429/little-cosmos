@@ -1,18 +1,19 @@
-import type { Planet, PlanetType } from '../types/planet';
-import { uid } from '../utils/math';
+import type { MoonLook, Planet, PlanetType } from '../types/planet';
+import { seeded, uid } from '../utils/math';
 import { auToScene, orbitOrientation, pointOnOrbit, solveKepler } from './orbitalPhysics';
 
 export const MAX_PLANETS = 12;
 export const MAX_MOONS = 3;
 
 export const LIMITS = {
-  radius: [0.45, 2.4],
+  radius: [0.3, 2.4],
   distance: [0.4, 4.6],
   eccentricity: [0, 0.6],
   orbitSpeed: [0.25, 3],
   rotationSpeed: [0, 1.2],
   atmosphere: [0, 1],
   water: [0, 1],
+  moonSize: [0.07, 0.3],
 } as const satisfies Record<string, readonly [number, number]>;
 
 export const TYPE_INFO: Record<PlanetType, { label: string; blurb: string }> = {
@@ -20,9 +21,22 @@ export const TYPE_INFO: Record<PlanetType, { label: string; blurb: string }> = {
   ocean: { label: 'Ocean world', blurb: 'Deep water under drifting cloud.' },
   gas: { label: 'Gas giant', blurb: 'Enormous, banded and ringed.' },
   ice: { label: 'Ice world', blurb: 'Pale, quiet and far from the light.' },
+  dwarf: { label: 'Dwarf planet', blurb: 'Tiny, with a heart of pale frost.' },
+  'hot-jupiter': { label: 'Hot Jupiter', blurb: 'A giant so near its star that it glows.' },
+  'super-saturn': { label: 'Super Saturn', blurb: 'Vast rings with lanes for moons.' },
+  'ice-giant': { label: 'Ice giant', blurb: 'Blue, windy and tipped on its side.' },
   bloom: { label: 'Bloom world', blurb: 'Lush continents of pink blossom.' },
   aurora: { label: 'Aurora world', blurb: 'Ice and open sea under dancing light.' },
 };
+
+const GIANTS: ReadonlySet<PlanetType> = new Set(['gas', 'hot-jupiter', 'super-saturn', 'ice-giant']);
+/** Giants are all weather: no ground to flood, plant or stand on. */
+export const isGiant = (type: PlanetType) => GIANTS.has(type);
+
+/** Outer edge of a type's rings, in planet radii. */
+export const ringOuter = (type: PlanetType) => (type === 'super-saturn' ? 4.4 : 2.42);
+/** How much wider a world's rings are than ordinary ones, for framing it. */
+export const ringScale = (p: Pick<Planet, 'type'>) => ringOuter(p.type) / ringOuter('gas');
 
 const BASE: Planet = {
   id: '',
@@ -40,6 +54,7 @@ const BASE: Planet = {
   waterTarget: 0,
   rings: false,
   moons: 0,
+  moonLooks: [],
   life: 0,
   lifeSeeded: false,
   stability: 0,
@@ -52,6 +67,10 @@ const TYPE_DEFAULTS: Record<PlanetType, Partial<Planet>> = {
   ocean: { radius: 0.95, color: '#7f9a63', atmosphere: 0.45, water: 0.72, waterTarget: 0.72 },
   gas: { radius: 1.9, color: '#d9b27c', atmosphere: 0.8, rings: true, rotationSpeed: 0.3 },
   ice: { radius: 0.85, color: '#cfe4ea', atmosphere: 0.15, water: 0.3, waterTarget: 0.3 },
+  dwarf: { radius: 0.42, color: '#c9a88a', atmosphere: 0.04, eccentricity: 0.16, rotationSpeed: 0.08 },
+  'hot-jupiter': { radius: 1.6, color: '#b5523a', atmosphere: 0.85, rotationSpeed: 0.2 },
+  'super-saturn': { radius: 1.25, color: '#cfa27a', atmosphere: 0.7, rings: true, moons: 2, rotationSpeed: 0.3 },
+  'ice-giant': { radius: 1.35, color: '#4f8fd0', atmosphere: 0.75, rotationSpeed: 0.24 },
   bloom: {
     radius: 0.95,
     color: '#8fa06a',
@@ -81,6 +100,19 @@ const TYPE_DISTANCE: Record<PlanetType, number> = {
   aurora: 1.55,
   gas: 2.7,
   ice: 3.8,
+  'hot-jupiter': 0.45,
+  'ice-giant': 3.1,
+  'super-saturn': 4.4,
+  dwarf: 4.5,
+};
+
+/** Types that only make sense in one part of the system. */
+const TYPE_RANGE: Partial<Record<PlanetType, readonly [number, number]>> = {
+  // Worlds that arrive with oceans or life must start somewhere mild.
+  ocean: [1.02, 1.42],
+  bloom: [1.02, 1.42],
+  aurora: [1.25, 1.65],
+  'hot-jupiter': [0.4, 0.8],
 };
 
 export const createPlanet = (type: PlanetType, overrides: Partial<Planet> = {}): Planet => ({
@@ -93,6 +125,35 @@ export const createPlanet = (type: PlanetType, overrides: Partial<Planet> = {}):
   type,
   ...overrides,
 });
+
+/** Turn a world into another type, keeping its orbit, name and moons. */
+export function convertPlanet(p: Planet, type: PlanetType): Planet {
+  const d = createPlanet(type);
+  // Some types are defined by their size or their rings.
+  const radius =
+    type === 'dwarf' ? Math.min(p.radius, d.radius) : isGiant(type) ? Math.max(p.radius, d.radius) : p.radius;
+  return {
+    ...p, type, radius, rings: p.rings || type === 'super-saturn', color: d.color, atmosphere: d.atmosphere,
+    airTarget: d.airTarget, water: d.water, waterTarget: d.waterTarget, life: d.life, lifeSeeded: d.lifeSeeded,
+  };
+}
+
+const MOON_COLORS = ['#c9c2b8', '#a99b8c', '#b9c4cf', '#cbb090'];
+
+/** How a moon looks: the player's choice, or what its world's seed gave it. */
+export const moonLook = (p: Planet, i: number): MoonLook =>
+  p.moonLooks[i] ?? {
+    size: Math.min(0.34 / p.radius, 0.13 + seeded(p.seed, 40 + i) * 0.09),
+    color: MOON_COLORS[Math.floor(seeded(p.seed, 50 + i) * MOON_COLORS.length)]!,
+  };
+
+export const restyleMoon = (p: Planet, i: number, patch: Partial<MoonLook>): Planet['moonLooks'] =>
+  Array.from({ length: Math.max(p.moonLooks.length, i + 1) }, (_, k) =>
+    k === i ? { ...moonLook(p, i), ...patch } : (p.moonLooks[k] ?? null),
+  );
+
+/** Radius of a moon's orbit, in planet radii. The widest rings have a clear lane at each one. */
+export const moonOrbit = (p: Pick<Planet, 'rings'>, i: number) => (p.rings ? 2.75 : 1.85) + i * 0.62;
 
 const NAMES = [
   'Orrin', 'Vela', 'Tamsin', 'Pell', 'Isolde', 'Bracken', 'Juno', 'Calla', 'Wren', 'Osk',
@@ -111,9 +172,7 @@ export function findOpenDistance(type: PlanetType, existing: readonly Planet[]):
   const gap = (d: number) => Math.min(9, ...existing.map((p) => Math.abs(p.distance - d)));
   let best = home;
   let bestScore = -Infinity;
-  // Worlds that arrive with oceans or life must start somewhere mild.
-  const [lo, hi] =
-    type === 'ocean' || type === 'bloom' ? [1.02, 1.42] : type === 'aurora' ? [1.25, 1.65] : LIMITS.distance;
+  const [lo, hi] = TYPE_RANGE[type] ?? LIMITS.distance;
   for (let d = lo; d <= hi; d += 0.05) {
     const score = Math.min(gap(d), 0.35) * 3 - Math.abs(d - home) * 0.6;
     if (score > bestScore) {

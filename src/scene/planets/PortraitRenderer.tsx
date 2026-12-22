@@ -1,6 +1,7 @@
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
+import { ringScale } from '../../simulation/planetFactory';
 import { runtime } from '../../simulation/runtime';
 import { useUniverse } from '../../store/universeStore';
 import { PORTRAIT_LAYER, sharedUniforms } from '../shared';
@@ -38,11 +39,13 @@ export function PortraitRenderer() {
     }
     // Stand on the sunlit side, a little round towards the terminator.
     const sun = Math.atan2(-b.z, -b.x) + 0.78;
-    const ringed = useUniverse.getState().planets.find((x) => x.id === p.planetId)?.rings;
-    const reach = b.radius * (ringed ? 10.9 : 5.9);
+    const world = useUniverse.getState().planets.find((x) => x.id === p.planetId);
+    // The widest rings run off the edges, so the world itself stays easy to see.
+    const wide = world ? Math.min(1.35, ringScale(world)) : 1;
+    const reach = b.radius * (world?.rings ? 10.9 * wide : 5.9);
     camera.position.set(b.x + Math.cos(sun) * reach, reach * 0.24, b.z + Math.sin(sun) * reach);
-    camera.near = reach - b.radius * 3;
-    camera.far = reach + b.radius * 3;
+    camera.near = reach - b.radius * 4.5;
+    camera.far = reach + b.radius * 4.5;
     camera.lookAt(b.x, 0, b.z);
     camera.updateProjectionMatrix();
 

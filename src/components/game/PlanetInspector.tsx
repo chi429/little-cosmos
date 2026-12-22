@@ -3,9 +3,9 @@ import { useEffect, useRef, useState } from 'react';
 import { addWaterTo, removeWorld, seedLifeOn, thickenAirOn } from '../../app/actions';
 import { useMissionStep } from '../../hooks/useMissionStep';
 import {
-  ENVIRONMENT_COPY, LIFE_MIN_C, environmentState, habitabilityScore, habitableZone, surfaceTemperature,
+  ENVIRONMENT_COPY, LIFE_MIN_C, environmentNote, environmentState, habitabilityScore, habitableZone, surfaceTemperature,
 } from '../../simulation/habitability';
-import { LIMITS, MAX_MOONS, TYPE_INFO } from '../../simulation/planetFactory';
+import { LIMITS, MAX_MOONS, TYPE_INFO, isGiant, moonLook, restyleMoon } from '../../simulation/planetFactory';
 import { canAddWater, canSeedLife, canThickenAir } from '../../simulation/terraforming';
 import { useMissions } from '../../store/missionStore';
 import { useUi } from '../../store/uiStore';
@@ -25,9 +25,15 @@ const SWATCHES: Record<PlanetType, string[]> = {
   ocean: ['#8a9a5e', '#b59a66', '#6f8f78', '#a3705a', '#8c8794', '#c4b08a'],
   gas: ['#dcb57e', '#c98a6b', '#8fb0c9', '#a99bc4', '#d3a3a0', '#9db59a'],
   ice: ['#cfe6ee', '#b7cfe6', '#d9d6e6', '#c4e3d8', '#e8e0d2', '#a9bccb'],
+  dwarf: ['#c9a88a', '#b98c6c', '#a8a29a', '#d8c3a0', '#9c7f86', '#8f9aa3'],
+  'hot-jupiter': ['#b5523a', '#c9722f', '#8a3b52', '#4a63b0', '#7a4a8c', '#a88a6a'],
+  'super-saturn': ['#cfa27a', '#c98a6b', '#a7b3c4', '#b69ac0', '#c9b98a', '#9fb39a'],
+  'ice-giant': ['#4f8fd0', '#6fc3cf', '#3f66c4', '#7fb4e0', '#5fb39a', '#8a86d6'],
   bloom: ['#8fa06a', '#a08a72', '#7f94a0', '#b08a8a', '#9a9a5e', '#77907c'],
   aurora: ['#a9b8a8', '#8fa3a8', '#b4a98f', '#8d95a8', '#a8918f', '#7f9484'],
 };
+
+const MOON_SWATCHES = ['#c9c2b8', '#d9825a', '#e0c25e', '#6fb1d8', '#c68ad0'];
 
 /** Colour the distance track by the climate a world would have there. */
 function climateTrack(atmosphere: number) {
@@ -101,13 +107,13 @@ export function PlanetHeading({ planet }: { planet: Planet }) {
 export function Conditions({ planet }: { planet: Planet }) {
   const state = environmentState(planet);
   const score = habitabilityScore(planet);
-  const { label, note } = ENVIRONMENT_COPY[state];
+  const { label } = ENVIRONMENT_COPY[state];
   return (
     <section aria-label="Conditions">
       <div className="flex items-end justify-between gap-4">
         <div className="min-w-0">
           <p className={`font-display text-xl leading-tight ${STATE_COLOR[state]}`} data-testid="env-state">{label}</p>
-          <p className="mt-1 text-sm text-soft">{planet.type === 'gas' ? 'No solid ground, only weather.' : note}</p>
+          <p className="mt-1 text-sm text-soft">{environmentNote(planet)}</p>
         </div>
         <p className="font-display text-[34px] leading-none tabular-nums" data-testid="temperature">
           {Math.round(surfaceTemperature(planet))}°<span className="text-xl">C</span>
@@ -135,7 +141,7 @@ function Terraforming({ planet, guide, aside }: { planet: Planet; guide: boolean
   const paused = useUniverse((s) => s.paused);
   const filling = planet.waterTarget > planet.water + 0.005;
   const growing = planet.lifeSeeded && planet.life < 1;
-  if (planet.type === 'gas') return null;
+  if (isGiant(planet.type)) return null;
   const message = paused && (filling || growing || thickening)
     ? 'Time is paused. Press play to let it unfold.'
     : filling ? `Oceans forming, ${Math.round(planet.water * 100)}% covered.`
@@ -158,6 +164,92 @@ function Terraforming({ planet, guide, aside }: { planet: Planet; guide: boolean
   );
 }
 
+function ColourField({ legend, prefix, colors, value, onChange }: {
+  legend: string;
+  /** Names each swatch, e.g. "Colour #a8765a". */
+  prefix: string;
+  colors: string[];
+  value: string;
+  onChange: (color: string) => void;
+}) {
+  return (
+    <fieldset>
+      <legend className="mb-1 text-soft">{legend}</legend>
+      <div className="-mx-1.5 flex flex-wrap">
+        {colors.map((c) => (
+          <button
+            key={c} type="button" aria-label={`${prefix} ${c}`} aria-pressed={value === c}
+            onClick={() => onChange(c)} className="grid size-11 place-items-center rounded-full"
+          >
+            <span className={`size-7 rounded-full transition-shadow ${value === c ? 'shadow-[0_0_0_3px_var(--color-ink),0_0_0_5px_var(--color-paper)]' : ''}`} style={{ background: c }} />
+          </button>
+        ))}
+        <label className="grid size-11 place-items-center" title={`Custom ${prefix.toLowerCase()}`}>
+          <span className="relative grid size-7 place-items-center overflow-hidden rounded-full border border-dashed border-soft text-soft focus-within:outline-2 focus-within:outline-star">
+            <Plus size={14} />
+            <input type="color" aria-label={`Custom ${prefix.toLowerCase()}`} value={value} onChange={(e) => onChange(e.target.value)} className="absolute inset-0 size-full cursor-pointer opacity-0" />
+          </span>
+        </label>
+      </div>
+    </fieldset>
+  );
+}
+
+function Moons({ planet }: { planet: Planet }) {
+  const update = useUniverse((s) => s.updatePlanet);
+  const moon = useUi((s) => s.moon);
+  const setMoon = useUi((s) => s.setMoon);
+  useEffect(() => () => setMoon(null), [planet.id, setMoon]);
+  const set = (patch: Partial<Planet>) => update(planet.id, patch);
+  const open = moon !== null && moon < planet.moons ? moon : null;
+  const look = open === null ? null : moonLook(planet, open);
+  const choose = (i: number) => {
+    if (open === i) return setMoon(null);
+    setMoon(i);
+    const ui = useUi.getState();
+    if (ui.view !== 'planet') ui.setView('planet');
+  };
+  const remove = () => {
+    if (open === planet.moons - 1) setMoon(null);
+    set({ moons: planet.moons - 1 });
+  };
+  return (
+    <div>
+      <div className="flex min-h-11 items-center justify-between">
+        <span className="text-soft">Moons</span>
+        <div className="flex items-center rounded-xl bg-raised">
+          <IconButton label="Remove a moon" disabled={planet.moons === 0} className="disabled:opacity-35" onClick={remove}><Minus size={16} /></IconButton>
+          <span className="w-6 text-center tabular-nums" data-testid="moon-count">{planet.moons}</span>
+          <IconButton label="Add a moon" disabled={planet.moons === MAX_MOONS} className="disabled:opacity-35" onClick={() => set({ moons: planet.moons + 1 })}><Plus size={16} /></IconButton>
+        </div>
+      </div>
+      {planet.moons > 0 && (
+        <div className="flex items-center gap-1" role="group" aria-label="Moons to customise">
+          {Array.from({ length: planet.moons }, (_, i) => {
+            const m = moonLook(planet, i);
+            return (
+              <button key={i} type="button" aria-label={`Moon ${i + 1}`} aria-pressed={open === i} onClick={() => choose(i)}
+                className={`grid size-12 place-items-center rounded-xl transition-colors ${open === i ? 'bg-raised-2' : 'hover:bg-raised'}`}>
+                <span className="rounded-full shadow-[inset_-4px_-4px_7px_rgb(4_6_12/0.6)]" style={{ width: 10 + m.size * 90, height: 10 + m.size * 90, background: m.color }} />
+              </button>
+            );
+          })}
+          {!look && <span className="ml-1 text-sm text-soft">Pick a moon to change it.</span>}
+        </div>
+      )}
+      {look && open !== null && (
+        <div className="mt-2 flex flex-col gap-2 rounded-xl bg-raised p-3">
+          <Slider label={`Moon ${open + 1} size`} value={look.size} range={LIMITS.moonSize} step={0.005}
+            display={`${Math.round(look.size * planet.radius * 6400).toLocaleString('en')} km`}
+            onChange={(size) => set({ moonLooks: restyleMoon(planet, open, { size }) })} />
+          <ColourField legend={`Moon ${open + 1} colour`} prefix="Moon colour" colors={MOON_SWATCHES} value={look.color}
+            onChange={(color) => set({ moonLooks: restyleMoon(planet, open, { color }) })} />
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function PlanetControls({ planet }: { planet: Planet }) {
   const update = useUniverse((s) => s.updatePlanet);
   const view = useUi((s) => s.view);
@@ -176,7 +268,7 @@ export function PlanetControls({ planet }: { planet: Planet }) {
   const [confirming, setConfirming] = useState(false);
   useEffect(() => setConfirming(false), [planet.id]);
   const set = (patch: Partial<Planet>) => update(planet.id, patch);
-  const solid = planet.type !== 'gas';
+  const solid = !isGiant(planet.type);
 
   return (
     <div ref={root} className="flex flex-col gap-6">
@@ -217,34 +309,9 @@ export function PlanetControls({ planet }: { planet: Planet }) {
           {solid && (
             <Slider label="Water" value={planet.water} range={LIMITS.water} display={`${Math.round(planet.water * 100)}%`} onChange={(water) => set({ water, waterTarget: water })} />
           )}
-          <fieldset>
-            <legend className="mb-1 text-soft">Surface colour</legend>
-            <div className="-mx-1.5 flex flex-wrap">
-              {SWATCHES[planet.type].map((c) => (
-                <button
-                  key={c} type="button" aria-label={`Colour ${c}`} aria-pressed={planet.color === c}
-                  onClick={() => set({ color: c })} className="grid size-11 place-items-center rounded-full"
-                >
-                  <span className={`size-7 rounded-full transition-shadow ${planet.color === c ? 'shadow-[0_0_0_3px_var(--color-ink),0_0_0_5px_var(--color-paper)]' : ''}`} style={{ background: c }} />
-                </button>
-              ))}
-              <label className="grid size-11 place-items-center" title="Custom colour">
-                <span className="relative grid size-7 place-items-center overflow-hidden rounded-full border border-dashed border-soft text-soft focus-within:outline-2 focus-within:outline-star">
-                  <Plus size={14} />
-                  <input type="color" aria-label="Custom colour" value={planet.color} onChange={(e) => set({ color: e.target.value })} className="absolute inset-0 size-full cursor-pointer opacity-0" />
-                </span>
-              </label>
-            </div>
-          </fieldset>
+          <ColourField legend={solid ? 'Surface colour' : 'Cloud colour'} prefix="Colour" colors={SWATCHES[planet.type]} value={planet.color} onChange={(color) => set({ color })} />
           <Toggle label="Rings" checked={planet.rings} onChange={(rings) => set({ rings })} />
-          <div className="flex min-h-11 items-center justify-between">
-            <span className="text-soft">Moons</span>
-            <div className="flex items-center rounded-xl bg-raised">
-              <IconButton label="Remove a moon" disabled={planet.moons === 0} className="disabled:opacity-35" onClick={() => set({ moons: planet.moons - 1 })}><Minus size={16} /></IconButton>
-              <span className="w-6 text-center tabular-nums" data-testid="moon-count">{planet.moons}</span>
-              <IconButton label="Add a moon" disabled={planet.moons === MAX_MOONS} className="disabled:opacity-35" onClick={() => set({ moons: planet.moons + 1 })}><Plus size={16} /></IconButton>
-            </div>
-          </div>
+          <Moons planet={planet} />
         </div>
       </section>
 

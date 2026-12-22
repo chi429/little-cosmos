@@ -3,6 +3,7 @@ import { memo, useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFocusPlanet } from '../../hooks/useFocusPlanet';
 import { RING_FRAGMENT, RING_VERTEX } from '../../shaders/planet';
+import { isGiant, ringOuter } from '../../simulation/planetFactory';
 import { runtime } from '../../simulation/runtime';
 import { useIsLowQuality } from '../../store/settingsStore';
 import type { Planet } from '../../types/planet';
@@ -13,7 +14,8 @@ import { PORTRAIT_LAYER, sphereHigh, sphereLow } from '../shared';
 import { subjects } from './portraits';
 import { axialTilt, createSurfaceMaterial, createSurfaceUniforms, easeAppearance } from './appearance';
 
-const ringGeometry = new THREE.RingGeometry(1.42, 2.42, 160, 1);
+const ringGeometry = new THREE.RingGeometry(1.42, ringOuter('gas'), 160, 1);
+const wideRingGeometry = new THREE.RingGeometry(1.42, ringOuter('super-saturn'), 220, 1);
 const hitMaterial = new THREE.MeshBasicMaterial({ visible: false });
 const toPortraitLayer = (o: THREE.Object3D | null) => o?.layers.enable(PORTRAIT_LAYER);
 
@@ -30,7 +32,7 @@ export const PlanetBody = memo(function PlanetBody({ planet, order }: { planet: 
   const latest = useRef(planet);
   latest.current = planet;
 
-  const isGas = planet.type === 'gas';
+  const isGas = isGiant(planet.type);
   const { id, seed } = planet;
 
   // The shader family is the only thing that needs a new material.
@@ -67,7 +69,7 @@ export const PlanetBody = memo(function PlanetBody({ planet, order }: { planet: 
     return () => void subjects.delete(id);
   }, [id]);
 
-  const rotation = useMemo(() => axialTilt(planet), [isGas, seed]); // eslint-disable-line
+  const rotation = useMemo(() => axialTilt(planet), [planet.type, seed]); // eslint-disable-line
 
   useFrame((state, dt) => {
     const b = runtime.bodies.get(id);
@@ -85,6 +87,7 @@ export const PlanetBody = memo(function PlanetBody({ planet, order }: { planet: 
     uniforms.uRadius.value = r;
     uniforms.uPole.value.set(0, 1, 0).applyEuler(tilt.current.rotation);
     ring.current.visible = uniforms.uRings.value > 0.01;
+    ring.current.geometry = uniforms.uRingOut.value > ringOuter('gas') + 0.01 ? wideRingGeometry : ringGeometry;
 
     // Keep small, distant worlds easy to tap.
     const distance = state.camera.position.distanceTo(position.current.position);

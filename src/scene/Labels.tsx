@@ -1,6 +1,7 @@
 import { useFrame } from '@react-three/fiber';
 import { useMemo } from 'react';
 import * as THREE from 'three';
+import { ringScale } from '../simulation/planetFactory';
 import { useUniverse } from '../store/universeStore';
 import { STAR_RADIUS } from './shared';
 import { runtime } from '../simulation/runtime';
@@ -26,7 +27,8 @@ export function LabelProjector() {
       v.project(camera);
       const x = (v.x * 0.5 + 0.5) * size.width;
       const y = (-v.y * 0.5 + 0.5) * size.height;
-      const reach = planets.find((p) => p.id === id)?.rings ? 1.7 : 1;
+      const p = planets.find((x) => x.id === id);
+      const reach = p?.rings ? 1.7 * ringScale(p) : 1;
       const px = ((b.radius * reach) / dist / tan) * size.height * 0.5;
       el.style.transform = `translate3d(${x.toFixed(1)}px, ${(y + px + 10).toFixed(1)}px, 0) translateX(-50%)`;
       // Names are unreadable against the star, so they step aside.

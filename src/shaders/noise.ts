@@ -37,17 +37,21 @@ vec3 hash33(vec3 p){
 
 /** Ring density at r (in planet radii); shared by the rings and their shadow. */
 export const RING = /* glsl */ `
-const float RING_IN=1.42;const float RING_OUT=2.42;
+const float RING_IN=1.42;uniform float uRingOut;
 float ringHash(float n){return fract(sin(n*91.345)*47453.5453);}
 float ringNoise(float x){float i=floor(x);float f=fract(x);f=f*f*(3.-2.*f);return mix(ringHash(i),ringHash(i+1.),f);}
 float ringDensity(float r,float seed){
-  float t=(r-RING_IN)/(RING_OUT-RING_IN);
+  float s=r-RING_IN;float t=s/(uRingOut-RING_IN);
   if(t<=0.||t>=1.)return 0.;
-  float d=.45+.55*ringNoise(t*9.+seed);
-  d*=.62+.38*ringNoise(t*46.+seed*3.);
-  d*=.78+.22*ringNoise(t*150.);
-  d*=1.-.92*smoothstep(.028,.008,abs(t-.66));   // main division
-  d*=1.-.7*smoothstep(.014,.004,abs(t-.86));
+  float d=.45+.55*ringNoise(s*9.+seed);
+  d*=.62+.38*ringNoise(s*46.+seed*3.);
+  d*=.78+.22*ringNoise(s*150.);
+  float gaps=1.-.92*smoothstep(.028,.008,abs(t-.66));   // main division
+  gaps*=1.-.7*smoothstep(.014,.004,abs(t-.86));
+  // The widest rings are swept into lanes instead, one for each moon's orbit.
+  float lanes=1.;
+  for(int i=0;i<3;i++)lanes*=1.-.97*smoothstep(.2,.15,abs(r-2.75-.62*float(i)));
+  d*=mix(gaps,lanes,smoothstep(1.2,2.4,uRingOut-RING_IN));
   d*=mix(.35,1.,smoothstep(.02,.26,t));          // thin inner ring
   return d*smoothstep(0.,.03,t)*smoothstep(1.,.96,t);
 }

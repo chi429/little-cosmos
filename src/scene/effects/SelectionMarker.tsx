@@ -2,6 +2,7 @@ import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { CORONA_VERTEX, MARKER_FRAGMENT } from '../../shaders/space';
+import { ringScale } from '../../simulation/planetFactory';
 import { runtime } from '../../simulation/runtime';
 import { useUi } from '../../store/uiStore';
 import { useUniverse } from '../../store/universeStore';
@@ -31,7 +32,8 @@ export function SelectionMarker() {
       mesh.current.position.set(b.x, 0, b.z);
       const dist = camera.position.distanceTo(mesh.current.position);
       const px = (2 * dist * Math.tan(((camera as THREE.PerspectiveCamera).fov * Math.PI) / 360)) / size.height;
-      const reach = planets.find((p) => p.id === selectedId)?.rings ? 2.6 : 1.45;
+      const p = planets.find((x) => x.id === selectedId);
+      const reach = p?.rings ? 2.6 * ringScale(p) : 1.45;
       const want = Math.max(b.radius * reach, px * 20) * 2.15;
       u.uSize!.value = u.uOpacity!.value < 0.02 ? want * 1.6 : damp(u.uSize!.value, want, 7, dt);
       goal = useUi.getState().view === 'planet' ? 0 : 0.75 * smoothstep(8, 16, dist / b.radius);

@@ -6,7 +6,9 @@ import {
 } from '../missions/missionEngine';
 import type { Planet, PlanetType } from '../types/planet';
 
-export const STARTER_TYPES: PlanetType[] = ['rocky', 'ocean', 'gas', 'ice'];
+export const STARTER_TYPES: PlanetType[] = [
+  'rocky', 'ocean', 'gas', 'ice', 'dwarf', 'hot-jupiter', 'super-saturn', 'ice-giant',
+];
 
 export interface MissionSnapshot {
   progress: MissionProgress;

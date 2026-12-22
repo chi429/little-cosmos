@@ -6,23 +6,41 @@ const P: Record<PlanetType, { base: string; dark: string; light: string }> = {
   ocean: { base: '#1f6d94', dark: '#0b2f52', light: '#7cc3cf' },
   gas: { base: '#d5a869', dark: '#8a5a36', light: '#f6e3bd' },
   ice: { base: '#a9cfdd', dark: '#5a8ba4', light: '#f1f8fa' },
+  dwarf: { base: '#a9826a', dark: '#5b3a30', light: '#f0e2cd' },
+  'hot-jupiter': { base: '#a83a22', dark: '#4a130e', light: '#ffae4d' },
+  'super-saturn': { base: '#cfa27a', dark: '#8a5c40', light: '#f4dfc2' },
+  'ice-giant': { base: '#4488cc', dark: '#1f4c8c', light: '#c5ecff' },
   bloom: { base: '#2f7480', dark: '#143f52', light: '#efa3b4' },
   aurora: { base: '#1d5a74', dark: '#0c2c44', light: '#eaf5f6' },
 };
+
+/** Disc sizes that differ from the usual 20, so small and wide worlds read at a glance. */
+const R: Partial<Record<PlanetType, number>> = { dwarf: 12, 'super-saturn': 11 };
+const LANES = [[29, 11.5, 1.6], [24, 9.2, 3], [18.5, 6.8, 2.4]] as const;
+
+/** Half of the Super Saturn's rings: 0 behind the world, 1 in front. */
+const Lanes = ({ sweep, color }: { sweep: 0 | 1; color: string }) => (
+  <g fill="none" stroke={color} strokeOpacity={sweep ? 1 : 0.5} transform="rotate(-18 32 32)">
+    {LANES.map(([x, y, w]) => <path key={x} d={`M${32 - x} 32A${x} ${y} 0 0 ${sweep ? 0 : 1} ${32 + x} 32`} strokeWidth={w} />)}
+  </g>
+);
 
 /** Engraved emblems for world types, used where no real planet exists yet. */
 export function TypeGlyph({ type, className }: { type: PlanetType; className?: string }) {
   const id = useId();
   const c = P[type];
+  const r = R[type] ?? 20;
   return (
     <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
       <defs>
-        <clipPath id={`${id}c`}><circle cx="32" cy="32" r="20" /></clipPath>
+        <clipPath id={`${id}c`}><circle cx="32" cy="32" r={r} /></clipPath>
         <radialGradient id={`${id}s`} cx="0.3" cy="0.3" r="0.85">
           <stop offset="0.35" stopColor="#04060c" stopOpacity="0" /><stop offset="1" stopColor="#04060c" stopOpacity="0.82" />
         </radialGradient>
       </defs>
       {type === 'gas' && <path d="M5 40 A29 8 -18 0 1 59 24" fill="none" stroke={c.light} strokeOpacity=".5" strokeWidth="3" />}
+      {type === 'super-saturn' && <Lanes sweep={0} color={c.light} />}
+      {type === 'hot-jupiter' && <circle cx="32" cy="32" r="24" fill={c.light} opacity=".22" />}
       <g clipPath={`url(#${id}c)`}>
         <rect width="64" height="64" fill={c.base} />
         {type === 'rocky' && (<g><path d="M8 26c10-6 16 2 26-3s14-8 24-4v14c-12-3-18 5-28 2S18 30 8 36z" fill={c.light} opacity=".55" />{[[24, 24, 4], [40, 36, 5.5], [27, 42, 3], [44, 22, 2.6], [18, 34, 2.4]].map(([x, y, r]) => <g key={`${x}`}><circle cx={x} cy={y} r={r} fill={c.dark} /><circle cx={x! + 0.8} cy={y! + 0.8} r={r! * 0.74} fill={c.base} /></g>)}</g>)}
@@ -31,10 +49,15 @@ export function TypeGlyph({ type, className }: { type: PlanetType; className?: s
         {type === 'ice' && (<g><path d="M10 10h44v12c-9 6-14-2-22 2s-13 1-22 4z" fill={c.light} /><path d="M12 48c8-6 14-2 22-4s12-2 20 0v14H12z" fill={c.light} /><path d="M22 28l8 6 5-3 9 8M30 34l-3 8" stroke={c.dark} strokeWidth="1.3" fill="none" /></g>)}
         {type === 'bloom' && (<g><path d="M12 24c7-9 18-6 20 0s10 1 9 8-11 4-14 9-10 1-12-6-5-8-3-11zM42 38c6-3 11 0 10 5s-9 7-13 4-2-7 3-9z" fill="#4f8a57" /><path d="M17 24c4-5 10-4 11 0s-5 5-8 8-6-4-3-8zM43 40c3-1 6 0 5 3s-6 3-7 1 0-3 2-4zM33 29c3-1 5 1 4 3s-5 2-5 0 0-2 1-3z" fill={c.light} /></g>)}
         {type === 'aurora' && (<g><path d="M10 10h44v9c-8 5-15-1-23 2s-13 1-21 3z" fill={c.light} /><path d="M12 53c9-5 15-1 22-3s12-2 18 0v8H12z" fill={c.light} /><path d="M15 34c6-4 12-1 14 2s-4 6-8 5-9-4-6-7zM40 38c5-2 9 0 8 4s-7 3-9 1 0-4 1-5z" fill="#7d9a80" /></g>)}
+        {type === 'dwarf' && (<g><path d="M18 20h28v7c-7 4-11-2-17 1s-7 1-11 3z" fill={c.dark} opacity=".75" /><path d="M32 42c-7-5-9-8-8-11s5-4 8 0c3-4 7-3 8 0s-1 6-8 11z" fill={c.light} /></g>)}
+        {type === 'hot-jupiter' && [[14, 4, 'dark'], [22, 3, 'light'], [28, 5, 'dark'], [36, 4, 'light'], [44, 5, 'dark']].map(([y, h, k]) => <path key={String(y)} d={`M8 ${y}q12 -3 24 0t24 -2v${h}q-12 3 -24 0t-24 2z`} fill={c[k as 'light' | 'dark']} opacity=".8" />)}
+        {type === 'super-saturn' && <path d="M18 27q14 -4 28 -5v4q-14 1 -28 5zM18 37q14 -4 28 -5v3q-14 1 -28 5z" fill={c.dark} opacity=".6" />}
+        {type === 'ice-giant' && (<g><path d="M38 8q9 24 -2 48h8q10 -24 2 -48z" fill={c.light} opacity=".35" /><ellipse cx="27" cy="36" rx="4" ry="6.5" fill={c.dark} opacity=".85" /><path d="M21 27q1.5 -6 5 -9M33 46q3 -5 3 -11M31 24q2 -3 2 -7" stroke="#fff" strokeOpacity=".9" strokeWidth="1.8" fill="none" strokeLinecap="round" /></g>)}
         <circle cx="32" cy="32" r="20" fill={`url(#${id}s)`} />
       </g>
       {type === 'aurora' && (<g fill="none" strokeLinecap="round"><path d="M13 24c6-7 11 1 18-4s12-5 20 2" stroke="#4fe39a" strokeWidth="3.4" /><path d="M15 18c6-6 11 0 17-4s11-3 16 2" stroke="#a477f2" strokeWidth="2.2" opacity=".85" /></g>)}
       {type === 'gas' && <path d="M5 40 A29 8 -18 0 0 59 24" fill="none" stroke={c.light} strokeWidth="3" />}
+      {type === 'super-saturn' && <Lanes sweep={1} color={c.light} />}
     </svg>
   );
 }

@@ -11,6 +11,8 @@ A relaxing 3D sandbox where you build a miniature solar system and bring its wor
 - **Discovery** guides you through *First Life*: create a scorched rock called Nova, find it a mild orbit, fill its seas, and seed life until it covers the land. Finishing unlocks the Bloom world.
   Next comes *The Frozen Frontier*: wake Eira, an ice world, without bringing it into the warm zone. Finishing unlocks the Aurora world.
 - **Free Play** has no goals. Keep up to twelve worlds and change anything about them.
+- **Ten kinds of world**: rocky worlds, ocean worlds, ice worlds, dwarf planets, gas giants, ice giants, hot Jupiters and Super Saturns, plus Bloom and Aurora worlds to unlock.
+- **Moons**: give a world up to three, then pick a size and colour for each.
 
 | | Desktop | Phone |
 | --- | --- | --- |

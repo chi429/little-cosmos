@@ -210,8 +210,8 @@ function AddPlanetDialog() {
   const unlocked = useMissions((s) => s.unlocked);
   const close = useUi((s) => s.close);
   return (
-    <Dialog title="What will you create?">
-      <ul className="-mx-2 flex flex-col">
+    <Dialog title="What will you create?" wide>
+      <ul className="-mx-2 grid sm:grid-cols-2">
         {(Object.keys(TYPE_INFO) as PlanetType[]).map((t) => {
           const locked = !unlocked.includes(t);
           return (
