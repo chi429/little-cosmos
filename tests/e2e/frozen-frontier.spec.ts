@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { noOverflow, pick, slide, watchErrors } from './helpers';
+import { noOverflow, pick, slide, slideDistance, watchErrors } from './helpers';
 
 const SHOTS = process.env.SHOTS;
 
@@ -55,11 +55,11 @@ for (const [label, viewport] of [
       await shot('2-eira-frozen');
 
       // Straight into the warm zone is not the answer.
-      await slide(page, 'Orbital distance', 1.1);
+      await slideDistance(page, 1.1);
       await expect(mission).toContainText('Too close');
       if (SHOTS) await page.waitForTimeout(3000);
       await shot('2b-goal');
-      await slide(page, 'Orbital distance', 1.55);
+      await slideDistance(page, 1.55);
       await expect(objective).toContainText('Round out');
       await page.waitForTimeout(1800);
       await shot('3-round-orbit');

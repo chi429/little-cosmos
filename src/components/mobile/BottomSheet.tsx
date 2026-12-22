@@ -11,7 +11,7 @@ export const sheetHeight = (state: SheetState, viewport: number) =>
   state === 'collapsed' ? PEEK : state === 'half' ? Math.round(clamp(viewport * 0.44, 240, 420)) : viewport - Math.max(84, viewport * 0.16);
 
 /** Drag the handle, or tap it, to move between peek, half and full. */
-export function BottomSheet({ header, children, onClose, viewport }: { header: ReactNode; children: ReactNode; onClose: () => void; viewport: number }) {
+export function BottomSheet({ label, header, children, onClose, viewport }: { label: string; header: ReactNode; children: ReactNode; onClose: () => void; viewport: number }) {
   const sheet = useUi((s) => s.sheet);
   const setSheet = useUi((s) => s.setSheet);
   const [drag, setDrag] = useState<number | null>(null);
@@ -30,7 +30,7 @@ export function BottomSheet({ header, children, onClose, viewport }: { header: R
 
   return (
     <section
-      aria-label="Planet inspector"
+      aria-label={label}
       data-sheet={sheet}
       className="pointer-events-auto absolute inset-x-0 bottom-0 z-30 mx-auto flex max-w-[560px] flex-col overflow-hidden rounded-t-[22px] border border-b-0 border-line bg-ink shadow-[0_-14px_40px_rgb(0_0_0/0.5)]"
       style={{ height, transition: drag === null ? 'height .34s cubic-bezier(.2,.85,.25,1)' : 'none', paddingBottom: 'env(safe-area-inset-bottom)' }}

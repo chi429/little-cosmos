@@ -1,9 +1,10 @@
 import { MISSIONS } from '../missions/catalog';
 import { createProgress, type MissionProgress } from '../missions/missionEngine';
+import { BELT_LIMITS, MAX_BELTS, createBelt } from '../simulation/belts';
 import { LIMITS, MAX_MOONS, MAX_PLANETS, TYPE_INFO, createPlanet } from '../simulation/planetFactory';
 import { STARTER_TYPES, type MissionSnapshot } from '../store/missionStore';
 import { SPEEDS, type UniverseSnapshot } from '../store/universeStore';
-import type { MoonLook, Planet, PlanetType } from '../types/planet';
+import type { AsteroidBelt, MoonLook, Planet, PlanetType } from '../types/planet';
 import { clamp } from '../utils/math';
 
 export const SAVE_FORMAT = 'little-cosmos';
@@ -54,6 +55,7 @@ function parsePlanet(raw: unknown, index: number): Planet {
     eccentricity: num(raw.eccentricity, d.eccentricity, LIMITS.eccentricity),
     orbitSpeed: num(raw.orbitSpeed, d.orbitSpeed, LIMITS.orbitSpeed),
     rotationSpeed: num(raw.rotationSpeed, d.rotationSpeed, LIMITS.rotationSpeed),
+    tilt: typeof raw.tilt === 'number' && Number.isFinite(raw.tilt) ? clamp(raw.tilt, ...LIMITS.tilt) : null,
     color: isHex(raw.color) ? raw.color : d.color,
     atmosphere: num(raw.atmosphere, d.atmosphere, unit),
     airTarget: num(raw.airTarget, 0, unit),
@@ -68,6 +70,27 @@ function parsePlanet(raw: unknown, index: number): Planet {
     seed: num(raw.seed, d.seed, [0, 1e6]),
     phase: num(raw.phase, d.phase, [-1e3, 1e3]),
   };
+}
+
+/** Belts are scenery, so a damaged one is repaired or dropped rather than refusing the whole save. */
+function parseBelts(raw: unknown, taken: Set<string>): AsteroidBelt[] {
+  const belts: AsteroidBelt[] = [];
+  for (const b of Array.isArray(raw) ? raw : []) {
+    if (!isObj(b) || belts.length >= MAX_BELTS) continue;
+    const d = createBelt([], belts);
+    const id = text(b.id, d.id, 40);
+    belts.push({
+      id: taken.has(id) ? d.id : id,
+      name: text(b.name, d.name, 24),
+      distance: num(b.distance, d.distance, LIMITS.distance),
+      width: num(b.width, d.width, BELT_LIMITS.width),
+      density: num(b.density, d.density, BELT_LIMITS.density),
+      color: isHex(b.color) ? b.color : d.color,
+      seed: num(b.seed, d.seed, [0, 1e6]),
+    });
+    taken.add(belts.at(-1)!.id);
+  }
+  return belts;
 }
 
 function parseProgress(raw: unknown, ids: Set<string>): MissionProgress {
@@ -130,6 +153,7 @@ export function parseSave(input: unknown): SaveFile {
       name: text(u.name, 'Unnamed system', 40),
       mode: u.mode === 'free' ? 'free' : 'discovery',
       planets,
+      belts: parseBelts(u.belts, new Set(ids)),
       paused: bool(u.paused, false),
       speed: SPEEDS.find((s) => s === u.speed) ?? 1,
       showOrbits: bool(u.showOrbits, true),

@@ -6,12 +6,14 @@ import {
   advancePhase, auToScene, orbitOrientation, orbitalPeriod, pointOnOrbit, solveKepler,
 } from '../../src/simulation/orbitalPhysics';
 import {
-  MAX_MOONS, convertPlanet, createNova, createPlanet, findOpenDistance, findOpenPhase, initialPlanets, moonLook,
-  restyleMoon,
+  LIMITS, MAX_MOONS, axialTilt, convertPlanet, createNova, createPlanet, findOpenDistance, findOpenPhase,
+  initialPlanets, moonLook, moonPosition, restyleMoon, tiltDegrees,
 } from '../../src/simulation/planetFactory';
+import { MAX_BELTS, beltEdges, clearing, createBelt } from '../../src/simulation/belts';
 import { SimulationRuntime } from '../../src/simulation/runtime';
 import { canAddWater, canSeedLife, seedLife, stepEnvironment, addWater } from '../../src/simulation/terraforming';
-import type { Planet } from '../../src/types/planet';
+import type { AsteroidBelt, Planet } from '../../src/types/planet';
+import { fromLogStep, logSteps, toLogStep } from '../../src/utils/math';
 
 const run = (p: Planet, seconds: number) => {
   for (let t = 0; t < seconds; t += 0.1) p = stepEnvironment(p, 0.1);
@@ -78,7 +80,7 @@ describe('habitability', () => {
     expect(isTemperate(surfaceTemperature({ distance: outer + 0.05, atmosphere: 0.45 }))).toBe(false);
   });
   it('stays within 0–100', () => {
-    for (const d of [0.4, 1.2, 4.6])
+    for (const d of [0.4, 1.2, 4.6, 30])
       for (const type of ['rocky', 'gas', 'bloom'] as const) {
         const s = habitabilityScore(createPlanet(type, { distance: d }));
         expect(s).toBeGreaterThanOrEqual(0);
@@ -187,5 +189,80 @@ describe('moons', () => {
     expect(moonLook(q, 2)).toEqual(moonLook(p, 2));
     const r = { ...q, moonLooks: restyleMoon(q, 1, { size: 0.3 }) };
     expect(moonLook(r, 1)).toEqual({ size: 0.3, color: '#c68ad0' });
+  });
+  it('never lets two moons touch, however many and however large', () => {
+    const size = LIMITS.moonSize[1];
+    for (const seed of [19, 91, 238, 655, 4242])
+      for (const rings of [true, false])
+        for (let t = 0; t < 400; t += 3.7) {
+          const at = Array.from({ length: MAX_MOONS }, (_, i) => moonPosition({ seed, rings }, i, t));
+          for (let i = 0; i < MAX_MOONS; i++)
+            for (let j = 0; j < i; j++)
+              expect(Math.hypot(at[i]!.x - at[j]!.x, at[i]!.y - at[j]!.y, at[i]!.z - at[j]!.z)).toBeGreaterThan(size * 2);
+        }
+  });
+});
+
+describe('tilt', () => {
+  const pole = (p: Planet) => {
+    const { lean, roll } = axialTilt(p);
+    return { x: -Math.sin(roll), y: Math.cos(roll) * Math.cos(lean), z: Math.cos(roll) * Math.sin(lean) };
+  };
+  it('leans a world by exactly the angle chosen, from upright to upside down', () => {
+    const p = createPlanet('rocky', { seed: 77 });
+    for (const tilt of [0, 23, 90, 97, 180]) {
+      const { x, y, z } = pole({ ...p, tilt });
+      expect((Math.atan2(Math.hypot(x, z), y) * 180) / Math.PI).toBeCloseTo(tilt, 5);
+    }
+  });
+  it('starts from the natural tilt without a jump', () => {
+    for (const type of ['rocky', 'gas', 'ice-giant'] as const) {
+      const p = createPlanet(type, { seed: 19 });
+      const a = pole(p);
+      const b = pole({ ...p, tilt: tiltDegrees(p) });
+      expect(Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)).toBeLessThan(1e-6);
+    }
+    expect(tiltDegrees(createPlanet('ice-giant'))).toBeGreaterThan(70);
+  });
+});
+
+describe('a wider system', () => {
+  it('keeps the familiar orbits where they were and draws the far ones in', () => {
+    expect(auToScene(1)).toBeCloseTo(11.1);
+    expect(auToScene(4.6)).toBeCloseTo(33.06);
+    let last = 0;
+    for (let d = 0.4; d <= 30; d += 0.1) {
+      expect(auToScene(d)).toBeGreaterThan(last);
+      last = auToScene(d);
+    }
+    expect(auToScene(30)).toBeLessThan(70);
+  });
+  it('gives every slider step its own distance', () => {
+    const range = LIMITS.distance;
+    expect(fromLogStep(0, range)).toBe(0.4);
+    expect(fromLogStep(logSteps(range), range)).toBe(30);
+    for (let i = 0; i <= logSteps(range); i++) expect(toLogStep(fromLogStep(i, range), range)).toBe(i);
+  });
+});
+
+describe('asteroid belts', () => {
+  it('finds each new belt a clear stretch among the starting worlds', () => {
+    const planets = initialPlanets();
+    const belts: AsteroidBelt[] = [];
+    for (let i = 0; i < MAX_BELTS; i++) {
+      const belt = createBelt(planets, belts);
+      const [inner, outer] = beltEdges(belt);
+      for (const p of planets) {
+        const near = auToScene(p.distance) * (1 - p.eccentricity) - clearing(p, p.radius);
+        const far = auToScene(p.distance) * (1 + p.eccentricity) + clearing(p, p.radius);
+        expect(outer < near || inner > far).toBe(true);
+      }
+      for (const b of belts) {
+        const [lo, hi] = beltEdges(b);
+        expect(outer < lo || inner > hi).toBe(true);
+      }
+      belts.push(belt);
+    }
+    expect(new Set(belts.map((b) => b.name)).size).toBe(MAX_BELTS);
   });
 });

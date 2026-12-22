@@ -1,11 +1,12 @@
 import { Check, Lock } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { createWorld, startMission } from '../../app/actions';
+import { createAsteroidBelt, createWorld, startMission } from '../../app/actions';
 import { ACHIEVEMENTS, MISSIONS, UPCOMING_MISSIONS, isAvailable, unlockedBy } from '../../missions/catalog';
 import { exportJson, importJson, peek, resetUniverse, restore, saveTo } from '../../persistence/saveManager';
 import { SaveError, type SaveFile } from '../../persistence/schema';
 import type { Slot } from '../../persistence/adapter';
-import { TYPE_INFO } from '../../simulation/planetFactory';
+import { MAX_BELTS } from '../../simulation/belts';
+import { MAX_PLANETS, TYPE_INFO } from '../../simulation/planetFactory';
 import { useMissions } from '../../store/missionStore';
 import { useSettings, type Quality } from '../../store/settingsStore';
 import { useUi } from '../../store/uiStore';
@@ -15,6 +16,7 @@ import { Button } from '../ui/Button';
 import { Dialog } from '../ui/Dialog';
 import { Slider } from '../ui/Slider';
 import { Toggle } from '../ui/Toggle';
+import { BeltGlyph } from './BeltInspector';
 import { TypeGlyph } from './TypeGlyph';
 
 const done = (title: string, body?: string) => {
@@ -138,7 +140,8 @@ function HelpDialog() {
   const items: [string, string][] = [
     ['Look around', 'Drag to turn the system. Scroll or pinch to zoom.'],
     ['Visit a world', 'Tap a planet, or pick it from the list. Its settings open beside it.'],
-    ['Shape it', 'Every change shows straight away, even while time is paused.'],
+    ['Shape it', 'Every change shows straight away, even while time is paused. Tilt a world, give it up to ten moons, or send it as far out as Neptune.'],
+    ['Add a belt', 'Rocks circle the star between your worlds, and make way for any world that comes close.'],
     ['Bring it to life', 'Find a mild orbit, add water, then seed life. Too cold? Thicker air holds in warmth.'],
     ['Shortcuts', 'Space pauses, O shows orbits, H shows the habitable zone, R resets the camera.'],
   ];
@@ -209,14 +212,17 @@ function CollectionDialog() {
 function AddPlanetDialog() {
   const unlocked = useMissions((s) => s.unlocked);
   const close = useUi((s) => s.close);
+  const full = useUniverse((s) => s.planets.length >= MAX_PLANETS);
+  const beltsFull = useUniverse((s) => s.belts.length >= MAX_BELTS);
   return (
     <Dialog title="What will you create?" wide>
+      {full && <p className="mb-3 text-soft">This system has all {MAX_PLANETS} of its worlds. Remove one to make room.</p>}
       <ul className="-mx-2 grid sm:grid-cols-2">
         {(Object.keys(TYPE_INFO) as PlanetType[]).map((t) => {
           const locked = !unlocked.includes(t);
           return (
             <li key={t}>
-              <button type="button" disabled={locked} onClick={() => { close(); createWorld(t); }}
+              <button type="button" disabled={locked || full} onClick={() => { close(); createWorld(t); }}
                 className="flex w-full items-center gap-4 rounded-2xl p-2 text-left transition-colors enabled:hover:bg-raised">
                 <TypeGlyph type={t} className={`size-15 shrink-0 ${locked ? 'opacity-25 grayscale' : ''}`} />
                 <span className={locked ? 'text-soft' : ''}>
@@ -229,6 +235,16 @@ function AddPlanetDialog() {
           );
         })}
       </ul>
+      <div className="-mx-2 mt-3 border-t border-line pt-3">
+        <button type="button" disabled={beltsFull} onClick={() => { close(); createAsteroidBelt(); }}
+          className="flex w-full items-center gap-4 rounded-2xl p-2 text-left transition-colors enabled:hover:bg-raised">
+          <BeltGlyph color="#a8957f" className={`size-15 shrink-0 ${beltsFull ? 'opacity-25 grayscale' : ''}`} />
+          <span className={beltsFull ? 'text-soft' : ''}>
+            <span className="block font-display text-lg leading-tight">Asteroid belt</span>
+            <span className="text-sm text-soft">{beltsFull ? `${MAX_BELTS} is the limit. Remove one to make room.` : 'A wide ring of tumbling rock around the star.'}</span>
+          </span>
+        </button>
+      </div>
     </Dialog>
   );
 }

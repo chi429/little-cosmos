@@ -1,4 +1,6 @@
 import { expect, type Page } from '@playwright/test';
+import { LIMITS } from '../../src/simulation/planetFactory';
+import { toLogStep } from '../../src/utils/math';
 
 /** Fails the test on any page error or console error. */
 export function watchErrors(page: Page) {
@@ -19,6 +21,10 @@ export const pick = (page: Page, name: string) =>
 
 export const slide = (page: Page, name: string, value: number) =>
   page.getByRole('slider', { name, exact: true }).fill(String(value));
+
+/** Distance sliders are logarithmic, so they move in steps rather than AU. */
+export const slideDistance = (page: Page, au: number, name = 'Orbital distance') =>
+  slide(page, name, toLogStep(au, LIMITS.distance));
 
 /** Where a world is on screen right now. */
 export const locate = (page: Page, name: string) =>

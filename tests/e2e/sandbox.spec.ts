@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
-import { enter, locate, pick, slide, watchErrors } from './helpers';
+import { enter, locate, pick, slide, slideDistance, watchErrors } from './helpers';
 
 test.use({ viewport: { width: 1280, height: 800 } });
 
@@ -61,8 +61,8 @@ test('create, customise, rename and delete a world', async ({ page }) => {
   await slide(page, 'Eccentricity', 0.4);
   await page.getByText('Rings', { exact: true }).click();
   await expect(page.getByRole('switch', { name: 'Rings' })).not.toBeChecked();
-  for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Add a moon' }).click();
-  await expect(page.getByTestId('moon-count')).toHaveText('3');
+  for (let i = 0; i < 10; i++) await page.getByRole('button', { name: 'Add a moon' }).click();
+  await expect(page.getByTestId('moon-count')).toHaveText('10');
   await expect(page.getByRole('button', { name: 'Add a moon' })).toBeDisabled();
   await page.getByRole('combobox', { name: 'Planet type' }).selectOption('ocean');
   await expect(page.getByRole('slider', { name: 'Water' })).toBeVisible();
@@ -146,7 +146,7 @@ test('progress survives the browser closing without warning', async ({ page, bro
   await mission.getByRole('button', { name: 'Begin mission' }).click();
   await mission.getByRole('button', { name: 'Create Nova' }).click();
   await mission.getByRole('button', { name: 'Show me Nova' }).click();
-  await slide(page, 'Orbital distance', 1.15);
+  await slideDistance(page, 1.15);
   await page.waitForTimeout(1500);
 
   // Storage as it is right now, before any "page is closing" event can help.

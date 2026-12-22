@@ -11,8 +11,9 @@ import { clamp, easeOutBack } from '../../utils/math';
 import { Atmosphere } from '../atmosphere/Atmosphere';
 import { bakeCubemap } from '../bakeCubemap';
 import { PORTRAIT_LAYER, sphereHigh, sphereLow } from '../shared';
+import { Axis } from './Axis';
 import { subjects } from './portraits';
-import { axialTilt, createSurfaceMaterial, createSurfaceUniforms, easeAppearance } from './appearance';
+import { createSurfaceMaterial, createSurfaceUniforms, easeAppearance } from './appearance';
 
 const ringGeometry = new THREE.RingGeometry(1.42, ringOuter('gas'), 160, 1);
 const wideRingGeometry = new THREE.RingGeometry(1.42, ringOuter('super-saturn'), 220, 1);
@@ -69,8 +70,6 @@ export const PlanetBody = memo(function PlanetBody({ planet, order }: { planet: 
     return () => void subjects.delete(id);
   }, [id]);
 
-  const rotation = useMemo(() => axialTilt(planet), [planet.type, seed]); // eslint-disable-line
-
   useFrame((state, dt) => {
     const b = runtime.bodies.get(id);
     if (!b || !position.current || !tilt.current || !spin.current || !ring.current || !hit.current) return;
@@ -80,6 +79,7 @@ export const PlanetBody = memo(function PlanetBody({ planet, order }: { planet: 
 
     position.current.position.set(b.x, 0, b.z);
     tilt.current.scale.setScalar(r);
+    tilt.current.rotation.set(b.lean, 0, b.roll);
     spin.current.rotation.y = b.spin;
 
     easeAppearance(uniforms, latest.current, dt);
@@ -98,10 +98,11 @@ export const PlanetBody = memo(function PlanetBody({ planet, order }: { planet: 
 
   return (
     <group ref={position}>
-      <group ref={tilt} rotation={rotation}>
+      <group ref={tilt}>
         <mesh ref={(m) => { spin.current = m; toPortraitLayer(m); }} geometry={low ? sphereLow : sphereHigh} material={material} />
         <mesh ref={(m) => { ring.current = m; toPortraitLayer(m); }} geometry={ringGeometry} material={ringMaterial} rotation-x={-Math.PI / 2} />
         <Atmosphere planet={planet} surface={uniforms} />
+        <Axis planetId={id} />
       </group>
       <mesh
         ref={hit}

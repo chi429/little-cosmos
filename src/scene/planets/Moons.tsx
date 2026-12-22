@@ -2,13 +2,12 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { MOON_FRAGMENT, MOON_VERTEX } from '../../shaders/planet';
-import { MAX_MOONS, MAX_PLANETS, moonLook, moonOrbit } from '../../simulation/planetFactory';
+import { MAX_MOONS, MAX_PLANETS, moonLook, moonPosition } from '../../simulation/planetFactory';
 import { runtime } from '../../simulation/runtime';
 import { useUniverse } from '../../store/universeStore';
-import { damp, seeded } from '../../utils/math';
+import { damp } from '../../utils/math';
 import { bakeCubemap } from '../bakeCubemap';
 import { sharedUniforms, sphereLow } from '../shared';
-import { axialTilt } from './appearance';
 
 const COUNT = MAX_PLANETS * MAX_MOONS;
 
@@ -56,7 +55,7 @@ export function Moons() {
     for (const p of useUniverse.getState().planets) {
       const b = runtime.bodies.get(p.id);
       if (!b) continue;
-      e.set(...axialTilt(p));
+      e.set(b.lean, 0, b.roll);
       for (let i = 0; i < MAX_MOONS; i++) {
         const key = `${p.id}:${i}`;
         const look = moonLook(p, i);
@@ -67,10 +66,8 @@ export function Moons() {
         }
         live.add(key);
         sizes.current.set(key, size);
-        const orbit = b.radius * moonOrbit(p, i);
-        const a = seeded(p.seed, 20 + i) * 6.28 + (runtime.time * 0.62) / Math.pow(1.5 + i * 0.7, 1.5);
-        const incline = (seeded(p.seed, 30 + i) - 0.5) * 0.35;
-        v.set(Math.cos(a) * orbit, Math.sin(a) * orbit * incline, Math.sin(a) * orbit).applyEuler(e);
+        const at = moonPosition(p, i, runtime.time);
+        v.set(at.x, at.y, at.z).multiplyScalar(b.radius).applyEuler(e);
         v.x += b.x;
         v.z += b.z;
         q.setFromEuler(e);

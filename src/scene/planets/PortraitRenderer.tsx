@@ -42,7 +42,7 @@ export function PortraitRenderer() {
     const world = useUniverse.getState().planets.find((x) => x.id === p.planetId);
     // The widest rings run off the edges, so the world itself stays easy to see.
     const wide = world ? Math.min(1.35, ringScale(world)) : 1;
-    const reach = b.radius * (world?.rings ? 10.9 * wide : 5.9);
+    const reach = b.radius * (world?.rings ? 11.7 * wide : 5.9);
     camera.position.set(b.x + Math.cos(sun) * reach, reach * 0.24, b.z + Math.sin(sun) * reach);
     camera.near = reach - b.radius * 4.5;
     camera.far = reach + b.radius * 4.5;

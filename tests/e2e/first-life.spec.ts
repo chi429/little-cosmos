@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { enter, noOverflow, pick, slide, watchErrors } from './helpers';
+import { enter, noOverflow, pick, slideDistance, watchErrors } from './helpers';
 
 const SHOTS = process.env.SHOTS;
 
@@ -30,10 +30,10 @@ for (const [label, viewport] of [
       await page.waitForTimeout(2200);
       await shot('2-nova-barren');
 
-      await slide(page, 'Orbital distance', 3);
+      await slideDistance(page, 3);
       await expect(page.getByTestId('env-state')).toHaveText('Too cold');
       await expect(mission).toContainText('too cold');
-      await slide(page, 'Orbital distance', 1.15);
+      await slideDistance(page, 1.15);
       await expect(objective).toHaveText('Give Nova its first oceans.');
       await expect(page.getByTestId('env-state')).toHaveText('Potentially habitable');
       await page.waitForTimeout(2300);

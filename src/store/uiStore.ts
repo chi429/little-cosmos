@@ -30,7 +30,9 @@ interface UiState {
   viewNonce: number;
   /** The distance control is being dragged; the scene previews the zone. */
   tuningOrbit: boolean;
-  /** Moon being restyled, innermost first; the camera steps back to show it. */
+  /** The tilt control is being dragged; the scene shows the world's axis. */
+  tuningTilt: boolean;
+  /** Moon being restyled, oldest first; the camera steps back to show it. */
   moon: number | null;
   insets: Insets;
   pulses: Pulse[];
@@ -40,6 +42,7 @@ interface UiState {
   setSheet: (sheet: SheetState) => void;
   setView: (view: CameraView) => void;
   setTuningOrbit: (on: boolean) => void;
+  setTuningTilt: (on: boolean) => void;
   setMoon: (moon: number | null) => void;
   setInsets: (insets: Insets) => void;
   pulse: (p: Omit<Pulse, 'id'>) => void;
@@ -56,6 +59,7 @@ export const useUi = create<UiState>()((set) => ({
   view: 'system',
   viewNonce: 0,
   tuningOrbit: false,
+  tuningTilt: false,
   moon: null,
   insets: { top: 0, right: 0, bottom: 0, left: 0 },
   pulses: [],
@@ -65,6 +69,7 @@ export const useUi = create<UiState>()((set) => ({
   setSheet: (sheet) => set({ sheet }),
   setView: (view) => set((s) => ({ view, viewNonce: s.viewNonce + 1 })),
   setTuningOrbit: (tuningOrbit) => set({ tuningOrbit }),
+  setTuningTilt: (tuningTilt) => set({ tuningTilt }),
   setMoon: (moon) => set({ moon }),
   setInsets: (insets) =>
     set((s) =>

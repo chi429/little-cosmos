@@ -5,7 +5,7 @@ import { isGiant, ringOuter } from '../../simulation/planetFactory';
 import { sharedUniforms } from '../shared';
 import { GAS_FRAGMENT, PLANET_VERTEX, SOLID_FRAGMENT } from '../../shaders/planet';
 import type { Planet, PlanetType } from '../../types/planet';
-import { damp, seeded } from '../../utils/math';
+import { damp } from '../../utils/math';
 
 const target = new THREE.Color();
 
@@ -80,10 +80,4 @@ export function airColor(p: Planet, out: THREE.Color) {
   if (icy(p)) return out.set('#a9dcff').lerp(target.set('#6ff0c0'), auroraStrength(p) * 0.75);
   if (p.type === 'bloom') return out.set('#b79dff');
   return out.set('#5f9cff');
-}
-
-/** Axial tilt, fixed by the world's seed. Giants lean noticeably; ice giants roll on their side. */
-export function axialTilt(p: Planet): [number, number, number] {
-  const lean = p.type === 'ice-giant' ? 1.38 : isGiant(p.type) ? 0.42 : 0.12 + seeded(p.seed, 2) * 0.34;
-  return [lean, 0, (seeded(p.seed, 3) - 0.5) * 0.5];
 }

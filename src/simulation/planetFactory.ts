@@ -3,14 +3,15 @@ import { seeded, uid } from '../utils/math';
 import { auToScene, orbitOrientation, pointOnOrbit, solveKepler } from './orbitalPhysics';
 
 export const MAX_PLANETS = 12;
-export const MAX_MOONS = 3;
+export const MAX_MOONS = 10;
 
 export const LIMITS = {
   radius: [0.3, 2.4],
-  distance: [0.4, 4.6],
+  distance: [0.4, 30],
   eccentricity: [0, 0.6],
   orbitSpeed: [0.25, 3],
   rotationSpeed: [0, 1.2],
+  tilt: [0, 180],
   atmosphere: [0, 1],
   water: [0, 1],
   moonSize: [0.07, 0.3],
@@ -47,6 +48,7 @@ const BASE: Planet = {
   eccentricity: 0.02,
   orbitSpeed: 1,
   rotationSpeed: 0.16,
+  tilt: null,
   color: '#a8765a',
   atmosphere: 0.1,
   airTarget: 0,
@@ -152,8 +154,50 @@ export const restyleMoon = (p: Planet, i: number, patch: Partial<MoonLook>): Pla
     k === i ? { ...moonLook(p, i), ...patch } : (p.moonLooks[k] ?? null),
   );
 
+/** Moons share a few orbits, spread around each, so a crowd stays close to its world and never collides. */
+const MOON_LANES = 4;
+export const moonLane = (i: number) => i % MOON_LANES;
 /** Radius of a moon's orbit, in planet radii. The widest rings have a clear lane at each one. */
-export const moonOrbit = (p: Pick<Planet, 'rings'>, i: number) => (p.rings ? 2.75 : 1.85) + i * 0.62;
+export const moonOrbit = (p: Pick<Planet, 'rings'>, i: number) => (p.rings ? 2.75 : 1.85) + moonLane(i) * 0.62;
+
+/** Where a moon is, relative to its world's centre and equator, in planet radii. */
+export function moonPosition(p: Pick<Planet, 'rings' | 'seed'>, i: number, time: number) {
+  const lane = moonLane(i);
+  const lap = Math.floor(i / MOON_LANES);
+  // Moons in one lane keep pace, a third of a lap apart give or take.
+  const apart = lap === 0 ? 0 : (lap * Math.PI * 2) / 3 + (seeded(p.seed, 60 + i) - 0.5) * 0.9;
+  const angle = seeded(p.seed, 20 + lane) * 6.28 + apart + (time * 0.62) / Math.pow(1.5 + lane * 0.7, 1.5);
+  const incline = (seeded(p.seed, 30 + lane) - 0.5) * 0.35;
+  const r = moonOrbit(p, i);
+  return { x: Math.cos(angle) * r, y: Math.sin(angle) * r * incline, z: Math.sin(angle) * r };
+}
+
+/** The lean and roll a world has until the player tilts it. Giants lean noticeably; ice giants roll on their side. */
+const naturalLean = (p: Pick<Planet, 'type' | 'seed'>) => ({
+  lean: p.type === 'ice-giant' ? 1.38 : isGiant(p.type) ? 0.42 : 0.12 + seeded(p.seed, 2) * 0.34,
+  roll: (seeded(p.seed, 3) - 0.5) * 0.5,
+});
+
+/** Axial tilt in degrees, from upright (0) to upside down (180). */
+export function tiltDegrees(p: Pick<Planet, 'type' | 'seed' | 'tilt'>): number {
+  if (p.tilt !== null) return p.tilt;
+  const { lean, roll } = naturalLean(p);
+  return (Math.acos(Math.cos(roll) * Math.cos(lean)) * 180) / Math.PI;
+}
+
+/** Axial tilt as rotations about x, then z. A chosen tilt keeps the direction the world naturally leans in. */
+export function axialTilt(p: Pick<Planet, 'type' | 'seed' | 'tilt'>): { lean: number; roll: number } {
+  const natural = naturalLean(p);
+  if (p.tilt === null) return natural;
+  const x = -Math.sin(natural.roll);
+  const z = Math.cos(natural.roll) * Math.sin(natural.lean);
+  const flat = Math.hypot(x, z);
+  const tilt = (p.tilt * Math.PI) / 180;
+  return {
+    lean: Math.atan2((Math.sin(tilt) * z) / flat, Math.cos(tilt)),
+    roll: -Math.asin((Math.sin(tilt) * x) / flat),
+  };
+}
 
 const NAMES = [
   'Orrin', 'Vela', 'Tamsin', 'Pell', 'Isolde', 'Bracken', 'Juno', 'Calla', 'Wren', 'Osk',

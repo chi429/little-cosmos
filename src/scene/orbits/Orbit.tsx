@@ -10,7 +10,8 @@ import { damp } from '../../utils/math';
 
 const SEGMENTS = 288;
 
-const ribbon = (() => {
+/** A closed strip: an angle round the star and a side, -1 or 1, for shaders to place. */
+export const ribbon = (() => {
   const angle: number[] = [];
   const side: number[] = [];
   const index: number[] = [];

@@ -3,13 +3,13 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import type { OrbitControls as Controls } from 'three-stdlib';
-import { moonLook, moonOrbit, ringOuter, ringScale } from '../simulation/planetFactory';
+import { beltEdges } from '../simulation/belts';
+import { axialTilt, moonLook, moonOrbit, ringOuter, ringScale } from '../simulation/planetFactory';
 import { runtime } from '../simulation/runtime';
 import { auToScene } from '../simulation/orbitalPhysics';
 import { useUi } from '../store/uiStore';
-import { useUniverse } from '../store/universeStore';
+import { useUniverse, type UniverseState } from '../store/universeStore';
 import { clamp, damp, easeInOutCubic } from '../utils/math';
-import { axialTilt } from './planets/appearance';
 
 const FOV = 38;
 
@@ -30,18 +30,25 @@ interface Move {
   bearing: number;
 }
 
+/** How far the outermost world or belt gets from the star. */
+const systemReach = ({ planets, belts }: Pick<UniverseState, 'planets' | 'belts'>) =>
+  Math.max(
+    auToScene(2.2),
+    ...planets.map((p) => auToScene(p.distance) * (1 + p.eccentricity) + p.radius * (p.type === 'super-saturn' && p.rings ? ringOuter(p.type) : 1)),
+    ...belts.map((b) => beltEdges(b)[1]),
+  );
+
 /** Distance at which the outermost orbit fits the clear part of the screen. */
 function systemDistance(width: number, height: number) {
-  const { planets } = useUniverse.getState();
   const { insets } = useUi.getState();
-  const reach = Math.max(auToScene(2.2), ...planets.map((p) => auToScene(p.distance) * (1 + p.eccentricity) + p.radius * (p.type === 'super-saturn' && p.rings ? ringOuter(p.type) : 1)));
+  const reach = systemReach(useUniverse.getState());
   const w = Math.max(200, width - insets.left - insets.right);
   const h = Math.max(200, height - insets.top - insets.bottom);
   const tan = Math.tan((FOV * Math.PI) / 360);
   const byWidth = reach / (tan * (w / height));
   const byHeight = (reach * 0.72) / (tan * (h / height));
   // On tall phones, let the outer orbits run off the sides rather than shrink everything.
-  return clamp(Math.max(byHeight, byWidth * (w < h ? 0.82 : 0.86)), 30, 105);
+  return clamp(Math.max(byHeight, byWidth * (w < h ? 0.82 : 0.86)), 30, 230);
 }
 
 export function CameraRig() {
@@ -72,7 +79,8 @@ export function CameraRig() {
       const offset = sun.applyAxisAngle(up, 0.92).setY(planet?.rings ? 0.42 : 0.3).normalize();
       if (planet?.rings) {
         // Rise clear of the ring plane; seen edge-on, rings all but vanish.
-        const pole = up.clone().applyEuler(new THREE.Euler(...axialTilt(planet)));
+        const { lean, roll } = axialTilt(planet);
+        const pole = up.clone().applyEuler(new THREE.Euler(lean, 0, roll));
         const height = offset.dot(pole);
         if (Math.abs(height) < 0.38) offset.addScaledVector(pole, 0.38 - height).normalize();
       }
@@ -101,6 +109,8 @@ export function CameraRig() {
   const cinematic = useUi((s) => s.dialog === 'intro' || s.dialog === 'complete');
   const insets = useUi((s) => s.insets);
   const moon = useUi((s) => s.moon);
+  // Coarse, so the overview only reframes when the system has clearly grown or shrunk.
+  const reach = useUniverse((s) => Math.round(systemReach(s) / 2));
 
   useEffect(() => start(nonce === 0 ? 3.2 : 1.7), [nonce]); // eslint-disable-line
   useEffect(() => { if (!introOpen && useUi.getState().view === 'system') start(2.4); }, [introOpen]); // eslint-disable-line
@@ -110,6 +120,7 @@ export function CameraRig() {
     if (useUi.getState().view === 'system') start(1.2);
     else if (move.current) start(1.7);
   }, [size.width, size.height, count, insets]); // eslint-disable-line
+  useEffect(() => { if (useUi.getState().view === 'system') start(1.2); }, [reach]); // eslint-disable-line
 
   useFrame((_, rawDt) => {
     const c = controls.current;
@@ -158,7 +169,7 @@ export function CameraRig() {
     c.autoRotate = cinematic;
     const b = view === 'planet' && last.current ? runtime.bodies.get(last.current.id) : undefined;
     c.minDistance = move.current ? 0 : b ? b.radius * 2.4 : 8;
-    c.maxDistance = move.current ? Infinity : b ? 60 : 130;
+    c.maxDistance = move.current ? Infinity : b ? 60 : 260;
 
     // Slide the picture so the subject sits in the space the interface leaves.
     const sx = (insets.right - insets.left) / 2;

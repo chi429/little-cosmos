@@ -22,6 +22,8 @@ export interface Planet {
   orbitSpeed: number;
   /** Radians of spin per simulation second. */
   rotationSpeed: number;
+  /** Axial tilt in degrees, chosen by the player; null keeps the natural one. */
+  tilt: number | null;
   color: string;
   /** 0 = airless, 1 = dense. */
   atmosphere: number;
@@ -33,17 +35,31 @@ export interface Planet {
   waterTarget: number;
   rings: boolean;
   moons: number;
-  /** Moons the player has restyled, innermost first; null keeps the natural look. */
+  /** Moons the player has restyled, oldest first; null keeps the natural look. */
   moonLooks: (MoonLook | null)[];
   /** Spread of living things, 0–1. */
   life: number;
   lifeSeeded: boolean;
   /** How settled the climate is, 0–1. Builds while conditions stay suitable. */
   stability: number;
-  /** Drives procedural terrain, axial tilt and orbit orientation. */
+  /** Drives procedural terrain, natural axial tilt and orbit orientation. */
   seed: number;
   /** Mean anomaly in radians. */
   phase: number;
+}
+
+export interface AsteroidBelt {
+  id: string;
+  name: string;
+  /** Middle of the belt, in the same units as a planet's distance. */
+  distance: number;
+  /** How wide the belt is, as a share of its distance. */
+  width: number;
+  /** 0 = a few strays, 1 = crowded. */
+  density: number;
+  color: string;
+  /** Drives where each rock sits. */
+  seed: number;
 }
 
 export type EnvironmentState =

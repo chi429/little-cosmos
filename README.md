@@ -10,9 +10,11 @@ A relaxing 3D sandbox where you build a miniature solar system and bring its wor
 
 - **Discovery** guides you through *First Life*: create a scorched rock called Nova, find it a mild orbit, fill its seas, and seed life until it covers the land. Finishing unlocks the Bloom world.
   Next comes *The Frozen Frontier*: wake Eira, an ice world, without bringing it into the warm zone. Finishing unlocks the Aurora world.
-- **Free Play** has no goals. Keep up to twelve worlds and change anything about them.
+- **Free Play** has no goals. Keep up to twelve worlds, from 0.4 to 30 AU out, and change anything about them.
 - **Ten kinds of world**: rocky worlds, ocean worlds, ice worlds, dwarf planets, gas giants, ice giants, hot Jupiters and Super Saturns, plus Bloom and Aurora worlds to unlock.
-- **Moons**: give a world up to three, then pick a size and colour for each.
+- **Moons**: give a world up to ten, then pick a size and colour for each.
+- **Tilt**: lean a world anywhere from upright to upside down. Its rings, moons and ice caps lean with it.
+- **Asteroid belts**: add up to three, and set how far out, how wide and how crowded each one is. A world that comes close sweeps a gap in the rocks.
 
 | | Desktop | Phone |
 | --- | --- | --- |
@@ -30,7 +32,7 @@ Shortcuts: `Space` pauses, `O` shows orbits, `H` shows the habitable zone, `R` r
 3. **Air** holds in warmth. Thickening it can thaw a world just past the warm zone.
 4. **Life** spreads from the shores while conditions hold, and fades if they don't.
 
-Orbits are guided ellipses that follow Kepler's third law. Worlds don't pull on each other. Temperature and habitability are simplified game rules, not scientific predictions.
+Orbits are guided ellipses that follow Kepler's third law. Worlds don't pull on each other. Orbits past 4.6 AU are drawn closer together than they are, so a world as far out as Neptune still fits on screen. Temperature and habitability are simplified game rules, not scientific predictions.
 
 ![Life spreading on Nova](docs/screenshots/desktop-life.jpg)
 ![An Aurora world](docs/screenshots/desktop-aurora.jpg)

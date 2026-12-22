@@ -46,6 +46,7 @@ export function Sky() {
   const gl = useThree((s) => s.gl);
   const low = useIsLowQuality();
   const sky = useRef<THREE.Mesh>(null);
+  const field = useRef<THREE.Group>(null);
 
   const { points, dome } = useMemo(
     () => ({
@@ -79,14 +80,20 @@ export function Sky() {
   useEffect(() => () => { points.dispose(); dome.dispose(); }, [points, dome]);
 
   // The dome travels with the camera; the star layers don't, which gives parallax.
-  useFrame(({ camera }) => sky.current?.position.copy(camera.position));
+  useFrame(({ camera }) => {
+    sky.current?.position.copy(camera.position);
+    // A wide system needs a wider sky, or the nearest stars would drift in front of it.
+    field.current?.scale.setScalar(Math.max(1, camera.position.length() / 105));
+  });
 
   return (
     <group>
       <mesh ref={sky} geometry={sphereLow} material={dome} scale={800} renderOrder={-2} frustumCulled={false} raycast={() => null} />
-      {layers.map((g, i) => (
-        <points key={i} geometry={g} material={points} renderOrder={-1} frustumCulled={false} raycast={() => null} />
-      ))}
+      <group ref={field}>
+        {layers.map((g, i) => (
+          <points key={i} geometry={g} material={points} renderOrder={-1} frustumCulled={false} raycast={() => null} />
+        ))}
+      </group>
     </group>
   );
 }

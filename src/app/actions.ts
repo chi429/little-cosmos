@@ -1,6 +1,6 @@
 /** Player actions that touch more than one system: state, effects and sound. */
 import { sound } from '../audio/engine';
-import { focusPlanet } from '../hooks/useFocusPlanet';
+import { focusBelt, focusPlanet } from '../hooks/useFocusPlanet';
 import { MISSIONS } from '../missions/catalog';
 import type { MissionAction } from '../missions/missionEngine';
 import { MAX_PLANETS } from '../simulation/planetFactory';
@@ -31,6 +31,18 @@ export function removeWorld(id: string) {
   if (b) useUi.getState().pulse({ kind: 'remove', planetId: id, at: { x: b.x, z: b.z, radius: b.radius } });
   useUniverse.getState().removePlanet(id);
   useUi.getState().setView('system');
+  sound.remove();
+}
+
+export function createAsteroidBelt() {
+  const id = useUniverse.getState().addBelt();
+  if (!id) return;
+  focusBelt(id);
+  sound.create();
+}
+
+export function removeAsteroidBelt(id: string) {
+  useUniverse.getState().removeBelt(id);
   sound.remove();
 }
 

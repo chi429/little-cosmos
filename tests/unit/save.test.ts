@@ -4,6 +4,8 @@ import {
   captureSave, exportJson, importJson, resetUniverse, restore, saveTo, setPersistenceAdapter,
 } from '../../src/persistence/saveManager';
 import { parseSave } from '../../src/persistence/schema';
+import { MAX_BELTS } from '../../src/simulation/belts';
+import { MAX_MOONS } from '../../src/simulation/planetFactory';
 import { STARTER_TYPES, initialMissions, useMissions } from '../../src/store/missionStore';
 import { initialUniverse, useUniverse } from '../../src/store/universeStore';
 
@@ -69,6 +71,35 @@ describe('saves', () => {
     expect(parsed.missions.completed).toEqual(['first-life']);
   });
 
+  it('keeps belts, tilts, far orbits and ten moons', async () => {
+    const u = useUniverse.getState();
+    u.updatePlanet('lumi', { tilt: 97, distance: 30, moons: 10 });
+    const id = u.addBelt()!;
+    u.updateBelt(id, { name: 'Gravel', density: 0.9, width: 0.4, color: '#a9c3cc' });
+    const before = captureSave();
+    await resetUniverse('empty');
+    expect(useUniverse.getState().belts).toEqual([]);
+    await importJson(JSON.stringify(before));
+    expect({ ...captureSave(), savedAt: '' }).toEqual({ ...before, savedAt: '' });
+  });
+
+  it('opens saves from before belts and tilt, and repairs damaged ones', () => {
+    const s = captureSave();
+    const old = JSON.parse(JSON.stringify(s));
+    delete old.universe.belts;
+    for (const p of old.universe.planets) delete p.tilt;
+    expect(parseSave(old).universe.belts).toEqual([]);
+    expect(parseSave(old).universe.planets.every((p) => p.tilt === null)).toBe(true);
+    const load = (belts: unknown) => parseSave({ ...s, universe: { ...s.universe, belts } }).universe.belts;
+    expect(load('cheese')).toEqual([]);
+    const [a, b] = load([null, { id: 'maris', distance: 999, width: -1, density: 'lots', color: 'url(x)' }, { id: 'ok', name: 'Mine' }]);
+    expect(a).toMatchObject({ distance: 30, width: 0.06 });
+    expect(a!.id).not.toBe('maris'); // ids are shared with worlds
+    expect(a!.color).toMatch(/^#/);
+    expect(b).toMatchObject({ id: 'ok', name: 'Mine' });
+    expect(load(Array.from({ length: 9 }, () => ({})))).toHaveLength(MAX_BELTS);
+  });
+
   it('can undo a reset', async () => {
     useUniverse.getState().setName('Precious');
     await resetUniverse('empty');
@@ -104,7 +135,8 @@ describe('saves', () => {
     expect(load(undefined)).toEqual([]);
     expect(load('cheese')).toEqual([]);
     expect(load([{ size: 99, color: '#ffffff' }, { size: 0.2, color: 'url(x)' }, null, { size: 0.2, color: '#ffffff' }]))
-      .toEqual([{ size: 0.3, color: '#ffffff' }, null, null]);
+      .toEqual([{ size: 0.3, color: '#ffffff' }, null, null, { size: 0.2, color: '#ffffff' }]);
+    expect(load(Array(40).fill(null))).toHaveLength(MAX_MOONS);
   });
 
   it('clamps out-of-range numbers', () => {
@@ -112,7 +144,7 @@ describe('saves', () => {
     const p = { ...s.universe.planets[0]!, radius: 999, moons: 50, color: 'url(x)', distance: NaN };
     const out = parseSave({ ...s, universe: { ...s.universe, planets: [p] } }).universe.planets[0]!;
     expect(out.radius).toBe(2.4);
-    expect(out.moons).toBe(3);
+    expect(out.moons).toBe(MAX_MOONS);
     expect(out.color).toMatch(/^#/);
     expect(Number.isFinite(out.distance)).toBe(true);
   });

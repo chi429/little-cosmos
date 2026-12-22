@@ -8,6 +8,7 @@ import { useIsLowQuality } from '../store/settingsStore';
 import { useUniverse } from '../store/universeStore';
 import { CameraRig, FOV } from './CameraRig';
 import { LabelProjector } from './Labels';
+import { Belts } from './belts/Belts';
 import { Bursts } from './effects/Bursts';
 import { PostEffects } from './effects/PostEffects';
 import { SelectionMarker } from './effects/SelectionMarker';
@@ -68,7 +69,7 @@ export function UniverseCanvas({ onLost }: { onLost: () => void }) {
       style={{ position: 'absolute', inset: 0 }}
       dpr={Math.max(0.85, ceiling * (0.6 + 0.4 * factor))}
       frameloop={visible ? 'always' : 'never'}
-      camera={{ fov: FOV, near: 0.1, far: 1600, position: [-38, 58, 92] }}
+      camera={{ fov: FOV, near: 0.1, far: 2600, position: [-38, 58, 92] }}
       gl={{ antialias: low, powerPreference: 'high-performance', toneMapping: THREE.ACESFilmicToneMapping }}
       onCreated={({ gl }) => {
         gl.setClearColor('#04060c');
@@ -84,6 +85,7 @@ export function UniverseCanvas({ onLost }: { onLost: () => void }) {
       <Star />
       <Worlds />
       <Moons />
+      <Belts />
       <HabitableZone /><MissionGoal />
       <SelectionMarker />
       <Bursts />

@@ -1,22 +1,26 @@
 import { Plus, Sprout } from 'lucide-react';
 import { useEffect, useRef } from 'react';
-import { focusPlanet } from '../../hooks/useFocusPlanet';
+import { focusBelt, focusPlanet } from '../../hooks/useFocusPlanet';
+import { MAX_BELTS } from '../../simulation/belts';
 import { MAX_PLANETS, TYPE_INFO } from '../../simulation/planetFactory';
 import { useMissionStep } from '../../hooks/useMissionStep';
 import { useUi } from '../../store/uiStore';
 import { useUniverse } from '../../store/universeStore';
 import { PlanetPortrait } from '../ui/PlanetPortrait';
+import { BeltGlyph } from './BeltInspector';
 
 export function PlanetNavigator({ compact }: { compact?: boolean }) {
   const planets = useUniverse((s) => s.planets);
-  const selectedId = useUniverse((s) => s.selectedId);
+  const belts = useUniverse((s) => s.belts);
+  const selectedId = useUniverse((s) => s.selectedId ?? s.selectedBeltId);
   const open = useUi((s) => s.open);
   const { step, planetId, status } = useMissionStep();
   const list = useRef<HTMLUListElement>(null);
 
   useEffect(() => {
     list.current?.querySelector(`[data-id="${selectedId}"]`)?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
-  }, [selectedId, planets.length]);
+  }, [selectedId, planets.length, belts.length]);
+  const full = planets.length >= MAX_PLANETS && belts.length >= MAX_BELTS;
 
   return (
     <nav aria-label="Planets" className="flex min-w-0 items-stretch">
@@ -45,17 +49,34 @@ export function PlanetNavigator({ compact }: { compact?: boolean }) {
             </li>
           );
         })}
+        {belts.map((b) => (
+          <li key={b.id} data-id={b.id}>
+            <button
+              type="button"
+              aria-pressed={b.id === selectedId}
+              aria-label={`Select ${b.name}, asteroid belt`}
+              onClick={() => focusBelt(b.id)}
+              className={`flex items-center rounded-xl transition-colors ${compact ? 'w-[70px] flex-col px-1 py-1.5' : 'gap-2 py-1 pr-3.5 pl-1.5'} ${b.id === selectedId ? 'bg-raised-2' : 'hover:bg-raised'}`}
+            >
+              <BeltGlyph color={b.color} className={compact ? 'size-11' : 'size-13'} />
+              <span className={`min-w-0 ${compact ? 'w-full text-center' : 'text-left'}`}>
+                <span className={`block truncate ${compact ? 'text-[13px]' : 'max-w-28 leading-tight'}`}>{b.name}</span>
+                {!compact && <span className="block text-[13px] leading-tight whitespace-nowrap text-soft">Asteroid belt</span>}
+              </span>
+            </button>
+          </li>
+        ))}
       </ul>
       <div className="flex shrink-0 items-center border-l border-line p-1.5">
         <button
           type="button"
           onClick={() => open('add-planet')}
-          disabled={planets.length >= MAX_PLANETS}
-          aria-label="Add a planet"
-          title={planets.length >= MAX_PLANETS ? 'The system is full' : 'Add a planet'}
+          disabled={full}
+          aria-label="Add a planet or belt"
+          title={full ? 'The system is full' : 'Add a planet or belt'}
           className={`flex h-full min-h-13 items-center justify-center rounded-xl text-star hover:bg-raised disabled:text-soft/50 ${compact ? 'w-12' : 'gap-2 px-4'}`}
         >
-          <Plus size={20} />{!compact && <span className="whitespace-nowrap">Add planet</span>}
+          <Plus size={20} />{!compact && <span>Add</span>}
         </button>
       </div>
     </nav>

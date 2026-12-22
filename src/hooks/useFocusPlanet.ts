@@ -11,4 +11,12 @@ export function focusPlanet(id: string) {
   ui.setView('planet');
   sound.select();
 }
+/** Select a belt and step back to see all of it. */
+export function focusBelt(id: string) {
+  useUniverse.getState().selectBelt(id);
+  const ui = useUi.getState();
+  if (ui.sheet === 'collapsed') ui.setSheet('half');
+  ui.setView('system');
+  sound.select();
+}
 export const useFocusPlanet = () => useCallback(focusPlanet, []);
