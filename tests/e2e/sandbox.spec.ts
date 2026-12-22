@@ -124,3 +124,45 @@ test('autosave brings the universe back after a reload', async ({ page }) => {
   await page.getByRole('button', { name: 'Return to Second Visit' }).click();
   await expect(page.getByRole('textbox', { name: 'Universe name' })).toHaveValue('Second Visit');
 });
+
+test('progress survives the browser closing without warning', async ({ page, browser }) => {
+  await enter(page, 'discovery');
+  const mission = page.getByRole('region', { name: 'Mission' });
+  await mission.getByRole('button', { name: 'Begin mission' }).click();
+  await mission.getByRole('button', { name: 'Create Nova' }).click();
+  await mission.getByRole('button', { name: 'Show me Nova' }).click();
+  await slide(page, 'Orbital distance', 1.15);
+  await page.waitForTimeout(1500);
+
+  // Storage as it is right now, before any "page is closing" event can help.
+  const storageState = await page.context().storageState();
+  const next = await browser.newContext({ storageState });
+  const again = await next.newPage();
+  await again.goto('/');
+  await again.getByRole('button', { name: /^Return to/ }).click();
+  await expect(again.getByRole('button', { name: /^Select Nova,/ })).toBeVisible();
+  await expect(again.getByRole('region', { name: 'Mission' }).getByRole('button', { name: 'Add water' })).toBeVisible();
+  await next.close();
+});
+
+test('a second tab left on the title screen never overwrites progress', async ({ page, context }) => {
+  await enter(page, 'free');
+  const idle = await context.newPage();
+  await idle.goto('/');
+  await expect(idle.getByRole('button', { name: 'Free Play' })).toBeVisible();
+  await page.bringToFront();
+  await page.getByRole('textbox', { name: 'Universe name' }).fill('Newer Sky');
+  await page.getByRole('textbox', { name: 'Universe name' }).press('Enter');
+  await page.waitForTimeout(1500);
+  await idle.close({ runBeforeUnload: true });
+  await page.waitForTimeout(300);
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('little-cosmos:save:autosave')!).universe.name);
+  expect(saved).toBe('Newer Sky');
+});
+
+test('a stylesheet that fails to load is fetched again', async ({ page }) => {
+  let failed = 0;
+  await page.route('**/*.css*', (route) => (failed++ ? route.continue() : route.abort()));
+  await enter(page, 'free');
+  expect(failed).toBe(2);
+});

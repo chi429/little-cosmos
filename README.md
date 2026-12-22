@@ -33,7 +33,9 @@ Orbits are guided ellipses that follow Kepler's third law. Worlds don't pull on 
 
 ## Saving
 
-The game autosaves in your browser. **Save** also keeps one manual save or exports a JSON file. **Load** opens either one and can bring back the universe you last replaced. Files carry a format version and are validated before anything changes.
+The game autosaves in your browser within about a second of any change. Open it again in the same browser on the same device and choose **Return to** your system. Private windows, clearing site data, and Safari after seven days without a visit all remove it, so export a file to keep a universe for good.
+
+**Save** also keeps one manual save or exports a JSON file. **Load** opens either one and can bring back the universe you last replaced. Files carry a format version and are validated before anything changes.
 
 ## Develop
 

@@ -3,12 +3,14 @@ import { sound } from '../audio/engine';
 import { focusPlanet } from '../hooks/useFocusPlanet';
 import { ACHIEVEMENTS } from '../missions/catalog';
 import { saveTo } from '../persistence/saveManager';
+import { runtime } from '../simulation/runtime';
 import { useMissions } from '../store/missionStore';
 import { useSettings } from '../store/settingsStore';
 import { useUi } from '../store/uiStore';
 import { useUniverse } from '../store/universeStore';
 
-const AUTOSAVE_MS = 10_000;
+/** Often enough that closing the browser at any moment loses next to nothing. */
+const AUTOSAVE_MS = 1000;
 
 /** Watches the universe and reacts: mission progress, rewards, autosave, keys. */
 export function useGameDirector() {
@@ -35,14 +37,27 @@ export function useGameDirector() {
   }, []);
 
   useEffect(() => {
+    let changed = false;
+    let savedTime = runtime.time;
+    const mark = () => { changed = true; };
+    // Only a tab that is being played has anything new to write. An idle one,
+    // or one still on the title screen, must not overwrite progress made elsewhere.
     const save = () => {
-      if (useSettings.getState().autosave) saveTo('autosave').catch(() => undefined);
+      if (useUi.getState().dialog === 'intro') { changed = false; savedTime = runtime.time; return; }
+      if (!useSettings.getState().autosave || (!changed && runtime.time === savedTime)) return;
+      changed = false;
+      savedTime = runtime.time;
+      saveTo('autosave').catch(() => undefined);
     };
+    const offUniverse = useUniverse.subscribe(mark);
+    const offMissions = useMissions.subscribe(mark);
     const onHide = () => { if (document.hidden) save(); };
     const timer = setInterval(save, AUTOSAVE_MS);
     document.addEventListener('visibilitychange', onHide);
     window.addEventListener('pagehide', save);
     return () => {
+      offUniverse();
+      offMissions();
       clearInterval(timer);
       document.removeEventListener('visibilitychange', onHide);
       window.removeEventListener('pagehide', save);

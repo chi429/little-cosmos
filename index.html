@@ -6,6 +6,16 @@
     <meta name="theme-color" content="#04060c" />
     <meta name="description" content="A relaxing 3D playground for building miniature solar systems and bringing worlds to life." />
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <script>
+      // A dropped connection can lose the stylesheet or the game script. Ask for it once more.
+      addEventListener('error', ({ target: el }) => {
+        if (!el.matches?.('link[rel=stylesheet], script[src]') || el.dataset.retried) return;
+        const again = document.createElement(el.tagName);
+        for (const { name, value } of el.attributes) again.setAttribute(name, value);
+        again.dataset.retried = 'true';
+        setTimeout(() => el.replaceWith(again), 800);
+      }, true);
+    </script>
     <title>Little Cosmos · Planet Playground</title>
   </head>
   <body>
