@@ -5,8 +5,8 @@
 import type { Planet } from '../types/planet';
 import { clamp, damp, lerp } from '../utils/math';
 import { axialTilt } from './planetFactory';
-import { LINEUP_SECONDS, gather, lineupEase, standAt, trueRadius, type Lineup } from './sizes';
-import { DEFAULT_STAR, orbitSize, starRadius, type Star } from './stars';
+import { LINEUP_SECONDS, gather, lineupEase, realStarRadius, standAt, trueRadius, type Lineup } from './sizes';
+import { DEFAULT_STAR, orbitRoom, orbitSize, starRadius, type Star } from './stars';
 import { orbitOrientation, phaseStep, pointOnOrbit, solveKepler } from './orbitalPhysics';
 
 export interface Body {
@@ -25,6 +25,9 @@ export interface Body {
   spin: number;
   /** Smoothed scene values, so edits glide rather than jump. */
   semiMajor: number;
+  /** Its orbit as usual, and with everything at its real size. */
+  usual: number;
+  wide: number;
   eccentricity: number;
   /** Radius in orbit, where giants are drawn smaller than life. */
   size: number;
@@ -42,13 +45,18 @@ export class SimulationRuntime {
   readonly bodies = new Map<string, Body>();
   /** Total simulation seconds. */
   time = 0;
-  /** Smoothed radius of the star, in scene units. */
+  /** Radius of the star as drawn, in scene units. */
   starRadius = starRadius(DEFAULT_STAR);
+  /** The same, smoothed, as usual and at its real size. */
+  private star = { usual: starRadius(DEFAULT_STAR), real: realStarRadius(DEFAULT_STAR) };
   /** Where worlds stand to compare sizes. The camera sets it out, as it knows the shape of the screen. */
   lineup: Lineup | null = null;
   /** How far worlds are from orbit (0) to the line-up (1), in time and in distance. */
   lined = 0;
   gathered = 0;
+  /** How far everything in orbit is from its usual size (0) to its real one (1), in time and in size. */
+  private grown = 0;
+  real = 0;
 
   /**
    * `dt` is simulation time; `realDt` drives visual smoothing even when paused.
@@ -56,12 +64,18 @@ export class SimulationRuntime {
    */
   advance(
     planets: readonly Planet[], dt: number, realDt: number, star: Star = DEFAULT_STAR, comparing = false,
-    led?: ReadonlyMap<string, number>,
+    led?: ReadonlyMap<string, number>, real = false,
   ) {
     this.time += dt;
+    // Everything in the line-up is at its real size already, so orbits change while they are out of sight.
+    if (this.lined === 1) this.grown = real ? 1 : 0;
+    else if (!comparing) this.grown = clamp(this.grown + ((real ? 1 : -1) * realDt) / LINEUP_SECONDS, 0, 1);
+    this.real = lineupEase(this.grown);
     this.lined = clamp(this.lined + ((comparing ? 1 : -1) * realDt) / LINEUP_SECONDS, 0, 1);
     this.gathered = lineupEase(this.lined);
-    this.starRadius = damp(this.starRadius, starRadius(star), 3, realDt);
+    this.star.usual = damp(this.star.usual, starRadius(star), 3, realDt);
+    this.star.real = damp(this.star.real, realStarRadius(star), 3, realDt);
+    this.starRadius = lerp(this.star.usual, this.star.real, this.real);
     const seen = new Set<string>();
     for (const p of planets) {
       seen.add(p.id);
@@ -70,12 +84,15 @@ export class SimulationRuntime {
       if (!b) {
         b = {
           id: p.id, x: 0, y: 0, z: 0, orbit: { x: 0, z: 0 }, spot: null, phase: p.phase, turned: 0, spin: 0, anomaly: 0,
-          semiMajor: orbitSize(p, star), eccentricity: p.eccentricity,
+          semiMajor: 0, usual: orbitSize(p, star), wide: orbitSize(p, star, true), eccentricity: p.eccentricity,
           size: p.radius, radius: p.radius, ...tilt, omega: orbitOrientation(p.seed),
         };
         this.bodies.set(p.id, b);
       }
-      b.semiMajor = damp(b.semiMajor, orbitSize(p, star), 5, realDt);
+      b.usual = damp(b.usual, orbitSize(p, star), 5, realDt);
+      // No quicker than the star, or a star that shrinks would swallow a world on its way in.
+      b.wide = damp(b.wide, orbitSize(p, star, true), 3, realDt);
+      b.semiMajor = lerp(b.usual, b.wide, this.real);
       b.eccentricity = damp(b.eccentricity, p.eccentricity, 5, realDt);
       b.size = damp(b.size, p.radius, 6, realDt);
       b.lean = damp(b.lean, tilt.lean, 7, realDt);
@@ -88,10 +105,20 @@ export class SimulationRuntime {
       b.x = b.orbit.x;
       b.y = 0;
       b.z = b.orbit.z;
-      b.radius = b.size;
+      b.radius = this.drawn(b.size);
       this.compare(b, realDt);
     }
     for (const id of this.bodies.keys()) if (!seen.has(id)) this.bodies.delete(id);
+  }
+
+  /** How large something is drawn in orbit just now, from its usual radius. */
+  drawn(radius: number) {
+    return lerp(radius, trueRadius(radius), this.real);
+  }
+
+  /** How far orbits are pushed out just now to clear the star. */
+  room(star: Star) {
+    return lerp(orbitRoom(star), orbitRoom(star, true), this.real);
   }
 
   /** Draws a world at its real size, in line with the others. */
@@ -103,7 +130,7 @@ export class SimulationRuntime {
     }
     b.spot = b.spot ? { x: damp(b.spot.x, to.x, 7, dt), y: damp(b.spot.y, to.y, 7, dt) } : { x: to.x, y: to.y };
     gather(b, standAt(this.lineup, b.spot), this.gathered);
-    b.radius = lerp(b.size, trueRadius(b.size), this.gathered);
+    b.radius = lerp(b.radius, trueRadius(b.size), this.gathered);
   }
 
   reset(time = 0) {

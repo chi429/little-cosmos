@@ -5,14 +5,14 @@ import { ZONE_FRAGMENT, ZONE_VERTEX } from '../../shaders/space';
 import { useMissionStep } from '../../hooks/useMissionStep';
 import { habitableZone } from '../../simulation/habitability';
 import { auToScene } from '../../simulation/orbitalPhysics';
-import { orbitRoom } from '../../simulation/stars';
+import { runtime } from '../../simulation/runtime';
 import { useUi } from '../../store/uiStore';
 import { currentWarmth, useUniverse } from '../../store/universeStore';
 import { damp } from '../../utils/math';
 import { sharedUniforms } from '../shared';
 
 /** Reaches past the furthest orbit, as a bright star's warm zone can be a long way out. */
-const disc = new THREE.RingGeometry(3, 130, 180, 1);
+const disc = new THREE.RingGeometry(3, 200, 180, 1);
 
 interface Band { range: readonly [number, number]; shown: boolean }
 
@@ -34,7 +34,7 @@ function OrbitBand({ read, goal }: { read: () => Band | null; goal?: boolean }) 
     const band = read();
     const u = material.uniforms;
     if (band) {
-      const room = orbitRoom(useUniverse.getState().star);
+      const room = runtime.room(useUniverse.getState().star);
       u.uInner!.value = damp(u.uInner!.value, auToScene(band.range[0], room), 5, dt);
       u.uOuter!.value = damp(u.uOuter!.value, auToScene(band.range[1], room), 5, dt);
     }

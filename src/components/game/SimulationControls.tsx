@@ -18,11 +18,16 @@ function DayCounter() {
   return <span className="min-w-[66px] px-1 text-sm whitespace-nowrap text-soft tabular-nums">Day {day.toLocaleString('en')}</span>;
 }
 
+/** The ruler. On a phone it moves to the top while a panel covers the other controls. */
+export function SizesButton({ className }: { className?: string }) {
+  const comparing = useUi((s) => s.view === 'sizes' || s.realSizes);
+  const empty = useUniverse((s) => s.planets.length === 0);
+  return <IconButton label="Compare real sizes" pressed={comparing} disabled={empty} className={className} onClick={toggleSizes}><Ruler size={19} /></IconButton>;
+}
+
 export function SimulationControls({ compact, camera }: { compact?: boolean; camera?: boolean }) {
   const { paused, speed, showOrbits, showHabitableZone, togglePaused, setSpeed, toggleOrbits, toggleHabitableZone } = useUniverse();
   const setView = useUi((s) => s.setView);
-  const comparing = useUi((s) => s.view === 'sizes');
-  const empty = useUniverse((s) => s.planets.length === 0);
   const cycle = () => setSpeed(SPEEDS[(SPEEDS.indexOf(speed as (typeof SPEEDS)[number]) + 1) % SPEEDS.length]!);
   return (
     <div role="group" aria-label="Simulation" className="flex items-center gap-0.5 p-1.5">
@@ -43,7 +48,7 @@ export function SimulationControls({ compact, camera }: { compact?: boolean; cam
       <span className="mx-1 h-6 w-px bg-line" />
       <IconButton label="Show habitable zone" pressed={showHabitableZone} onClick={toggleHabitableZone}><Sun size={19} /></IconButton>
       <IconButton label="Show orbits" pressed={showOrbits} onClick={toggleOrbits}><CircleDashed size={19} /></IconButton>
-      <IconButton label="Compare real sizes" pressed={comparing} disabled={empty} onClick={toggleSizes}><Ruler size={19} /></IconButton>
+      <SizesButton />
       {camera && <IconButton label="Take a picture" onClick={() => useUi.getState().setPhoto(true)}><Camera size={19} /></IconButton>}
       <IconButton label="Reset camera" onClick={() => setView('system')}><RotateCcw size={18} /></IconButton>
     </div>

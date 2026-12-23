@@ -17,7 +17,7 @@ A relaxing 3D sandbox where you build a miniature solar system and bring its wor
 - **Thirteen kinds of world**: rocky worlds, ocean worlds, ice worlds, dwarf planets, gas giants, ice giants, hot Jupiters and Super Saturns, plus Bloom worlds, Aurora worlds, Pearl giants, Lantern worlds and Crystal worlds to unlock.
 - **Eight kinds of star**: yellow, orange and white stars, red dwarfs, blue giants, red giants, white dwarfs and pulsars, each in its real range of sizes. A brighter star pushes the warm zone outwards.
 - **Real sizes**: set a world anywhere from smaller than Ceres to twice as wide as Jupiter, or match a real one with a tap. Flatten it from a ball to a disc.
-- **Size comparison**: tap the ruler and every world flies out of its orbit to line up at its true size, beside the edge of the star. Change a size and watch it grow next to the others.
+- **Size comparison**: tap the ruler and every world flies out of its orbit to line up at its true size, beside the edge of the star. Change a size and watch it grow next to the others. Tap *In orbit* and they go round the star at those sizes: the star swells, and most worlds shrink to points of light until you visit them.
 - **Landscapes**: cover a solid world in mountains, canyons, craters, volcanoes, dunes or islands, then set how high and how fine the land is, or shuffle it.
 - **Moons**: give a world up to ten, then pick a size and colour for each.
 - **Rings from moons**: drag a moon inside the glowing line and it breaks up. The pieces wind into a band of rings in that moon's colour.
@@ -52,7 +52,7 @@ Shortcuts: `Space` pauses, `O` shows orbits, `H` shows the habitable zone, `S` c
 4. **Life** spreads from the shores while conditions hold, and fades if they don't.
 5. **Lights** follow once life has settled everywhere, as long as some land stays above the sea.
 
-Orbits are guided ellipses that follow Kepler's third law. Worlds don't pull on each other. Orbits past 4.6 AU are drawn closer together than they are, so a world far beyond Pluto still fits on screen. Sizes are shown in real kilometres, but giants and stars in orbit are drawn smaller than life; the size comparison draws everything to one scale. Temperature and habitability are simplified game rules, not scientific predictions.
+Orbits are guided ellipses that follow Kepler's third law. Worlds don't pull on each other. Orbits past 4.6 AU are drawn closer together than they are, so a world far beyond Pluto still fits on screen. Sizes are shown in real kilometres, but giants and stars in orbit are usually drawn smaller than life; the size comparison draws everything to one scale. In orbit at real sizes, distances are still squeezed, and the largest stars are cut down to fit; the banner says by how much. Temperature and habitability are simplified game rules, not scientific predictions.
 
 ![Life spreading on Nova](docs/screenshots/desktop-life.jpg)
 ![Worlds lined up at their real sizes](docs/screenshots/desktop-sizes.jpg)

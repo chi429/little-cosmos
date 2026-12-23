@@ -9,7 +9,7 @@ import { runtime } from '../../simulation/runtime';
 import { STAR_ID, standAt, trueStarRadius } from '../../simulation/sizes';
 import { useIsLowQuality } from '../../store/settingsStore';
 import { useUniverse } from '../../store/universeStore';
-import { damp, smoothstep } from '../../utils/math';
+import { damp, lerp, smoothstep } from '../../utils/math';
 import { quad, sharedUniforms, sphereHigh, sphereLow } from '../shared';
 import { STAR_LOOKS } from './looks';
 
@@ -54,24 +54,27 @@ export function Star() {
     const { type } = useUniverse.getState().star;
     const look = STAR_LOOKS[type];
     const k = 1 - Math.exp(-3 * dt);
-    for (const c of COLOURS) u[c].value.lerp(goal.setRGB(...look[c]), k);
+    // At its real size it fills so much of the view that its glow would wash out everything, itself included.
+    const dim = low ? 1 : lerp(1, 0.5, runtime.real);
+    for (const c of COLOURS) u[c].value.lerp(goal.setRGB(...look[c]).multiplyScalar(dim), k);
     sharedUniforms.uSun.value.lerp(goal.setRGB(...look.light), k);
     u.uSpots.value = damp(u.uSpots.value, look.spots, 3, dt);
     u.uGrain.value = damp(u.uGrain.value, look.grain, 3, dt);
     u.uBeam.value = damp(u.uBeam.value, type === 'pulsar' ? 1 : 0, 3, dt);
-    const r = runtime.starRadius;
+    const perPixel = (2 * camera.position.length() * Math.tan(((camera as THREE.PerspectiveCamera).fov * Math.PI) / 360)) / size.height;
+    // A dead star at its real size would be too small to see, so it stays a point of light.
+    const r = Math.max(runtime.starRadius, perPixel * 2.4 * runtime.real);
     u.uStar.value = r;
     // Small stars keep a halo wide enough to notice from afar.
     u.uSize.value = r * 17 + Math.max(0, 1.6 - r) * 9;
     // Without bloom, the corona carries the glow alone.
-    u.uStrength.value = low ? 1.25 : 0.85;
+    u.uStrength.value = (low ? 1.25 : 0.85) * lerp(1, 0.7, runtime.real);
     body.current?.scale.setScalar(r);
     if (beams.current) {
       beams.current.visible = u.uBeam.value > 0.01;
       // Slow enough to follow, however fast real ones spin.
       beams.current.rotation.y = -sharedUniforms.uTime.value * 0.7;
     }
-    const perPixel = (2 * camera.position.length() * Math.tan(((camera as THREE.PerspectiveCamera).fov * Math.PI) / 360)) / size.height;
     hit.current?.scale.setScalar(Math.max(r * 1.1, perPixel * 24));
 
     // Its real size, once the worlds have lined up.

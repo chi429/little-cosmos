@@ -7,11 +7,11 @@ import { beltEdges } from '../simulation/belts';
 import { liningUp } from '../missions/twoMoons';
 import { MOON_LANES, TRIO, axialTilt, moonLook, moonOrbit, ringOuter, ringScale } from '../simulation/planetFactory';
 import { runtime } from '../simulation/runtime';
-import { LINEUP_POLAR, createLineup, exhibit, lineUp, standAt, trueRadius, trueStarRadius } from '../simulation/sizes';
+import { LINEUP_POLAR, createLineup, exhibit, lineUp, realStarRadius, standAt, trueRadius, trueStarRadius } from '../simulation/sizes';
 import { eclipses } from '../simulation/eclipse';
 import { firstLights } from '../simulation/firstLights';
 import { RISE_SECONDS, hearts } from '../simulation/hearts';
-import { visitors } from '../simulation/visitors';
+import { LOST_WORLD_RADIUS, visitors } from '../simulation/visitors';
 import { wrecks } from '../simulation/wreck';
 import { auToScene } from '../simulation/orbitalPhysics';
 import { STAR_INFO, orbitRoom, orbitSize } from '../simulation/stars';
@@ -27,6 +27,9 @@ const tanHalf = (fov: number) => Math.tan((fov * Math.PI) / 360);
 /** One distance for every star, so a giant looks giant and a dwarf looks tiny. */
 const STAR_SPAN = Math.max(...Object.values(STAR_INFO).map((s) => s.radius[2])) * 1.1;
 
+/** How far from straight up the whole system is seen: higher over a star at its real size, to see worlds pass behind it. */
+const OVERVIEW_POLAR = { usual: 1.1, real: 0.78 };
+
 /** As far back as the camera goes: enough to see a stretched orbit at 250 AU. */
 const MAX_DISTANCE = 460;
 
@@ -38,6 +41,9 @@ const covered = () => {
   const { spectacle, photo, insets } = useUi.getState();
   return spectacle || photo ? NOTHING_COVERED : insets;
 };
+
+/** How large something will be once it has finished changing size. */
+const settled = (radius: number) => (useUi.getState().realSizes ? trueRadius(radius) : radius);
 
 /** Off to one side of the dark, where the star stays out of the picture and only a sliver of day shows. */
 const NIGHT_VIEW = { turn: 0.78, rise: 0.2 };
@@ -68,24 +74,24 @@ interface Move {
 }
 
 /** How far the outermost world or belt gets from the star. */
-const systemReach = ({ planets, belts, star }: Pick<UniverseState, 'planets' | 'belts' | 'star'>) => {
-  const room = orbitRoom(star);
+const systemReach = ({ planets, belts, star }: Pick<UniverseState, 'planets' | 'belts' | 'star'>, real: boolean) => {
+  const room = orbitRoom(star, real);
   return Math.max(
     auToScene(2.2, room),
-    ...planets.map((p) => orbitSize(p, star) * (1 + p.eccentricity) + p.radius * (p.type === 'super-saturn' && p.rings ? ringOuter(p.type) : 1)),
+    ...planets.map((p) => orbitSize(p, star, real) * (1 + p.eccentricity) + p.radius * (p.type === 'super-saturn' && p.rings ? ringOuter(p.type) : 1)),
     ...belts.map((b) => beltEdges(b, room)[1]),
   );
 };
 
 /** Distance at which the outermost orbit fits the clear part of the screen. */
 function systemDistance(width: number, height: number) {
-  const { insets } = useUi.getState();
-  const reach = systemReach(useUniverse.getState());
+  const { insets, realSizes } = useUi.getState();
+  const reach = systemReach(useUniverse.getState(), realSizes);
   const w = Math.max(200, width - insets.left - insets.right);
   const h = Math.max(200, height - insets.top - insets.bottom);
   const tan = Math.tan((FOV * Math.PI) / 360);
   const byWidth = reach / (tan * (w / height));
-  const byHeight = (reach * 0.72) / (tan * (h / height));
+  const byHeight = (reach * (realSizes ? 0.84 : 0.72)) / (tan * (h / height));
   // On tall phones, let the outer orbits run off the sides rather than shrink everything.
   return clamp(Math.max(byHeight, byWidth * (w < h ? 0.82 : 0.86)), 30, MAX_DISTANCE - 40);
 }
@@ -101,9 +107,10 @@ function heartsDistance(width: number, height: number) {
 
 /** Close enough to watch the star's surface boil. */
 function starDistance(width: number, height: number) {
-  const { insets: i } = useUi.getState();
+  const { insets: i, realSizes } = useUi.getState();
   const free = Math.max(130, Math.min(width - i.left - i.right, height - i.top - i.bottom));
-  return (STAR_SPAN * height) / (free * 0.86 * Math.tan((FOV * Math.PI) / 360));
+  const span = realSizes ? Math.max(2, realStarRadius(useUniverse.getState().star) * 1.1) : STAR_SPAN;
+  return (span * height) / (free * 0.86 * Math.tan((FOV * Math.PI) / 360));
 }
 
 /** Lines the worlds up in the space there is. Returns the distance at which the line-up fills it. */
@@ -152,7 +159,7 @@ export function CameraRig() {
   const start = (seconds: number) => {
     const c = controls.current;
     if (!c) return;
-    const { view, night, moon, spectacle, photo } = useUi.getState();
+    const { view, night, moon, spectacle, photo, realSizes } = useUi.getState();
     const lighting = spectacle && firstLights.current !== null;
     const crossing = (spectacle && eclipses.current !== null) || (photo && eclipses.lined);
     const shaded = (eclipses.lined && eclipses.lingering) || (eclipses.placed.helped && !eclipses.placed.shown && eclipses.placed.ago < 0.5);
@@ -197,18 +204,19 @@ export function CameraRig() {
       // Every moon has to be in reach of a hand.
       if (planet && !crossing && liningUp(useUniverse.getState(), useMissions.getState().progress))
         for (let k = 0; k < Math.min(planet.moons, MOON_LANES); k++) span = Math.max(span, moonOrbit(planet, k) + moonLook(planet, k).size);
-      const reach = b.size * span;
+      const reach = settled(b.size) * span;
       const fit = (reach * size.height) / (free * 0.86 * Math.tan((FOV * Math.PI) / 360));
       to = new THREE.Spherical().setFromVector3(offset.multiplyScalar(Math.min(fit, 70)));
     } else if (visitor) {
-      const { from: side, reach } = visitors.viewpoint();
+      const { from: side, reach: usual } = visitors.viewpoint();
+      const reach = visitor.kind === 'lost-world' ? (usual * settled(LOST_WORLD_RADIUS)) / LOST_WORLD_RADIUS : usual;
       const i = covered();
       const free = Math.max(130, Math.min(size.width - i.left - i.right, size.height - i.top - i.bottom));
       const fit = (reach * size.height) / (free * 0.86 * Math.tan((FOV * Math.PI) / 360));
       to = new THREE.Spherical().setFromVector3(new THREE.Vector3(side.x, side.y, side.z).multiplyScalar(Math.min(fit, 80)));
     } else {
       framed.current = overview();
-      to = hearts.framing && view === 'system' ? new THREE.Spherical(framed.current, 0.12, hearts.bearing) : new THREE.Spherical(framed.current, 1.1, from.theta);
+      to = hearts.framing && view === 'system' ? new THREE.Spherical(framed.current, 0.12, hearts.bearing) : new THREE.Spherical(framed.current, OVERVIEW_POLAR[realSizes ? 'real' : 'usual'], from.theta);
     }
     // Take the short way round, and never swing far from a moon that is breaking up.
     const swing = shortest(to.theta - from.theta);
@@ -252,7 +260,8 @@ export function CameraRig() {
   const moon = useUi((s) => s.moon);
   const spectacle = useUi((s) => s.spectacle);
   // Coarse, so the overview only reframes when the system has clearly grown or shrunk.
-  const reach = useUniverse((s) => Math.round(systemReach(s) / 2));
+  const realSizes = useUi((s) => s.realSizes);
+  const reach = useUniverse((s) => Math.round(systemReach(s, realSizes) / 2));
 
   useEffect(() => {
     if (!hearts.current) hearts.framing = false; // being sent somewhere else
@@ -284,7 +293,13 @@ export function CameraRig() {
     if (move.current) start(view === 'planet' || view === 'visitor' ? 1.7 : 1.2);
     else if (view !== 'planet' && view !== 'visitor') reframe();
   }, [size.width, size.height, insets]); // eslint-disable-line
-  useEffect(() => { if (useUi.getState().view === 'system') start(1.2); }, [reach]); // eslint-disable-line
+  // Changing to real sizes comes with a move of its own.
+  const scaled = useRef(realSizes);
+  useEffect(() => {
+    const { view } = useUi.getState();
+    if (scaled.current === realSizes && (view === 'system' || (view === 'star' && realSizes))) start(1.2);
+  }, [reach]); // eslint-disable-line
+  useEffect(() => { scaled.current = realSizes; }, [realSizes]);
 
   useFrame((_, rawDt) => {
     const c = controls.current;
@@ -386,6 +401,10 @@ export function CameraRig() {
     // A jolt when a moon breaks, unless the player has asked for less motion.
     const age = wrecks.current?.age ?? 9;
     const shake = age < 2 && !calm() ? size.height * 0.011 * Math.exp(-age * 3.2) : 0;
+    // Worlds at their real sizes can be so small that the camera comes closer than it usually sees.
+    let nearest = Infinity;
+    for (const w of runtime.bodies.values()) nearest = Math.min(nearest, Math.hypot(camera.position.x - w.x, camera.position.y - w.y, camera.position.z - w.z) - w.radius);
+    (camera as THREE.PerspectiveCamera).near = clamp(nearest * 0.4, 0.001, 0.1);
     (camera as THREE.PerspectiveCamera).fov = lerp(FOV, LONG_FOV, runtime.gathered);
     (camera as THREE.PerspectiveCamera).setViewOffset(
       size.width, size.height, shift.current.x + shake * Math.sin(age * 61), shift.current.y + shake * Math.cos(age * 47), size.width, size.height,

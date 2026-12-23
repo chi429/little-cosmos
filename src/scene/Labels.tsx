@@ -5,6 +5,7 @@ import { ringScale } from '../simulation/planetFactory';
 import { STAR_ID, standAt, type Lineup } from '../simulation/sizes';
 import { useUniverse } from '../store/universeStore';
 import { runtime } from '../simulation/runtime';
+import { lerp } from '../utils/math';
 
 /** Label elements live in the page; the scene only moves them. */
 export const labelElements = new Map<string, HTMLElement>();
@@ -56,7 +57,7 @@ export function LabelProjector() {
       const px = ((tall ?? b.radius * reach) / dist / tan) * size.height * 0.5;
       el.style.transform = `translate3d(${x.toFixed(1)}px, ${(y + px + (line ? 16 : 10)).toFixed(1)}px, 0) translateX(-50%)`;
       // Names are unreadable against the star, so they step aside.
-      const clear = star.z > 1 || Math.hypot(x - sx, y + px + 18 - sy) > starPx * 1.7;
+      const clear = star.z > 1 || Math.hypot(x - sx, y + px + 18 - sy) > starPx * lerp(1.7, 1.08, runtime.real);
       el.style.opacity = line ? (runtime.lined > 0.82 ? '1' : '0') : v.z < 1 && px < Math.min(size.width, size.height) * 0.11 && clear ? '1' : '0';
       // Lets tests and assistive tools find the world itself.
       el.dataset.x = x.toFixed(0);

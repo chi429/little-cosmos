@@ -8,7 +8,7 @@ import { runtime } from '../../simulation/runtime';
 import { useUi } from '../../store/uiStore';
 import { useUniverse } from '../../store/universeStore';
 import { sharedUniforms } from '../shared';
-import { damp } from '../../utils/math';
+import { damp, smoothstep } from '../../utils/math';
 
 const SEGMENTS = 288;
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -71,9 +71,11 @@ export const Orbit = memo(function Orbit({ id, color }: { id: string; color: str
     u.uWidth!.value = (1.5 * 2 * Math.tan(((camera as THREE.PerspectiveCamera).fov * Math.PI) / 360)) / size.height;
     u.uSelected!.value = damp(u.uSelected!.value, selectedId === id ? 1 : 0, 6, dt);
     const visible = showOrbits || (tuningOrbit && selectedId === id);
+    // Right beside a world only a few hundred kilometres wide, its own orbit would be a broad band.
+    const close = smoothstep(0.006, 0.05, b.radius);
     // Everything but the three worlds in step makes way for them.
     const aside = hearts.current && !hearts.current.ids.includes(id) ? 1 - 0.85 * hearts.quiet : 1;
-    u.uOpacity!.value = damp(u.uOpacity!.value, visible ? (view === 'planet' ? 0.45 : 1) * aside : 0, 5, dt);
+    u.uOpacity!.value = damp(u.uOpacity!.value, visible ? (view === 'planet' ? 0.45 * close : 1) * aside : 0, 5, dt);
     const ripples = orbitMusic.ripples.get(id);
     u.uRipple!.value.forEach((v: THREE.Vector4, i: number) => {
       const r = ripples?.[i];

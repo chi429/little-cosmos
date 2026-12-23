@@ -15,6 +15,10 @@ const SUN_KM = 695_700;
 export const trueRadius = (radius: number) => radiusKm(radius) / KM_PER_UNIT;
 export const starKm = (star: Star) => star.size * SUN_KM;
 export const trueStarRadius = (star: Star) => starKm(star) / KM_PER_UNIT;
+/** The widest a star can be with worlds still going round it in view. Only giants are wider. */
+const WIDEST_STAR = 51;
+/** A star's radius when worlds orbit it at their real sizes. */
+export const realStarRadius = (star: Star) => Math.min(trueStarRadius(star), WIDEST_STAR);
 
 /** The star's place in the line-up. */
 export const STAR_ID = 'star';
@@ -176,7 +180,7 @@ export function gather(body: Vec, to: Vec, k: number) {
   body.z = lerp(body.z, to.z, k);
 }
 
-/** Seconds to fly between orbit and line-up. */
+/** Seconds to fly between orbit and line-up, or to change size in orbit. */
 export const LINEUP_SECONDS = 2.2;
 export const lineupEase = easeInOutCubic;
 
@@ -200,4 +204,12 @@ export function sizeFact(planets: readonly Pick<Planet, 'id' | 'name' | 'radius'
   const ratio = big.km / small.km;
   const fact = ratio < 1.05 ? `${big.name} and ${small.name} are the same size.` : `${big.name} is ${times(ratio)} times as wide as ${small.name}.`;
   return big === sun ? fact.replace('the', 'The') : fact;
+}
+
+/** What to say while worlds orbit at their real sizes: about the star, unless a world is selected. */
+export function orbitFact(planets: readonly Pick<Planet, 'id' | 'name' | 'radius'>[], star: Star, chosen: string | null): string {
+  const cut = trueStarRadius(star) / WIDEST_STAR;
+  const aboutStar = chosen === null || chosen === STAR_ID;
+  if (aboutStar && cut > 1.05) return `The star is too big to fit. It is really ${times(cut)} times as wide as this.`;
+  return sizeFact(planets, star, chosen ?? STAR_ID);
 }

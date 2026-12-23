@@ -7,6 +7,7 @@ import { useUi, type Dialog } from '../../store/uiStore';
 import { useUniverse } from '../../store/universeStore';
 import type { GameMode } from '../../types/planet';
 import { IconButton } from '../ui/Button';
+import { SizesButton } from './SimulationControls';
 
 export function Logo({ size = 34 }: { size?: number }) {
   return (
@@ -101,7 +102,7 @@ export function TopBar() {
   );
 }
 
-export function MobileTopBar({ menuSide = 'right', hideName }: { menuSide?: 'left' | 'right'; hideName?: boolean }) {
+export function MobileTopBar({ menuSide = 'right', hideName, ruler }: { menuSide?: 'left' | 'right'; hideName?: boolean; ruler?: boolean }) {
   const open = useUi((s) => s.open);
   const [menu, setMenu] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -120,6 +121,7 @@ export function MobileTopBar({ menuSide = 'right', hideName }: { menuSide?: 'lef
         <h1 className="sr-only">Little Cosmos</h1>
         {!hideName && <UniverseName className="h-11 w-full px-1 font-display text-lg" />}
       </div>
+      {ruler && <SizesButton className="bg-ink ring-1 ring-line" />}
       <IconButton label="Take a picture" className="bg-ink ring-1 ring-line" onClick={() => useUi.getState().setPhoto(true)}><Camera size={20} /></IconButton>
       <div ref={root} className="pointer-events-auto relative">
         <IconButton label="Menu" aria-expanded={menu} aria-haspopup="menu" className="bg-ink ring-1 ring-line" onClick={() => setMenu(!menu)}><Menu size={20} /></IconButton>

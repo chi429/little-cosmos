@@ -250,7 +250,7 @@ const kmAcross = (radius: number) => `${kmWide(radius)} across`;
 function WorldSize({ planet }: { planet: Planet }) {
   const update = useUniverse((s) => s.updatePlanet);
   const km = radiusKm(planet.radius);
-  const comparing = useUi((s) => s.view === 'sizes');
+  const comparing = useUi((s) => s.view === 'sizes' || s.realSizes);
   const set = (radius: number) => update(planet.id, { radius });
   return (
     <div>

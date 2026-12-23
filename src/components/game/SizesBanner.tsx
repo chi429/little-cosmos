@@ -1,17 +1,35 @@
-import { Undo2 } from 'lucide-react';
-import { toggleSizes } from '../../app/actions';
-import { STAR_ID, sizeFact } from '../../simulation/sizes';
+import { X } from 'lucide-react';
+import { compareSizes, toggleSizes } from '../../app/actions';
+import { STAR_ID, orbitFact, sizeFact } from '../../simulation/sizes';
+import { useUi } from '../../store/uiStore';
 import { useUniverse } from '../../store/universeStore';
 import { Banner } from '../ui/Banner';
-import { Button } from '../ui/Button';
+import { IconButton } from '../ui/Button';
 
+const WAYS = [['side-by-side', 'Side by side'], ['orbiting', 'In orbit']] as const;
+
+/** Real sizes, with the worlds lined up or still going round the star. */
 export function SizesBanner({ className }: { className?: string }) {
   const planets = useUniverse((s) => s.planets);
   const star = useUniverse((s) => s.star);
   const chosen = useUniverse((s) => (s.starSelected ? STAR_ID : s.selectedId));
+  const orbiting = useUi((s) => s.view !== 'sizes');
   return (
-    <Banner title="Real sizes" note={sizeFact(planets, star, chosen)} testId="size-fact" className={className}>
-      <Button className="shrink-0 px-3.5" icon={<Undo2 size={16} />} onClick={toggleSizes}>Orbits</Button>
+    <Banner title="Real sizes" note={(orbiting ? orbitFact : sizeFact)(planets, star, chosen)} testId="size-fact" wrap className={className}>
+      <div className="flex grow items-center gap-1">
+        <div role="radiogroup" aria-label="Show real sizes" className="flex grow rounded-xl bg-ink p-0.5 ring-1 ring-line">
+          {WAYS.map(([how, label]) => {
+            const on = (how === 'orbiting') === orbiting;
+            return (
+              <button key={how} type="button" role="radio" aria-checked={on} onClick={() => { if (!on) compareSizes(how); }}
+                className={`min-h-11 grow rounded-[10px] px-3 text-sm whitespace-nowrap transition-colors ${on ? 'bg-paper font-medium text-void' : 'text-soft hover:text-paper'}`}>
+                {label}
+              </button>
+            );
+          })}
+        </div>
+        <IconButton label="Back to usual sizes" onClick={toggleSizes}><X size={18} /></IconButton>
+      </div>
     </Banner>
   );
 }

@@ -75,15 +75,28 @@ export function closeInspector() {
 /** Back to the whole system, or to the line-up if sizes are being compared. */
 function stepBack() {
   const ui = useUi.getState();
-  if (ui.view !== 'sizes' || !useUniverse.getState().planets.length) ui.setView('system');
+  const empty = !useUniverse.getState().planets.length;
+  if (empty) ui.setRealSizes(false);
+  if (ui.view !== 'sizes' || empty) ui.setView('system');
 }
 
-/** Lines the worlds up at their real sizes, or sends them back to their orbits. */
+/** Shows real sizes with the worlds side by side, or as they go round the star. */
+export function compareSizes(how: 'side-by-side' | 'orbiting') {
+  const ui = useUi.getState();
+  if (ui.spectacle || !useUniverse.getState().planets.length) return;
+  ui.setRealSizes(how === 'orbiting'); // first, so the camera knows how large everything will be
+  ui.setView(how === 'orbiting' ? 'system' : 'sizes');
+  sound.select();
+}
+
+/** Compares real sizes, or puts everything back to the size it usually is. */
 export function toggleSizes() {
   const ui = useUi.getState();
-  const { planets, selectedId } = useUniverse.getState();
-  if (ui.spectacle || (ui.view !== 'sizes' && !planets.length)) return;
-  ui.setView(ui.view !== 'sizes' ? 'sizes' : selectedId ? 'planet' : 'system');
+  const { view } = ui;
+  if (view !== 'sizes' && !ui.realSizes) return compareSizes('side-by-side');
+  if (ui.spectacle) return;
+  ui.setRealSizes(false);
+  ui.setView(view !== 'sizes' ? view : useUniverse.getState().selectedId ? 'planet' : 'system');
   sound.select();
 }
 
@@ -238,6 +251,7 @@ export function showHearts() {
   useUniverse.getState().select(null);
   ui.setMoon(null);
   ui.setNight(false);
+  ui.setRealSizes(false); // hearts need the usual orbits to keep their shape
   ui.setView('system');
   ui.setSpectacle(true);
   navigator.vibrate?.([20, 60, 20]);
@@ -294,6 +308,7 @@ export function startThrowing() {
   useUniverse.getState().select(null);
   const ui = useUi.getState();
   ui.close();
+  ui.setRealSizes(false);
   ui.setView('system');
   ui.setThrowing(true);
   sound.select();
@@ -381,6 +396,7 @@ export function startMission(id: string) {
   useMissions.getState().start(id);
   useUniverse.getState().setMode('discovery');
   useUi.getState().close();
+  useUi.getState().setRealSizes(false);
   useUi.getState().setView('system');
   closeInspector();
 }

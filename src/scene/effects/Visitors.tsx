@@ -51,7 +51,7 @@ function Schedule() {
     const pace = paused ? 0 : speed * (ui.photo ? 0.3 : 1);
     thrown.advance(real * Math.min(pace, 1.5), real, runtime.starRadius);
     if (visitors.current?.planetId && !runtime.bodies.has(visitors.current.planetId)) visitors.leave();
-    const quiet = !!ui.dialog || ui.spectacle || ui.photo || ui.throwing || ui.view === 'sizes' || !!eclipses.lining || !!wrecks.current
+    const quiet = !!ui.dialog || ui.spectacle || ui.photo || ui.throwing || ui.view === 'sizes' || ui.realSizes || !!eclipses.lining || !!wrecks.current
       || !!moonMotion.pulling || ui.tuningOrbit || ui.tuningTilt || ui.moon !== null || thrown.comets.length > 0;
     visitors.advance(real, pace, { quiet, sky: skyFor(planets, selectedId), starRadius: runtime.starRadius });
     // Covers one that left with its world, or with a universe that has been replaced, too.
@@ -236,7 +236,7 @@ function LostWorld() {
     if (!v) return;
     mesh.current.position.set(v.x, v.y, v.z);
     // It grows out of the distance rather than appearing.
-    mesh.current.scale.setScalar(LOST_WORLD_RADIUS * (0.05 + 0.95 * v.shine));
+    mesh.current.scale.setScalar(runtime.drawn(LOST_WORLD_RADIUS) * (0.05 + 0.95 * v.shine));
     mesh.current.rotation.set(0.35, v.age * 0.045 + v.seed, 0.2);
     material.uniforms.uShine!.value = v.shine;
     material.uniforms.uSeed!.value = v.seed % 60;
@@ -288,7 +288,7 @@ function Lookout() {
     const body = it.kind === 'meteors' ? runtime.bodies.get(it.planetId ?? '') : null;
     if (it.kind === 'meteors' && !body) return;
     const p = project(body ?? it);
-    const wide = body ? body.radius : it.kind === 'comet' ? 2.4 : LOST_WORLD_RADIUS;
+    const wide = body ? body.radius : it.kind === 'comet' ? 2.4 : runtime.drawn(LOST_WORLD_RADIUS);
     const px = wide / p.away / pixel;
     Object.assign(sighting.visitor, { x: p.x, y: p.y, px, ahead: p.ahead });
     sighting.visitorShows = it.shine > 0.3 && inside(p) && (it.kind === 'meteors' ? !!b && selectedId === it.planetId && sighting.dark : px > (it.kind === 'comet' ? 5 : 9));

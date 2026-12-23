@@ -2,6 +2,7 @@
 import type { Planet } from '../types/planet';
 import { alongLog, clamp } from '../utils/math';
 import { auToScene } from './orbitalPhysics';
+import { realStarRadius, trueRadius } from './sizes';
 
 export type StarType =
   | 'red-dwarf' | 'orange' | 'yellow' | 'white'
@@ -83,9 +84,15 @@ export const starRadius = (star: Star) => bySize(star, STAR_INFO[star.type].radi
 /** Larger stars of a kind shine more, so their warmth reaches further. */
 export const starWarmth = (star: Star) => bySize(star, STAR_INFO[star.type].warmth);
 
-/** How far every orbit is pushed out, in scene units, so none dips into a star larger than ours. */
-export const orbitRoom = (star: Star) => Math.max(0, starRadius(star) - starRadius(DEFAULT_STAR)) * 2.5;
+/**
+ * How far every orbit is pushed out, in scene units, so none dips into a star larger than ours.
+ * A star at its `real` size needs far more room, but enough is enough: worlds are tiny beside it.
+ */
+export const orbitRoom = (star: Star, real = false) =>
+  Math.max(0, (real ? realStarRadius(star) : starRadius(star)) - starRadius(DEFAULT_STAR)) * (real ? 1.35 : 2.5);
 
 /** A world's orbit in scene units, wide enough that even its closest pass clears the star. */
-export const orbitSize = (p: Pick<Planet, 'distance' | 'eccentricity' | 'radius'>, star: Star) =>
-  Math.max(auToScene(p.distance, orbitRoom(star)), ((starRadius(star) + p.radius) * 1.12) / (1 - p.eccentricity));
+export const orbitSize = (p: Pick<Planet, 'distance' | 'eccentricity' | 'radius'>, star: Star, real = false) => {
+  const touching = real ? realStarRadius(star) + trueRadius(p.radius) : starRadius(star) + p.radius;
+  return Math.max(auToScene(p.distance, orbitRoom(star, real)), (touching * 1.12) / (1 - p.eccentricity));
+};

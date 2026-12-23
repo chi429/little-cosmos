@@ -51,12 +51,12 @@ function Clock() {
     const real = Math.min(raw, 0.1);
     const { planets, paused, speed, star, tick } = useUniverse.getState();
     const lighting = firstLights.current?.planetId;
-    const { photo } = useUi.getState();
+    const { photo, view, realSizes } = useUi.getState();
     const pace = lighting ? firstLights.slow(planets.find((p) => p.id === lighting), speed) : eclipses.slow(photo ? Math.min(speed, PHOTO_PACE) : speed, real);
     const dt = paused ? 0 : real * pace;
     sharedUniforms.uTime.value += real * (paused ? 0.15 : 1);
     if (hearts.advance(real)) endHearts();
-    runtime.advance(planets, dt, real, star, useUi.getState().view === 'sizes', hearts.led);
+    runtime.advance(planets, dt, real, star, view === 'sizes', hearts.led, realSizes);
     climate.due += dt;
     if (climate.due >= CLIMATE_STEP) {
       tick(climate.due);

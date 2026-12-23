@@ -4,18 +4,20 @@ import * as THREE from 'three';
 import { focusBelt } from '../../hooks/useFocusPlanet';
 import { DUST_FRAGMENT, DUST_VERTEX, ROCK_FRAGMENT, ROCK_VERTEX } from '../../shaders/belt';
 import { beltEdges, beltSpeed, clearing } from '../../simulation/belts';
-import { orbitRoom } from '../../simulation/stars';
 import { MAX_WORLDS } from '../../simulation/planetFactory';
 import { runtime } from '../../simulation/runtime';
 import { useIsLowQuality } from '../../store/settingsStore';
 import { useUniverse } from '../../store/universeStore';
 import type { AsteroidBelt } from '../../types/planet';
-import { damp, seeded } from '../../utils/math';
+import { damp, lerp, seeded } from '../../utils/math';
 import { ribbon } from '../orbits/Orbit';
 import { rock, sharedUniforms } from '../shared';
 
 /** A full turn of every rock's own lap; see the shader. */
 const WRAP = Math.PI * 2 * 64;
+
+/** How much smaller rocks are when everything is at its real size. */
+const ROCK_REAL = 0.06;
 
 /** Rocks in random order, so drawing fewer of them thins the belt evenly. */
 function rockGeometry(count: number, seed: number) {
@@ -50,10 +52,10 @@ const Belt = memo(function Belt({ belt }: { belt: AsteroidBelt }) {
   useEffect(() => () => geometry.dispose(), [geometry]);
 
   const { uniforms, rocks, dust } = useMemo(() => {
-    const [inner, outer] = beltEdges(latest.current, orbitRoom(useUniverse.getState().star));
+    const [inner, outer] = beltEdges(latest.current, runtime.room(useUniverse.getState().star));
     const uniforms = {
       uTime: sharedUniforms.uTime, uDirect: sharedUniforms.uDirect, uSun: sharedUniforms.uSun,
-      uInner: { value: inner }, uOuter: { value: outer }, uTurn: { value: 0 }, uPerPixel: { value: 0.001 },
+      uInner: { value: inner }, uOuter: { value: outer }, uTurn: { value: 0 }, uPerPixel: { value: 0.001 }, uScale: { value: 1 },
       uDensity: { value: latest.current.density }, uReveal: { value: 0 }, uSelected: { value: 0 },
       uColor: { value: new THREE.Color(latest.current.color) },
       uWorlds: { value: Array.from({ length: MAX_WORLDS }, () => new THREE.Vector3()) },
@@ -74,7 +76,7 @@ const Belt = memo(function Belt({ belt }: { belt: AsteroidBelt }) {
     const b = latest.current;
     const u = uniforms;
     const { selectedBeltId, planets, star } = useUniverse.getState();
-    const [inner, outer] = beltEdges(b, orbitRoom(star));
+    const [inner, outer] = beltEdges(b, runtime.room(star));
     u.uInner.value = damp(u.uInner.value, inner, 5, dt);
     u.uOuter.value = damp(u.uOuter.value, outer, 5, dt);
     u.uDensity.value = damp(u.uDensity.value, b.density, 5, dt);
@@ -84,6 +86,8 @@ const Belt = memo(function Belt({ belt }: { belt: AsteroidBelt }) {
     u.uTurn.value = (u.uTurn.value + Math.max(0, runtime.time - clock.current) * beltSpeed(b.distance)) % WRAP;
     clock.current = runtime.time;
     u.uPerPixel.value = (2 * Math.tan(((camera as THREE.PerspectiveCamera).fov * Math.PI) / 360)) / size.height;
+    // Usually as large as small worlds, to be worth looking at; really none is wider than Ceres.
+    u.uScale.value = lerp(1, ROCK_REAL, runtime.real);
     u.uWorlds.value.forEach((v, i) => {
       const p = planets[i];
       const body = p && runtime.bodies.get(p.id);

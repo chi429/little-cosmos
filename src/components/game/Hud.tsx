@@ -67,7 +67,8 @@ function useInspected() {
 function useBanner() {
   const view = useUi((s) => s.view);
   const throwing = useUi((s) => s.throwing);
-  return view === 'sizes' ? SizesBanner : view === 'visitor' ? VisitorBanner : throwing ? CometBanner : null;
+  const realSizes = useUi((s) => s.realSizes);
+  return view === 'sizes' ? SizesBanner : view === 'visitor' ? VisitorBanner : throwing ? CometBanner : realSizes ? SizesBanner : null;
 }
 
 function DesktopHud() {
@@ -125,18 +126,21 @@ function SheetHeading({ inspected }: { inspected: NonNullable<ReturnType<typeof 
 
 function PortraitHud() {
   const inspected = useInspected();
-  const Banner = useBanner();
-  const mission = useUniverse((s) => s.mode === 'discovery') && !Banner;
+  const banner = useBanner();
   const sheet = useUi((s) => s.sheet);
   const viewport = useViewportHeight();
   const sheetPx = inspected ? sheetHeight(sheet, viewport) : 0;
   const docked = !inspected || sheet === 'collapsed';
+  // Close up, the world needs the room more, and the ruler at the top is still a way back.
+  const close = useUi((s) => s.view === 'planet' || s.view === 'star');
+  const Banner = banner === SizesBanner && close && !docked ? null : banner;
+  const mission = useUniverse((s) => s.mode === 'discovery') && !Banner;
   // A fully open sheet frames the scene as if it were half open.
-  useInsets((mission ? 140 : 60) + (Banner ? 76 : 0), 0, docked ? sheetPx + 150 : sheetHeight('half', viewport), 0);
+  useInsets((mission ? 140 : 60) + (Banner === SizesBanner ? 118 : Banner ? 76 : 0), 0, docked ? sheetPx + 150 : sheetHeight('half', viewport), 0);
   return (
     <>
       <div className="pointer-events-none absolute inset-x-0 top-0 z-20 mx-auto flex max-w-[560px] flex-col gap-2 pt-[max(10px,env(safe-area-inset-top))] pr-[max(12px,env(safe-area-inset-right))] pl-[max(12px,env(safe-area-inset-left))] [&>*]:pointer-events-auto">
-        <MobileTopBar />
+        <MobileTopBar ruler={!docked} />
         {mission && <MissionStrip />}
         {Banner && <Banner />}
       </div>
@@ -162,7 +166,7 @@ function LandscapeHud() {
     <>
       <div className={`pointer-events-none absolute top-0 left-0 z-20 flex items-start gap-3 pt-2 pl-[max(12px,env(safe-area-inset-left))] ${inspected ? 'right-[312px]' : 'right-3'} [&>*]:pointer-events-auto`}>
         <div className={`shrink-0 ${inspected ? '' : 'w-64'}`}><MobileTopBar menuSide="left" hideName={!!inspected} /></div>
-        {Banner && <Banner className="ml-auto max-w-sm flex-1" />}
+        {Banner && <Banner className="ml-auto max-w-md flex-1" />}
         {mission && <div className="ml-auto max-w-sm min-w-0 flex-1"><MissionStrip /></div>}
       </div>
       <div className={`absolute bottom-[max(8px,env(safe-area-inset-bottom))] left-[max(12px,env(safe-area-inset-left))] flex items-end gap-2 ${inspected ? 'right-[312px]' : 'right-3'}`}>

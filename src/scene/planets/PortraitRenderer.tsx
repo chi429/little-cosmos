@@ -31,7 +31,7 @@ export function PortraitRenderer() {
 
   const shoot = async (p: Portrait) => {
     const b = runtime.bodies.get(p.planetId);
-    if (!b || b.radius < 0.01) return;
+    if (!b || b.radius < 0.001) return; // the smallest world at its real size is about 0.006
     let target = targets.current.get(p.size);
     if (!target) {
       target = new THREE.WebGLRenderTarget(p.size, p.size, { samples: 4 });

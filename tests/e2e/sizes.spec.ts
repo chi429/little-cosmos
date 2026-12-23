@@ -45,10 +45,52 @@ for (const [label, viewport, phone] of [
       await page.getByRole('button', { name: 'Close inspector' }).click();
       await expect(banner(page)).toBeVisible();
 
-      await banner(page).getByRole('button', { name: 'Orbits' }).click();
+      await banner(page).getByRole('button', { name: 'Back to usual sizes' }).click();
       await expect(banner(page)).toBeHidden();
       await expect(page.locator('[data-planet-label="Solace"]')).toHaveText('Solace');
       clean();
+    });
+
+    test('worlds keep going round the star at their real sizes', async ({ page }) => {
+      const clean = watchErrors(page);
+      await enter(page, 'free');
+      await page.getByRole('button', { name: 'Compare real sizes' }).click();
+      await page.getByRole('radio', { name: 'In orbit' }).click();
+      await expect(banner(page)).toContainText('The star is 285 times as wide as Ember.');
+      await expect(page.getByRole('radio', { name: 'In orbit' })).toBeChecked();
+      await page.waitForTimeout(3000); // until the star has grown
+      const before = await locate(page, 'Ember');
+      await shot(page, 'in-orbit');
+      await page.waitForTimeout(1500);
+      const after = await locate(page, 'Ember');
+      expect(Math.hypot(after.x - before.x, after.y - before.y)).toBeGreaterThan(2);
+      await noOverflow(page);
+      expect(await smallControls(page)).toEqual([]);
+
+      // Visiting a world fills the view with it, however small it is. The ruler stays in reach beside its panel.
+      await pick(page, 'Ember');
+      await expect(page.getByLabel('Planet inspector')).toBeVisible();
+      await page.waitForTimeout(2200);
+      await shot(page, 'visiting');
+      const ruler = page.getByRole('button', { name: 'Compare real sizes' }).and(page.locator('[aria-pressed="true"]'));
+      await expect(ruler).toBeInViewport();
+      await noOverflow(page);
+      await ruler.click();
+      await expect(banner(page)).toBeHidden();
+      await expect(page.getByLabel('Planet inspector')).toBeVisible();
+      clean();
+    });
+
+    test('the ruler can be reached while a panel is open', async ({ page }) => {
+      await enter(page, 'free');
+      await pick(page, 'Maris');
+      await expect(page.getByLabel('Planet inspector')).toBeVisible();
+      const ruler = page.locator('button[aria-label="Compare real sizes"]').filter({ visible: true });
+      await expect(ruler).toHaveCount(1);
+      await expect(ruler).toBeInViewport({ ratio: 1 });
+      await noOverflow(page);
+      await ruler.click();
+      await expect(banner(page)).toBeVisible();
     });
   });
 }

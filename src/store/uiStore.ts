@@ -32,6 +32,8 @@ interface UiState {
   night: boolean;
   /** Bumped to replay a camera move even if the view is unchanged. */
   viewNonce: number;
+  /** Worlds orbit at their real sizes, round a star at its own. */
+  realSizes: boolean;
   /** The distance control is being dragged; the scene previews the zone. */
   tuningOrbit: boolean;
   /** The tilt control is being dragged; the scene shows the world's axis. */
@@ -57,6 +59,7 @@ interface UiState {
   setView: (view: CameraView) => void;
   /** Turns the close-up to the dark side, or back to the sunlit one. */
   setNight: (on: boolean) => void;
+  setRealSizes: (on: boolean) => void;
   setTuningOrbit: (on: boolean) => void;
   setTuningTilt: (on: boolean) => void;
   setMoon: (moon: number | null) => void;
@@ -81,6 +84,7 @@ export const useUi = create<UiState>()((set) => ({
   view: 'system',
   night: false,
   viewNonce: 0,
+  realSizes: false,
   tuningOrbit: false,
   tuningTilt: false,
   moon: null,
@@ -97,6 +101,7 @@ export const useUi = create<UiState>()((set) => ({
   setSheet: (sheet) => set({ sheet }),
   setView: (view) => set((s) => ({ view, night: false, throwing: false, viewNonce: s.viewNonce + 1 })),
   setNight: (night) => set((s) => ({ view: 'planet', night, throwing: false, viewNonce: s.viewNonce + 1 })),
+  setRealSizes: (realSizes) => set({ realSizes }),
   setTuningOrbit: (tuningOrbit) => set({ tuningOrbit }),
   setTuningTilt: (tuningTilt) => set({ tuningTilt }),
   setMoon: (moon) => set({ moon }),
