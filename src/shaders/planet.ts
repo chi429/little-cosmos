@@ -20,7 +20,7 @@ float rawHeight(vec4 m,float craterAmt){return .5+(m.r-.5)*uHeight+m.b*craterAmt
 `;
 
 /** Shadows of a world's moons on its face and its rings. Needs uRadius. */
-const MOON_SHADOW = /* glsl */ `
+export const MOON_SHADOW = /* glsl */ `
 uniform vec4 uMoons[${MAX_MOONS}];uniform int uMoonCount;   // where each one is, and its radius
 float moonShadow(vec3 at,vec3 L){
   float light=1.;

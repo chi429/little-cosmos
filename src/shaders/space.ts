@@ -131,7 +131,24 @@ void main(){
 /** Orbit drawn as a camera-width ribbon, built entirely in the vertex shader. */
 export const ORBIT_VERTEX = /* glsl */ `
 attribute float aAngle;attribute float aSide;
-uniform float uA,uE,uOmega,uWidth;varying float vAngle;varying float vSide;varying vec3 vPos;
+uniform float uA,uE,uOmega,uWidth;varying float vAngle;varying float vSide;varying vec3 vPos;varying float vWide;varying float vPulse;
+uniform vec4 uRipple[3];   // where a note set it off, its age, its strength, and 1 for a hum
+uniform float uCalm;
+/** Light from recent notes. It runs ahead and behind along the orbit, spreading out as it fades. */
+float pulse(float angle){
+  float sum=0.;
+  for(int i=0;i<3;i++){
+    vec4 r=uRipple[i];
+    if(r.z<.001)continue;
+    float away=abs(mod(angle-r.x+3.14159265,6.2831853)-3.14159265)*uA;
+    float gone=mix(8.5*r.y*exp(-r.y*.28),0.,max(r.w,uCalm));
+    float broad=mix(1.1+1.3*r.y,7.,r.w);
+    float fade=mix(exp(-r.y*1.05)*smoothstep(0.,.05,r.y)*smoothstep(2.6,1.7,r.y),pow(sin(3.14159265*clamp(r.y/11.,0.,1.)),2.)*.42,r.w);
+    float d=(away-gone)/broad;
+    sum+=r.z*fade*exp(-d*d);
+  }
+  return sum;
+}
 vec3 at(float E){
   float x=uA*(cos(E)-uE);float z=uA*sqrt(1.-uE*uE)*sin(E);
   float c=cos(uOmega),s=sin(uOmega);return vec3(x*c-z*s,0.,x*s+z*c);
@@ -139,20 +156,29 @@ vec3 at(float E){
 void main(){
   vAngle=aAngle;vSide=aSide;
   vec3 p=at(aAngle);vec3 t=normalize(at(aAngle+.002)-p);vec3 n=vec3(-t.z,0.,t.x);
-  float w=uWidth*length(cameraPosition-p);vPos=p;
+  vPulse=pulse(aAngle);
+  // Room for the glow, which has to be drawn here for screens that have no bloom.
+  vWide=1.+6.*smoothstep(.01,.5,vPulse);
+  float w=uWidth*vWide*length(cameraPosition-p);vPos=p;
   gl_Position=projectionMatrix*viewMatrix*vec4(p+n*aSide*w,1.);
 }
 `;
 export const ORBIT_FRAGMENT = /* glsl */ `
-precision highp float;varying float vAngle;varying float vSide;varying vec3 vPos;uniform vec3 uBody;
+precision highp float;varying float vAngle;varying float vSide;varying vec3 vPos;varying float vWide;varying float vPulse;uniform vec3 uBody;
 uniform float uAnomaly,uSelected,uOpacity,uDirect;uniform vec3 uTint;
 void main(){
   float behind=mod(uAnomaly-vAngle,6.2831853)/6.2831853;   // 0 at the world, 1 just ahead
   float trail=pow(1.-behind,2.6);
   float a=(.13+.62*trail)*mix(.62,1.,uSelected)+uSelected*.14;
-  a*=smoothstep(1.,.35,abs(vSide));
-  a*=smoothstep(uBody.z*1.35,uBody.z*2.6,length(vPos.xz-uBody.xy));   // never crosses the world's face
+  float side=abs(vSide)*vWide;
+  a*=smoothstep(1.,.35,side);
   vec3 c=mix(vec3(.50,.60,.78),uTint,.25+.55*trail);
+  // A bright thread with a soft edge, in the world's own colour.
+  float thread=exp(-side*side*1.1),halo=exp(-side*side*.11)*smoothstep(1.,.6,abs(vSide));
+  float note=vPulse*(1.5*thread+.5*halo);
+  c=(c*a+mix(uTint,vec3(1.,.96,.88),.5*thread)*note*mix(2.1,1.3,uDirect))/max(a+note,1e-4);
+  a=min(a+note,1.);
+  a*=smoothstep(uBody.z*1.35,uBody.z*2.6,length(vPos.xz-uBody.xy));   // never crosses the world's face
   a*=uOpacity;
   gl_FragColor=vec4(c,mix(a,pow(max(a,0.),.62),uDirect));
   #include <tonemapping_fragment>

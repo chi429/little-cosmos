@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react';
+import { useRef, type CSSProperties } from 'react';
 import type { Scale } from '../../utils/math';
 
 /** Where a value sits along the track, allowing for the thumb's 22px width. */
@@ -15,7 +15,8 @@ interface Props {
   /** For ranges that span many sizes, so small values get as much room as large ones. */
   scale?: Scale;
   display: string;
-  onChange: (v: number) => void;
+  /** `dragged` while a finger or the mouse is moving it, rather than one step at a time. */
+  onChange: (v: number, dragged: boolean) => void;
   onAdjustStart?: () => void;
   onAdjustEnd?: () => void;
   /** CSS background for the track, e.g. to show temperature bands. */
@@ -26,6 +27,8 @@ interface Props {
 }
 
 export function Slider({ label, value, range, step = 0.01, scale, display, onChange, onAdjustStart, onAdjustEnd, track, guide, target }: Props) {
+  const held = useRef(false);
+  const letGo = () => { held.current = false; onAdjustEnd?.(); };
   const fill = share(value, range, scale) * 100;
   const input = scale ? { min: 0, max: scale.steps, step: 1, value: scale.toStep(value) } : { min: range[0], max: range[1], step, value };
   return (
@@ -46,11 +49,12 @@ export function Slider({ label, value, range, step = 0.01, scale, display, onCha
         aria-valuetext={display}
         {...input}
         style={{ '--fill': `${fill}%`, ...(track ? { '--track': track } : {}) } as CSSProperties}
-        onChange={(e) => { onAdjustStart?.(); onChange(scale ? scale.fromStep(Number(e.target.value)) : Number(e.target.value)); }}
-        onPointerUp={onAdjustEnd}
-        onPointerCancel={onAdjustEnd}
+        onChange={(e) => { onAdjustStart?.(); onChange(scale ? scale.fromStep(Number(e.target.value)) : Number(e.target.value), held.current); }}
+        onPointerDown={() => { held.current = true; }}
+        onPointerUp={letGo}
+        onPointerCancel={letGo}
         onKeyUp={onAdjustEnd}
-        onBlur={onAdjustEnd}
+        onBlur={letGo}
       />
       </span>
     </label>

@@ -2,6 +2,8 @@ import { useFrame } from '@react-three/fiber';
 import { memo, useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { ORBIT_FRAGMENT, ORBIT_VERTEX } from '../../shaders/space';
+import { hearts } from '../../simulation/hearts';
+import { RIPPLES, orbitMusic } from '../../simulation/music';
 import { runtime } from '../../simulation/runtime';
 import { useUi } from '../../store/uiStore';
 import { useUniverse } from '../../store/universeStore';
@@ -9,6 +11,7 @@ import { sharedUniforms } from '../shared';
 import { damp } from '../../utils/math';
 
 const SEGMENTS = 288;
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
 /** A closed strip: an angle round the star and a side, -1 or 1, for shaders to place. */
 export const ribbon = (() => {
@@ -44,6 +47,7 @@ export const Orbit = memo(function Orbit({ id, color }: { id: string; color: str
           uA: { value: 1 }, uE: { value: 0 }, uOmega: { value: 0 }, uWidth: { value: 0.001 },
           uAnomaly: { value: 0 }, uSelected: { value: 0 }, uOpacity: { value: 0 },
           uTint: { value: new THREE.Color() }, uBody: { value: new THREE.Vector3() },
+          uRipple: { value: Array.from({ length: RIPPLES }, () => new THREE.Vector4()) }, uCalm: { value: 0 },
         },
         transparent: true, depthWrite: false, side: THREE.DoubleSide,
       }),
@@ -67,7 +71,16 @@ export const Orbit = memo(function Orbit({ id, color }: { id: string; color: str
     u.uWidth!.value = (1.5 * 2 * Math.tan(((camera as THREE.PerspectiveCamera).fov * Math.PI) / 360)) / size.height;
     u.uSelected!.value = damp(u.uSelected!.value, selectedId === id ? 1 : 0, 6, dt);
     const visible = showOrbits || (tuningOrbit && selectedId === id);
-    u.uOpacity!.value = damp(u.uOpacity!.value, visible ? (view === 'planet' ? 0.45 : 1) : 0, 5, dt);
+    // Everything but the three worlds in step makes way for them.
+    const aside = hearts.current && !hearts.current.ids.includes(id) ? 1 - 0.85 * hearts.quiet : 1;
+    u.uOpacity!.value = damp(u.uOpacity!.value, visible ? (view === 'planet' ? 0.45 : 1) * aside : 0, 5, dt);
+    const ripples = orbitMusic.ripples.get(id);
+    u.uRipple!.value.forEach((v: THREE.Vector4, i: number) => {
+      const r = ripples?.[i];
+      if (r) v.set(r.at, r.age, r.force, r.slow ? 1 : 0);
+      else v.z = 0;
+    });
+    u.uCalm!.value = calm.matches ? 1 : 0;
     if (mesh.current) mesh.current.visible = u.uOpacity!.value > 0.01;
   });
 

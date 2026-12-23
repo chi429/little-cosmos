@@ -23,14 +23,16 @@ for (const [label, viewport, phone] of [
       await expect(page.locator('[data-planet-label="Solace"]')).toHaveCSS('opacity', '1');
       await expect(page.locator('[data-planet-label="Solace"]')).toContainText('140,000 km');
       await shot(page, 'lined-up');
-      // Every world is on screen at once.
-      for (const name of ['Solace', 'Maris', 'Lumi', 'Ember']) {
-        const { x, y } = await locate(page, name);
-        expect(x).toBeGreaterThan(0);
-        expect(x).toBeLessThan(viewport.width);
-        expect(y).toBeGreaterThan(50);
-        expect(y).toBeLessThan(viewport.height);
-      }
+      // Every world is on screen at once, when the last of them has flown into line.
+      await expect(async () => {
+        for (const name of ['Solace', 'Maris', 'Lumi', 'Ember']) {
+          const { x, y } = await locate(page, name);
+          expect(x).toBeGreaterThan(0);
+          expect(x).toBeLessThan(viewport.width);
+          expect(y).toBeGreaterThan(50);
+          expect(y).toBeLessThan(viewport.height);
+        }
+      }).toPass({ timeout: 6000 });
       await noOverflow(page);
       expect(await smallControls(page)).toEqual([]);
 

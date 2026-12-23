@@ -1,6 +1,6 @@
 import { Check, Lock } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { createAsteroidBelt, createWorld, startMission, startThrowing } from '../../app/actions';
+import { createAsteroidBelt, createWorld, playMusic, startMission, startThrowing } from '../../app/actions';
 import { ACHIEVEMENTS, MISSIONS, UPCOMING_MISSIONS, giftFrom, hasGift, isAvailable, unlockedBy } from '../../missions/catalog';
 import { exportJson, importJson, peek, resetUniverse, restore, saveTo } from '../../persistence/saveManager';
 import { SaveError, type SaveFile } from '../../persistence/schema';
@@ -131,6 +131,7 @@ function SettingsDialog() {
       </fieldset>
       <div className="mt-5 flex flex-col gap-3 border-t border-line pt-4">
         <Toggle label="Sound" checked={s.soundOn} onChange={(soundOn) => s.set({ soundOn })} />
+        <Toggle label="Music of the orbits" checked={s.music} onChange={(music) => playMusic(music)} />
         <Slider label="Volume" value={s.volume} range={[0, 1]} display={`${Math.round(s.volume * 100)}%`} onChange={(volume) => s.set({ volume })} />
         <Toggle label="Planet names in the scene" checked={s.showLabels} onChange={(showLabels) => s.set({ showLabels })} />
         <Toggle label="Autosave in this browser" checked={s.autosave} onChange={(autosave) => s.set({ autosave })} />
@@ -151,8 +152,9 @@ function HelpDialog() {
     ['Stay for the night', 'Once life has settled everywhere, lights come on in the dark. See a world’s night side from its settings, and draw on the glowing sea.'],
     ['Cast shadows', 'Drag a moon between its world and the star, and its shadow falls on the world.'],
     ['Meet the visitors', 'Every few minutes something passes through. When you hear bells, tap the glint to go and see. If you miss one, it will be back.'],
+    ['Hear the orbits', 'Turn on the music and every world plays as it goes round. When two of them keep time, light strung between them draws a pattern.'],
     ['Take pictures', 'Tap the camera to clear the view. Every picture is saved to your device, and a small copy goes in the album in Discoveries.'],
-    ['Shortcuts', 'Space pauses, O shows orbits, H shows the habitable zone, S compares real sizes, C takes out the camera, R resets the view.'],
+    ['Shortcuts', 'Space pauses, O shows orbits, H shows the habitable zone, S compares real sizes, M plays the music, C takes out the camera, R resets the view.'],
   ];
   return (
     <Dialog title="How to play">
@@ -173,7 +175,7 @@ function CollectionDialog() {
     <Dialog title="Discoveries" wide>
       <Album onOpen={setPicture} />
       <h3 className="mt-7 mb-3 text-lg">Worlds</h3>
-      <ul className="grid grid-cols-3 gap-x-2 gap-y-4 sm:grid-cols-6">
+      <ul className="grid grid-cols-3 gap-x-2 gap-y-4 sm:grid-cols-7">
         {(Object.keys(TYPE_INFO) as PlanetType[]).map((t) => {
           const has = unlocked.includes(t);
           return (

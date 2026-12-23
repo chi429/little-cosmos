@@ -1,19 +1,23 @@
 /** Player actions that touch more than one system: state, effects and sound. */
 import { sound } from '../audio/engine';
 import { choosePlanet, focusBelt, focusPlanet } from '../hooks/useFocusPlanet';
-import { MISSIONS, hasGift } from '../missions/catalog';
-import type { MissionAction } from '../missions/missionEngine';
+import { MISSIONS, hasGift, partnerWanted } from '../missions/catalog';
+import { currentStepIndex, type MissionAction } from '../missions/missionEngine';
+import { stableSystem } from '../missions/stableSystem';
 import { twoMoons } from '../missions/twoMoons';
 import { thrown } from '../simulation/comets';
 import { beamAngle, eclipses, isLate, shadowsOn, wellPlaced } from '../simulation/eclipse';
 import { DRIFT, firstLights } from '../simulation/firstLights';
 import { NIGHT_TURN, findLanterns, grounds, lookAt } from '../simulation/ground';
-import { MAX_PLANETS } from '../simulation/planetFactory';
+import { PETALS, loom, partnerOf, settle, type Weave } from '../simulation/harmony';
+import { hearts } from '../simulation/hearts';
+import { MAX_PLANETS, TRIO } from '../simulation/planetFactory';
 import { moonMotion, type Break, type Point } from '../simulation/moons';
 import { ringBands, ringEdges } from '../simulation/rings';
 import { runtime, type Body } from '../simulation/runtime';
 import { FIRST_LIGHT, canAddWater, canSeedLife, canThickenAir } from '../simulation/terraforming';
 import { useMissions } from '../store/missionStore';
+import { useSettings } from '../store/settingsStore';
 import { useUi } from '../store/uiStore';
 import { currentWarmth, useUniverse } from '../store/universeStore';
 import { createStar, type StarType } from '../simulation/stars';
@@ -181,6 +185,74 @@ export function endEclipse() {
   else useUi.getState().setSpectacle(false);
 }
 
+/** Lets the worlds play, or quietens them. */
+export function playMusic(on = !useSettings.getState().music) {
+  // Muted, or with time standing still, nothing would seem to happen.
+  useSettings.getState().set(on ? { music: true, soundOn: true } : { music: false });
+  if (!on) return;
+  sound.unlock();
+  if (useUniverse.getState().paused) useUniverse.getState().togglePaused();
+}
+
+/** The step a mission is on, if one is being played. */
+function missionStep() {
+  const { progress } = useMissions.getState();
+  const { planets, selectedId, mode } = useUniverse.getState();
+  if (mode !== 'discovery' || progress.status !== 'active') return undefined;
+  const def = MISSIONS[progress.missionId]!;
+  return def.steps[currentStepIndex(def, { planets, selectedId, progress, warmth: currentWarmth() })];
+}
+
+/** Moves a world nearer or further out. With the music on, it is caught gently wherever it would keep time with a neighbour. */
+export function moveWorld(id: string, distance: number, dragged: boolean) {
+  const { mode, planets, updatePlanet } = useUniverse.getState();
+  const wanted = partnerWanted(mode, useMissions.getState().progress, id);
+  const listening = useSettings.getState().music || !!wanted;
+  updatePlanet(id, { distance: listening ? settle(planets, id, distance, dragged, wanted) : distance });
+  if (!listening || !partnerOf(useUniverse.getState().planets, id) || partnerOf(planets, id)) return;
+  sound.inStep();
+  navigator.vibrate?.(14);
+}
+
+/** Selects a world with its whole orbit in view, ready to be moved. */
+export function tuneWorld(id: string) {
+  useUniverse.getState().select(id);
+  const ui = useUi.getState();
+  ui.setSheet('half');
+  ui.setView('system');
+  sound.select();
+}
+
+/** Two worlds have gone round often enough to finish what they were drawing. */
+export function patternClosed({ inner, outer, fit }: Weave) {
+  const [a, b] = [planet(inner), planet(outer)];
+  if (a && b) useUi.getState().toast(`${a.name} and ${b.name} drew ${fit.shape}`, `${fit.quick} laps to ${fit.slow}, every time.`);
+  if (fit === PETALS) useMissions.getState().discover('five-petals');
+}
+
+/** Three worlds in step: everything else steps aside, and the view rises to look straight down on them. */
+export function showHearts() {
+  const ui = useUi.getState();
+  if (ui.spectacle || !hearts.begin(TRIO, runtime.bodies)) return;
+  loom.clear();
+  useUniverse.getState().select(null);
+  ui.setMoon(null);
+  ui.setNight(false);
+  ui.setView('system');
+  ui.setSpectacle(true);
+  navigator.vibrate?.([20, 60, 20]);
+}
+
+/** The hearts have closed, or have been skipped. The view stays above them. */
+export function endHearts() {
+  if (!hearts.current) return;
+  hearts.finish();
+  loom.finish();
+  const { progress, mark } = useMissions.getState();
+  if (progress.status === 'active' && progress.missionId === stableSystem.id) mark('hearts');
+  useUi.getState().setSpectacle(false);
+}
+
 /** What each visitor is called, and what there is to know about it. */
 export const VISITOR_INFO: Record<VisitorKind, { name: string; fact: string }> = {
   comet: { name: 'A comet', fact: 'The blue tail is gas, blown away from the star. The pale one is dust.' },
@@ -317,8 +389,10 @@ export function runMissionAction(kind: MissionAction) {
   const { missionId, planetId } = useMissions.getState().progress;
   switch (kind) {
     case 'create-world': {
-      const id = useUniverse.getState().addWorld(MISSIONS[missionId]!.createWorld(currentWarmth()));
-      if (!id) return void isFull();
+      const { createWorlds, mainWorld } = MISSIONS[missionId]!;
+      const worlds = createWorlds(currentWarmth(), useUniverse.getState().planets);
+      if (!useUniverse.getState().addWorlds(worlds)) return void isFull();
+      const id = mainWorld ?? worlds[0]!.id;
       useMissions.getState().assignPlanet(id);
       useUi.getState().pulse({ kind: 'create', planetId: id });
       useUi.getState().setView('system');
@@ -327,6 +401,13 @@ export function runMissionAction(kind: MissionAction) {
     }
     case 'select-world':
       return void (planetId && focusPlanet(planetId));
+    case 'play-music':
+      playMusic(true);
+      return useMissions.getState().mark('music');
+    case 'tune-world': {
+      const about = missionStep()?.about;
+      return about ? tuneWorld(about) : undefined;
+    }
     case 'add-water':
       return void (planetId && addWaterTo(planetId));
     case 'thicken-air':

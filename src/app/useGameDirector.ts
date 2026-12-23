@@ -1,11 +1,12 @@
 import { useEffect } from 'react';
 import { sound } from '../audio/engine';
-import { endEclipse, showFirstLights, toggleSizes } from './actions';
+import { endEclipse, endHearts, playMusic, showFirstLights, toggleSizes } from './actions';
 import { focusPlanet } from '../hooks/useFocusPlanet';
-import { ACHIEVEMENTS } from '../missions/catalog';
+import { ACHIEVEMENTS, MISSIONS } from '../missions/catalog';
 import { saveTo } from '../persistence/saveManager';
 import { eclipses } from '../simulation/eclipse';
 import { firstLights, newlyLit } from '../simulation/firstLights';
+import { SKIPPABLE_AFTER, hearts } from '../simulation/hearts';
 import { moonMotion } from '../simulation/moons';
 import { runtime } from '../simulation/runtime';
 import { wrecks } from '../simulation/wreck';
@@ -33,10 +34,12 @@ export function useGameDirector() {
         if (a) useUi.getState().toast(a.title, a.description);
       }
       if (completedMission) {
-        const { planetId } = useMissions.getState().progress;
+        const { planetId, missionId } = useMissions.getState().progress;
         const { night, setNight } = useUi.getState();
-        if (planetId) focusPlanet(planetId);
-        if (planetId && night) setNight(true);
+        if (planetId && !MISSIONS[missionId]!.wide) {
+          focusPlanet(planetId);
+          if (night) setNight(true);
+        }
         useUi.getState().open('complete');
         sound.discovery();
       }
@@ -96,6 +99,7 @@ export function useGameDirector() {
     const skip = (e: Event) => {
       if (!useUi.getState().spectacle || (e instanceof KeyboardEvent && e.key !== 'Escape')) return;
       // Lanterns take longer to get going, and the first few are worth waiting for.
+      if (hearts.current) return hearts.current.age > SKIPPABLE_AFTER ? endHearts() : undefined;
       const { current: lights } = firstLights;
       if (lights ? lights.age < 6.5 : (eclipses.current?.age ?? wrecks.current?.age ?? Infinity) <= 2.5) return;
       firstLights.finish();
@@ -120,6 +124,7 @@ export function useGameDirector() {
       else if (e.key === 'o') u.toggleOrbits();
       else if (e.key === 'h') u.toggleHabitableZone();
       else if (e.key === 's') toggleSizes();
+      else if (e.key === 'm') playMusic();
       else if (e.key === 'c' && !useUi.getState().spectacle) useUi.getState().setPhoto(!useUi.getState().photo);
       else if (e.key === 'r') useUi.getState().setView('system');
     };

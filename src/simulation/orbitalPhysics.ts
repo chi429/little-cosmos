@@ -64,8 +64,12 @@ export function pointOnOrbit(
   return out;
 }
 
+/** How far round its orbit a world goes in this time, in radians. */
+export const phaseStep = (dt: number, planet: Pick<Planet, 'distance' | 'orbitSpeed'>) =>
+  (TAU * dt) / orbitalPeriod(planet.distance, planet.orbitSpeed);
+
 export const advancePhase = (
   phase: number,
   dt: number,
   planet: Pick<Planet, 'distance' | 'orbitSpeed'>,
-) => (phase + (TAU * dt) / orbitalPeriod(planet.distance, planet.orbitSpeed)) % TAU;
+) => (phase + phaseStep(dt, planet)) % TAU;

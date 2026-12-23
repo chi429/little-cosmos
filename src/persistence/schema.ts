@@ -2,7 +2,7 @@ import { MISSIONS } from '../missions/catalog';
 import { createProgress, type MissionProgress } from '../missions/missionEngine';
 import { BELT_LIMITS, MAX_BELTS, createBelt } from '../simulation/belts';
 import {
-  LAND_INFO, LIMITS, MAX_MOONS, MAX_PLANETS, MAX_SHUFFLES, NATURAL_LAND, TYPE_INFO, createPlanet,
+  LAND_INFO, LIMITS, MAX_MOONS, MAX_SHUFFLES, MAX_WORLDS, NATURAL_LAND, TYPE_INFO, createPlanet,
 } from '../simulation/planetFactory';
 import { MAX_BANDS } from '../simulation/rings';
 import { STAR_INFO, createStar, resizeStar, type Star, type StarType } from '../simulation/stars';
@@ -166,8 +166,8 @@ export function parseSave(input: unknown): SaveFile {
   }
   const u = raw.universe;
   if (!isObj(u) || !Array.isArray(u.planets)) throw new SaveError('This save has no worlds in it.');
-  if (u.planets.length > MAX_PLANETS)
-    throw new SaveError(`This save has more than ${MAX_PLANETS} worlds.`);
+  if (u.planets.length > MAX_WORLDS)
+    throw new SaveError(`This save has more than ${MAX_WORLDS} worlds.`);
   const planets = u.planets.map(parsePlanet);
   const ids = new Set(planets.map((p) => p.id));
   if (ids.size !== planets.length) throw new SaveError('Two worlds in this save share an id.');

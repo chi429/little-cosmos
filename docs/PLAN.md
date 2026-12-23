@@ -1,6 +1,6 @@
 # Development plan
 
-Written 23 December 2026. Chapters 0, 1 and 2 are built. The rest is still a proposal.
+Written 23 December 2026. Chapters 0, 1, 2 and 3 are built. The rest is still a proposal.
 
 ## The idea
 
@@ -108,10 +108,13 @@ These come from the game's own orbit sizes, using round orbits. Venus and Earth 
 
 **How it is built**
 
-- Eight notes a lap gives a note every 2.5 seconds at 0.4 AU and every 10 seconds at 1 AU. Past about 5 AU the wait is over a minute and a half, so those worlds hum a long low note instead.
-- Two laps to one means a distance 1.59 times greater, if both orbit speeds match. The slider should catch gently when it is close.
-- A heart takes about two minutes at normal speed with the inner world at 0.8 AU, and 14 seconds at 8×.
-- Music has its own switch and follows the existing volume.
+- Eight notes a lap gives a note every 2.5 seconds at 0.4 AU and every 10 seconds at 1 AU. Past about 5 AU the wait is over a minute and a half, so those worlds hum a long low note instead (`simulation/music.ts`, with the instruments in `audio/voices.ts`).
+- Two laps to one means a distance 1.59 times greater, if both orbit speeds match. `simulation/harmony.ts` knows which laps fit and what each draws, and strings the light between them. The slider catches gently when a dragged world is close, and never holds on to one moved by keyboard.
+- During the mission the slider for Lyra and Bo zooms in on the part it needs. On its usual scale, Lyra had only 10 pixels to go on a phone.
+- A heart takes about two minutes at normal speed with the inner world at 0.8 AU, and 14 seconds at 8×. In the mission the worlds are carried round in 13 seconds, so nobody has to wait for it (`simulation/hearts.ts`).
+- At most four patterns show at once. Any more and none can be made out.
+- Each face of a Crystal world has its own note, on the same scale (`simulation/crystal.ts`).
+- Music has its own switch, starts switched off, and follows the existing volume.
 
 ## Chapter 4: The Red Giant
 

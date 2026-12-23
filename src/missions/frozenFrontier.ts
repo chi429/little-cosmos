@@ -20,7 +20,7 @@ export const frozenFrontier: MissionDefinition = {
   teaser: 'Wake an ocean under the ice.',
   beginLabel: 'Begin mission',
   requires: 'first-life',
-  createWorld: createEira,
+  createWorlds: (warmth) => [createEira(warmth)],
   steps: [
     {
       id: 'create',

@@ -7,7 +7,7 @@ import {
   isTemperate,
   surfaceTemperature,
 } from './habitability';
-import { isGiant } from './planetFactory';
+import { hasGround, isGiant } from './planetFactory';
 
 export const WATER_FILL_TARGET = 0.6;
 /** Simulation seconds for an empty world to fill completely. */
@@ -35,7 +35,7 @@ const yes: Check = { ok: true, reason: '' };
 const no = (reason: string): Check => ({ ok: false, reason });
 
 export function canAddWater(p: Planet, warmth = 1): Check {
-  if (isGiant(p.type)) return no('A giant has no surface to hold an ocean.');
+  if (!hasGround(p.type)) return no(isGiant(p.type) ? 'A giant has no surface to hold an ocean.' : 'Water would run straight off a crystal.');
   if (p.water >= 0.5) return no('Oceans already cover this world.');
   if (p.waterTarget >= WATER_FILL_TARGET) return no('Oceans are already forming.');
   const t = surfaceTemperature(p, warmth);
@@ -45,7 +45,7 @@ export function canAddWater(p: Planet, warmth = 1): Check {
 }
 
 export function canSeedLife(p: Planet, warmth = 1): Check {
-  if (isGiant(p.type)) return no('A giant has no surface to live on.');
+  if (!hasGround(p.type)) return no(isGiant(p.type) ? 'A giant has no surface to live on.' : 'Nothing can take root in a crystal.');
   if (p.lifeSeeded) return no('Life has already been seeded.');
   if (p.water < MIN_WATER_FOR_LIFE) return no('Life needs oceans first.');
   if (!isTemperate(surfaceTemperature(p, warmth))) return no('Bring the temperature to 0–45°C first.');
@@ -55,7 +55,7 @@ export function canSeedLife(p: Planet, warmth = 1): Check {
 
 /** Thicker air keeps more warmth, so this is how a world beyond the warm zone thaws. */
 export function canThickenAir(p: Planet, warmth = 1): Check {
-  if (isGiant(p.type)) return no('A giant is all air already.');
+  if (!hasGround(p.type)) return no(isGiant(p.type) ? 'A giant is all air already.' : 'A crystal has no air to thicken.');
   if (p.atmosphere >= AIR_TARGET) return no('The air is as thick as it gets. Move closer to the star for more warmth.');
   if (p.airTarget > p.atmosphere) return no('The air is already thickening.');
   if (surfaceTemperature({ ...p, atmosphere: AIR_TARGET }, warmth) > LIFE_MAX_C)
@@ -74,7 +74,7 @@ export const seedLife = (p: Planet, warmth = 1): Planet =>
 
 /** Whether living things already on a world can go on living there. */
 export const supportsLife = (p: Planet, warmth = 1) =>
-  !isGiant(p.type) && p.water >= MIN_WATER_FOR_LIFE && p.atmosphere >= MIN_AIR_FOR_LIFE && isTemperate(surfaceTemperature(p, warmth));
+  hasGround(p.type) && p.water >= MIN_WATER_FOR_LIFE && p.atmosphere >= MIN_AIR_FOR_LIFE && isTemperate(surfaceTemperature(p, warmth));
 
 const approach = (v: number, target: number, step: number) =>
   Math.abs(target - v) <= step ? target : v + Math.sign(target - v) * step;

@@ -5,7 +5,7 @@ import { focusBelt } from '../../hooks/useFocusPlanet';
 import { DUST_FRAGMENT, DUST_VERTEX, ROCK_FRAGMENT, ROCK_VERTEX } from '../../shaders/belt';
 import { beltEdges, beltSpeed, clearing } from '../../simulation/belts';
 import { orbitRoom } from '../../simulation/stars';
-import { MAX_PLANETS } from '../../simulation/planetFactory';
+import { MAX_WORLDS } from '../../simulation/planetFactory';
 import { runtime } from '../../simulation/runtime';
 import { useIsLowQuality } from '../../store/settingsStore';
 import { useUniverse } from '../../store/universeStore';
@@ -56,7 +56,7 @@ const Belt = memo(function Belt({ belt }: { belt: AsteroidBelt }) {
       uInner: { value: inner }, uOuter: { value: outer }, uTurn: { value: 0 }, uPerPixel: { value: 0.001 },
       uDensity: { value: latest.current.density }, uReveal: { value: 0 }, uSelected: { value: 0 },
       uColor: { value: new THREE.Color(latest.current.color) },
-      uWorlds: { value: Array.from({ length: MAX_PLANETS }, () => new THREE.Vector3()) },
+      uWorlds: { value: Array.from({ length: MAX_WORLDS }, () => new THREE.Vector3()) },
     };
     return {
       uniforms,

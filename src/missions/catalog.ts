@@ -3,9 +3,10 @@ import { FIRST_LIGHT } from '../simulation/terraforming';
 import type { Planet, PlanetType } from '../types/planet';
 import { firstLife } from './firstLife';
 import { frozenFrontier } from './frozenFrontier';
-import type { Gift, MissionDefinition } from './missionEngine';
+import type { Gift, MissionDefinition, MissionProgress } from './missionEngine';
 import { oceanOfLife } from './oceanOfLife';
 import { ringMaker } from './ringMaker';
+import { stableSystem } from './stableSystem';
 import { twoMoons } from './twoMoons';
 
 /** Playable missions, in order. Add a definition here and the engine and UI pick it up. */
@@ -15,6 +16,7 @@ export const MISSIONS: Record<string, MissionDefinition> = {
   [ringMaker.id]: ringMaker,
   [oceanOfLife.id]: oceanOfLife,
   [twoMoons.id]: twoMoons,
+  [stableSystem.id]: stableSystem,
 };
 
 export const isAvailable = (m: MissionDefinition, completed: readonly string[]) =>
@@ -34,8 +36,11 @@ export const hasGift = (gift: Gift, completed: readonly string[]) =>
 /** Title of the mission that gives it. */
 export const giftFrom = (gift: Gift) => Object.values(MISSIONS).find((m) => m.rewards.gift === gift)?.title;
 
+/** Who this world is to be brought into time with, for as long as the mission that asks for it is being played. */
+export const partnerWanted = (mode: string, { missionId, status }: MissionProgress, id: string) =>
+  mode === 'discovery' && status === 'active' ? MISSIONS[missionId]?.steps.find((s) => s.about === id)?.partner : undefined;
+
 export const UPCOMING_MISSIONS = [
-  'A Stable Solar System',
   'The Red Giant',
 ] as const;
 
@@ -43,7 +48,8 @@ export interface Achievement {
   id: string;
   title: string;
   description: string;
-  test: (planets: readonly Planet[]) => boolean;
+  /** Left out for something that has to be seen to happen. */
+  test?: (planets: readonly Planet[]) => boolean;
 }
 
 const STARTERS = new Set(['ember', 'maris', 'solace', 'lumi']);
@@ -86,6 +92,11 @@ export const ACHIEVEMENTS: Achievement[] = [
     title: 'Not alone',
     description: 'Have two thriving worlds at once.',
     test: (ps) => ps.filter((p) => p.life >= 0.8).length >= 2,
+  },
+  {
+    id: 'five-petals',
+    title: 'Five petals',
+    description: 'Let two worlds in step like Venus and Earth, 13 laps to 8, finish what they draw.',
   },
   {
     id: 'full-sky',

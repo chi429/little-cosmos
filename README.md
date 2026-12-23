@@ -12,8 +12,9 @@ A relaxing 3D sandbox where you build a miniature solar system and bring its wor
   Next comes *The Frozen Frontier*: wake Eira, an ice world, without bringing it into the warm zone. Finishing unlocks the Aurora world.
   Then comes *The Ring Maker*: pull Oona's moons in until they break, and give her rings in their colours. Finishing unlocks the Pearl giant.
   Next comes *Ocean of Life*: raise Naia's sea until only islands are left, bring it to life, and wait for the first light. Finishing unlocks the Lantern world. Then *A World with Two Moons*: give Mira a second moon, line both up with the star, and photograph two shadows at once. Finishing gives you comets to flick across the sky.
+  Last so far is *A Stable Solar System*: bring Pip, Lyra and Bo into time with each other, and watch the light between them draw two hearts. Finishing unlocks the Crystal world.
 - **Free Play** has no goals. Keep up to twelve worlds, from 0.4 to 250 AU out, and change anything about them.
-- **Twelve kinds of world**: rocky worlds, ocean worlds, ice worlds, dwarf planets, gas giants, ice giants, hot Jupiters and Super Saturns, plus Bloom worlds, Aurora worlds, Pearl giants and Lantern worlds to unlock.
+- **Thirteen kinds of world**: rocky worlds, ocean worlds, ice worlds, dwarf planets, gas giants, ice giants, hot Jupiters and Super Saturns, plus Bloom worlds, Aurora worlds, Pearl giants, Lantern worlds and Crystal worlds to unlock.
 - **Eight kinds of star**: yellow, orange and white stars, red dwarfs, blue giants, red giants, white dwarfs and pulsars, each in its real range of sizes. A brighter star pushes the warm zone outwards.
 - **Real sizes**: set a world anywhere from smaller than Ceres to twice as wide as Jupiter, or match a real one with a tap. Flatten it from a ball to a disc.
 - **Size comparison**: tap the ruler and every world flies out of its orbit to line up at its true size, beside the edge of the star. Change a size and watch it grow next to the others.
@@ -22,6 +23,9 @@ A relaxing 3D sandbox where you build a miniature solar system and bring its wor
 - **Rings from moons**: drag a moon inside the glowing line and it breaks up. The pieces wind into a band of rings in that moon's colour.
 - **Night lights**: once life has settled everywhere, lanterns come on along a dark coast, then spread inland and join up. If the climate turns bad they go out again.
 - **Visitors**: every few minutes a comet, a shower of shooting stars or a world with no star passes through. Bells and a glint say where to look, and all of them come back.
+- **Music of the orbits**: turn it on and every world plays as it goes round, quick and high close in, slow and deep far out. It all shares one scale, so nothing sounds wrong.
+- **Patterns of light**: when two worlds' laps fit together, light strung between them draws a heart, petals or a star. The distance slider catches gently when a world is near one.
+- **Crystal worlds**: each face lights up and rings when you touch it. Drag a finger across for a run of notes.
 - **Moon shadows**: moons cast round shadows on their worlds. Drag one between its world and the star to see it.
 - **Camera and album**: a button clears the view and takes a picture. It saves to your device, and a small copy goes in the album in Discoveries, where empty frames hint at what is still to be found.
 - **Glowing seas**: on a living world's night side, the water lights up wherever you touch it.
@@ -35,9 +39,10 @@ A relaxing 3D sandbox where you build a miniature solar system and bring its wor
 | Visit a world | Click it, or pick it from the list | Tap it, or pick it from the list |
 | Move a moon | Visit its world, then drag the moon | The same, with one finger |
 | Draw on a night sea | Move the mouse over the dark water | Drag a finger across it |
+| Ring a Crystal world | Click or drag across it | Tap it, or drag a finger across |
 | Resize the inspector | – | Drag its handle: peek, half, full |
 
-Shortcuts: `Space` pauses, `O` shows orbits, `H` shows the habitable zone, `S` compares real sizes, `C` takes out the camera, `R` resets the view.
+Shortcuts: `Space` pauses, `O` shows orbits, `H` shows the habitable zone, `S` compares real sizes, `M` plays the music, `C` takes out the camera, `R` resets the view.
 
 ### How a world comes alive
 

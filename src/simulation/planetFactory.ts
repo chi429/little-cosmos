@@ -3,6 +3,8 @@ import { alongLog, clamp, logScale, seeded, uid } from '../utils/math';
 import { auToScene, orbitOrientation, pointOnOrbit, solveKepler } from './orbitalPhysics';
 
 export const MAX_PLANETS = 12;
+/** Missions may bring a few more than a player can add, so nobody has to delete a world to play one. */
+export const MAX_WORLDS = 15;
 export const MAX_MOONS = 10;
 
 export const LIMITS = {
@@ -22,6 +24,9 @@ export const LIMITS = {
 
 /** The inner worlds, where a small move matters most, get over half of a distance slider. */
 export const DISTANCE_SCALE = logScale([[LIMITS.distance[0], 0], [5, 0.6], [LIMITS.distance[1], 1]], 420);
+
+/** The part of it that A Stable Solar System takes place in, with room for a finger to be exact. */
+export const NEAR_SCALE = logScale([[0.5, 0], [3.2, 1]], 150);
 
 export const SIZE_SCALE = logScale([[LIMITS.radius[0], 0], [LIMITS.radius[1], 1]], 300);
 export const MOON_SCALE = logScale([[LIMITS.moonSize[0], 0], [LIMITS.moonSize[1], 1]], 150);
@@ -72,11 +77,14 @@ export const TYPE_INFO: Record<PlanetType, { label: string; blurb: string }> = {
   aurora: { label: 'Aurora world', blurb: 'Ice and open sea under dancing light.' },
   pearl: { label: 'Pearl giant', blurb: 'A shimmering giant, ringed by lost moons.' },
   lantern: { label: 'Lantern world', blurb: 'Deep blue by day, traced in light by night.' },
+  crystal: { label: 'Crystal world', blurb: 'One enormous gem. It rings when touched.' },
 };
 
 const GIANTS: ReadonlySet<PlanetType> = new Set(['gas', 'hot-jupiter', 'super-saturn', 'ice-giant', 'pearl']);
 /** Giants are all weather: no ground to flood, plant or stand on. */
 export const isGiant = (type: PlanetType) => GIANTS.has(type);
+/** Whether there is land to shape, flood and plant. A crystal is the same all the way through. */
+export const hasGround = (type: PlanetType) => !isGiant(type) && type !== 'crystal';
 
 /** Inner edge of every world's rings, in planet radii. */
 export const RING_INNER = 1.42;
@@ -129,6 +137,7 @@ const BASE: Planet = {
 };
 
 const TYPE_DEFAULTS: Record<PlanetType, Partial<Planet>> = {
+  crystal: { radius: 0.82, color: '#a98cf0', atmosphere: 0.1, rotationSpeed: 0.09 },
   rocky: { radius: 0.78, color: '#a8765a', atmosphere: 0.12 },
   ocean: { radius: 0.95, color: '#7f9a63', atmosphere: 0.45, water: 0.72, waterTarget: 0.72 },
   gas: { radius: 1.9, color: '#d9b27c', atmosphere: 0.8, rings: true, rotationSpeed: 0.3 },
@@ -176,6 +185,8 @@ const TYPE_DEFAULTS: Record<PlanetType, Partial<Planet>> = {
 };
 
 const TYPE_DISTANCE: Record<PlanetType, number> = {
+  // Close enough in to play often.
+  crystal: 0.68,
   rocky: 0.85,
   ocean: 1.2,
   bloom: 1.2,
@@ -420,6 +431,29 @@ export const createMira = (warmth = 1): Planet =>
     seed: 862,
     phase: 2.6,
   });
+
+/** The three worlds of A Stable Solar System, from the star outwards. */
+export const TRIO = ['pip', 'lyra', 'bo'] as const;
+/** What two laps to one means for distance. */
+const STEP_OUT = 2 ** (2 / 3);
+/**
+ * Close to the star whatever its warmth, so that laps are short enough to hear.
+ * Each starts well away from where it belongs. They go where the three orbits
+ * they will end up on have the most room.
+ */
+export function createTrio(planets: readonly Planet[]): Planet[] {
+  const others = planets.filter((p) => !TRIO.includes(p.id as never)).map((p) => p.distance);
+  const room = (base: number) =>
+    Math.min(0.3, ...[base, base * STEP_OUT, base * STEP_OUT ** 2].flatMap((d) => others.map((o) => Math.abs(o - d))));
+  const bases = Array.from({ length: 13 }, (_, i) => 0.56 + i * 0.02);
+  const base = bases.reduce((a, b) => (room(b) > room(a) + 1e-6 ? b : a));
+  const au = (d: number) => Math.round(d * 100) / 100;
+  return [
+    createPlanet('rocky', { id: 'pip', name: 'Pip', radius: 0.5, distance: au(base), eccentricity: 0, color: '#e2745a', atmosphere: 0.1, seed: 144, phase: 0.4 }),
+    createPlanet('ocean', { id: 'lyra', name: 'Lyra', radius: 0.7, distance: au(base * STEP_OUT * 0.84), eccentricity: 0, color: '#7fae9c', seed: 367, phase: 2.7 }),
+    createPlanet('gas', { id: 'bo', name: 'Bo', radius: 1.2, distance: au(base * STEP_OUT ** 2 * 1.2), eccentricity: 0, color: '#e6b566', rings: false, seed: 58, phase: 4.6 }),
+  ];
+}
 
 export const initialPlanets = (): Planet[] => [
   createPlanet('rocky', {

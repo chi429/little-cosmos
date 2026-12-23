@@ -7,6 +7,8 @@ interface SettingsState {
   quality: Quality;
   soundOn: boolean;
   volume: number;
+  /** Worlds play as they go round, and light is strung between those that keep time. */
+  music: boolean;
   autosave: boolean;
   showLabels: boolean;
   set: (patch: Partial<Omit<SettingsState, 'set'>>) => void;
@@ -18,6 +20,7 @@ export const useSettings = create<SettingsState>()(
       quality: 'auto',
       soundOn: true,
       volume: 0.5,
+      music: false,
       autosave: true,
       showLabels: true,
       set: (patch) => set(patch),

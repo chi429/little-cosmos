@@ -9,7 +9,13 @@ import { FIRST_LIGHT, canSeedLife } from '../../src/simulation/terraforming';
 import { initialMissions, useMissions } from '../../src/store/missionStore';
 import { STAR_INFO, createStar, type StarType } from '../../src/simulation/stars';
 import { currentWarmth, initialUniverse, useUniverse } from '../../src/store/universeStore';
+import type { Planet } from '../../src/types/planet';
 
+/** Adds a mission's world, and gives back its id. */
+const addWorld = (world: Planet) => {
+  useUniverse.getState().addWorlds([world]);
+  return world.id;
+};
 const u = () => useUniverse.getState();
 const m = () => useMissions.getState();
 const evaluate = () => m().evaluate(u().planets, u().selectedId, true, currentWarmth());
@@ -33,7 +39,7 @@ describe('First Life', () => {
   it('plays through from a barren world to a living one', () => {
     m().start('first-life');
     expect(step()).toBe('create');
-    const id = u().addWorld(createNova())!;
+    const id = addWorld(createNova());
     m().assignPlanet(id);
     evaluate();
     expect(step()).toBe('select');
@@ -67,7 +73,7 @@ describe('First Life', () => {
 
   it('slips back when the player undoes a condition', () => {
     m().start('first-life');
-    const id = u().addWorld(createNova())!;
+    const id = addWorld(createNova());
     m().assignPlanet(id);
     u().select(id);
     u().updatePlanet(id, { distance: 1.15 });
@@ -82,7 +88,7 @@ describe('First Life', () => {
   });
 
   it('does not advance before it begins', () => {
-    const id = u().addWorld(createNova())!;
+    const id = addWorld(createNova());
     m().assignPlanet(id);
     evaluate();
     expect(m().progress.flags).toEqual([]);
@@ -92,7 +98,7 @@ describe('First Life', () => {
 describe('The Frozen Frontier', () => {
   const meetEira = () => {
     m().start('frozen-frontier');
-    const id = u().addWorld(createEira())!;
+    const id = addWorld(createEira());
     m().assignPlanet(id);
     u().select(id);
     evaluate();
@@ -172,7 +178,7 @@ describe.each(Object.keys(STAR_INFO) as StarType[])('both missions under a %s', 
     const warmth = currentWarmth();
     const begin = (id: string) => {
       m().start(id);
-      const world = u().addWorld(MISSIONS[id]!.createWorld(warmth))!;
+      const world = addWorld(MISSIONS[id]!.createWorlds(warmth, u().planets)[0]!);
       m().assignPlanet(world);
       u().select(world);
       evaluate();
@@ -218,7 +224,7 @@ it('caps the system at twelve worlds', () => {
 describe('The Ring Maker', () => {
   const meetOona = () => {
     m().start('ring-maker');
-    const id = u().addWorld(createOona(currentWarmth()))!;
+    const id = addWorld(createOona(currentWarmth()));
     m().assignPlanet(id);
     u().select(id);
     evaluate();
@@ -276,7 +282,7 @@ describe('The Ring Maker', () => {
 describe('Ocean of Life', () => {
   const meetNaia = () => {
     m().start('ocean-of-life');
-    const id = u().addWorld(createNaia(currentWarmth()))!;
+    const id = addWorld(createNaia(currentWarmth()));
     m().assignPlanet(id);
     u().select(id);
     evaluate();

@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { addWater, seedLife, stepEnvironment, thickenAir } from '../simulation/terraforming';
 import {
-  MAX_PLANETS, convertPlanet, createPlanet, findOpenDistance, findOpenPhase, initialPlanets, suggestName,
+  MAX_PLANETS, MAX_WORLDS, convertPlanet, createPlanet, findOpenDistance, findOpenPhase, initialPlanets, suggestName,
 } from '../simulation/planetFactory';
 import { moonMotion } from '../simulation/moons';
 import { shatterMoon } from '../simulation/rings';
@@ -10,7 +10,11 @@ import { MAX_BELTS, createBelt } from '../simulation/belts';
 import { DEFAULT_STAR, orbitRoom, starWarmth, type Star } from '../simulation/stars';
 import { thrown } from '../simulation/comets';
 import { eclipses } from '../simulation/eclipse';
+import { ringing } from '../simulation/crystal';
 import { firstLights } from '../simulation/firstLights';
+import { loom } from '../simulation/harmony';
+import { hearts } from '../simulation/hearts';
+import { orbitMusic } from '../simulation/music';
 import { seaGlow } from '../simulation/seaGlow';
 import { visitors } from '../simulation/visitors';
 import { wrecks } from '../simulation/wreck';
@@ -43,8 +47,8 @@ export interface UniverseState {
   changeType: (id: string, type: PlanetType) => void;
   /** Returns the new world's id, or null when the system is full. */
   addPlanet: (type: PlanetType) => string | null;
-  /** Adds a mission's own world, unselected: meeting it is the next step. */
-  addWorld: (world: Planet) => string | null;
+  /** Adds a mission's own worlds, unselected: meeting them is the next step. Any that are here already go back to where they started. */
+  addWorlds: (worlds: Planet[]) => boolean;
   removePlanet: (id: string) => void;
   selectBelt: (id: string) => void;
   /** Returns the new belt's id, or null when there is no room for another. */
@@ -117,11 +121,12 @@ export const useUniverse = create<UniverseState>()((set, get) => ({
     set({ ...NOTHING, planets: [...planets, planet], selectedId: planet.id });
     return planet.id;
   },
-  addWorld: (world) => {
+  addWorlds: (worlds) => {
     const { planets } = get();
-    if (planets.length >= MAX_PLANETS) return null;
-    set({ ...NOTHING, planets: [...planets, world] });
-    return world.id;
+    const next = [...planets.map((p) => worlds.find((w) => w.id === p.id) ?? p), ...worlds.filter((w) => !planets.some((p) => p.id === w.id))];
+    if (next.length > MAX_WORLDS) return false;
+    set({ ...NOTHING, planets: next });
+    return true;
   },
   removePlanet: (id) => {
     firstLights.forget(id);
@@ -172,6 +177,10 @@ export const useUniverse = create<UniverseState>()((set, get) => ({
     eclipses.reset();
     visitors.reset();
     thrown.reset();
+    hearts.reset();
+    loom.clear();
+    orbitMusic.reset();
+    ringing.reset();
     set({ ...next, ...NOTHING });
   },
 }));

@@ -14,6 +14,7 @@ const P: Record<PlanetType, { base: string; dark: string; light: string }> = {
   aurora: { base: '#1d5a74', dark: '#0c2c44', light: '#eaf5f6' },
   lantern: { base: '#1c4f9c', dark: '#081d4a', light: '#ffc46b' },
   pearl: { base: '#ddd0da', dark: '#9a86ac', light: '#ffffff' },
+  crystal: { base: '#9a7fe0', dark: '#4b3596', light: '#efe6ff' },
 };
 
 /** Disc sizes that differ from the usual 20, so small and wide worlds read at a glance. */
@@ -35,6 +36,17 @@ const Bands = ({ sweep }: { sweep: 0 | 1 }) => (
   </g>
 );
 
+/** The Crystal world has flat faces, so it is the one emblem that isn't round. */
+const Gem = () => (
+  <g strokeLinejoin="round" stroke="#fff" strokeOpacity=".45" strokeWidth=".8">
+    {([
+      ['22,16 34,11 38,21 27,26', '#efe6ff'], ['34,11 46,16 47,27 38,21', '#c3aef5'], ['14,26 22,16 27,26 21,36', '#cdbbfa'],
+      ['27,26 38,21 47,27 43,39 30,40 21,36', '#9a7fe0'], ['46,16 53,29 47,27', '#8f74da'], ['47,27 53,29 51,42 43,39', '#6a4fbd'],
+      ['14,26 21,36 18,45 12,37', '#a48ae8'], ['21,36 30,40 27,52 18,45', '#7a5fcb'], ['30,40 43,39 41,51 27,52', '#5b41a8'], ['43,39 51,42 41,51', '#4b3596'],
+    ] as const).map(([points, fill]) => <polygon key={points} points={points} fill={fill} />)}
+  </g>
+);
+
 /** Engraved emblems for world types, used where no real planet exists yet. */
 export function TypeGlyph({ type, className }: { type: PlanetType; className?: string }) {
   const id = useId();
@@ -52,7 +64,8 @@ export function TypeGlyph({ type, className }: { type: PlanetType; className?: s
       {type === 'super-saturn' && <Lanes sweep={0} color={c.light} />}
       {type === 'pearl' && <Bands sweep={0} />}
       {type === 'hot-jupiter' && <circle cx="32" cy="32" r="24" fill={c.light} opacity=".22" />}
-      <g clipPath={`url(#${id}c)`}>
+      {type === 'crystal' && <Gem />}
+      <g clipPath={`url(#${id}c)`} display={type === 'crystal' ? 'none' : undefined}>
         <rect width="64" height="64" fill={c.base} />
         {type === 'rocky' && (<g><path d="M8 26c10-6 16 2 26-3s14-8 24-4v14c-12-3-18 5-28 2S18 30 8 36z" fill={c.light} opacity=".55" />{[[24, 24, 4], [40, 36, 5.5], [27, 42, 3], [44, 22, 2.6], [18, 34, 2.4]].map(([x, y, r]) => <g key={`${x}`}><circle cx={x} cy={y} r={r} fill={c.dark} /><circle cx={x! + 0.8} cy={y! + 0.8} r={r! * 0.74} fill={c.base} /></g>)}</g>)}
         {type === 'ocean' && (<g><path d="M14 22c6-6 14-4 16 0s8 2 7 7-9 3-12 7-8 2-10-4-4-7-1-10zM40 36c5-3 12-1 12 4s-8 9-13 7-4-8 1-11z" fill="#7d9560" /><path d="M12 32c10-3 18 2 28-2s12-1 14 0M18 45c8-3 14 1 22-1M26 17c6 1 12-1 18 1" stroke="#fff" strokeOpacity=".85" strokeWidth="2.4" fill="none" strokeLinecap="round" /></g>)}

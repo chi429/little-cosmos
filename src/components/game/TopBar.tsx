@@ -1,5 +1,6 @@
-import { BookOpen, Camera, CircleHelp, Download, FolderOpen, Menu, Settings, Volume2, VolumeX } from 'lucide-react';
+import { BookOpen, Camera, CircleHelp, Download, FolderOpen, Menu, Music, Settings, Volume2, VolumeX } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { playMusic } from '../../app/actions';
 import { sound } from '../../audio/engine';
 import { useSettings } from '../../store/settingsStore';
 import { useUi, type Dialog } from '../../store/uiStore';
@@ -69,6 +70,11 @@ export function SoundButton() {
   );
 }
 
+export function MusicButton() {
+  const music = useSettings((s) => s.music);
+  return <IconButton label="Music of the orbits" pressed={music} onClick={() => playMusic()}><Music size={18} /></IconButton>;
+}
+
 export function TopBar() {
   const open = useUi((s) => s.open);
   return (
@@ -88,6 +94,7 @@ export function TopBar() {
             <Icon size={18} /><span className="hidden min-[1280px]:inline">{label}</span>
           </button>
         ))}
+        <MusicButton />
         <SoundButton />
       </div>
     </header>
@@ -124,7 +131,10 @@ export function MobileTopBar({ menuSide = 'right', hideName }: { menuSide?: 'lef
                 <Icon size={18} className="text-soft" />{label}
               </button>
             ))}
-            <div className="flex items-center gap-1 border-t border-line pt-1 pl-0"><SoundButton /><span className="text-soft">Sound</span></div>
+            <div className="grid grid-cols-2 border-t border-line pt-1">
+              <span className="flex items-center gap-1"><MusicButton /><span className="text-soft">Music</span></span>
+              <span className="flex items-center gap-1"><SoundButton /><span className="text-soft">Sound</span></span>
+            </div>
           </div>
         )}
       </div>

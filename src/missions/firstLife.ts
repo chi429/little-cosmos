@@ -11,7 +11,7 @@ export const firstLife: MissionDefinition = {
     'Somewhere near the star a barren world is waiting. Find it a gentler orbit, fill its seas, and see what grows.',
   teaser: 'Bring a barren world to life.',
   beginLabel: 'Begin mission',
-  createWorld: createNova,
+  createWorlds: (warmth) => [createNova(warmth)],
   steps: [
     {
       id: 'create',

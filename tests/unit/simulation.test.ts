@@ -6,7 +6,7 @@ import {
   advancePhase, auToScene, orbitOrientation, orbitalPeriod, pointOnOrbit, solveKepler,
 } from '../../src/simulation/orbitalPhysics';
 import {
-  DISTANCE_SCALE, LAND_INFO, LIMITS, MAX_MOONS, MOON_SCALE, SIZE_SCALE, axialTilt, compareSize, familiarSizes, radiusKm, sceneRadius, convertPlanet, createNova, createPlanet, findOpenDistance, findOpenPhase,
+  DISTANCE_SCALE, NEAR_SCALE, LAND_INFO, LIMITS, MAX_MOONS, MOON_SCALE, SIZE_SCALE, axialTilt, compareSize, familiarSizes, radiusKm, sceneRadius, convertPlanet, createNova, createPlanet, findOpenDistance, findOpenPhase,
   initialPlanets, moonLook, moonPosition, restyleMoon, tiltDegrees,
 } from '../../src/simulation/planetFactory';
 import { MAX_BELTS, beltEdges, clearing, createBelt } from '../../src/simulation/belts';
@@ -243,12 +243,13 @@ describe('a wider system', () => {
     expect(auToScene(250)).toBeLessThan(95);
   });
   it('gives every slider step its own value, from end to end', () => {
-    for (const [scale, range] of [[DISTANCE_SCALE, LIMITS.distance], [SIZE_SCALE, LIMITS.radius], [MOON_SCALE, LIMITS.moonSize]] as const) {
+    for (const [scale, range] of [[DISTANCE_SCALE, LIMITS.distance], [SIZE_SCALE, LIMITS.radius], [MOON_SCALE, LIMITS.moonSize], [NEAR_SCALE, [0.5, 3.2]]] as const) {
       expect(scale.fromStep(0)).toBe(range[0]);
       expect(scale.fromStep(scale.steps)).toBe(range[1]);
       for (let i = 1; i <= scale.steps; i++) expect(scale.fromStep(i)).toBeGreaterThan(scale.fromStep(i - 1));
     }
-    for (let i = 0; i <= DISTANCE_SCALE.steps; i++) expect(DISTANCE_SCALE.toStep(DISTANCE_SCALE.fromStep(i))).toBe(i);
+    for (const scale of [DISTANCE_SCALE, NEAR_SCALE])
+      for (let i = 0; i <= scale.steps; i++) expect(scale.toStep(scale.fromStep(i))).toBe(i);
   });
   it('shows distances without needless decimals', () => {
     expect([1.224, 30.04, 250].map(formatAu)).toEqual(['1.22', '30.0', '250']);

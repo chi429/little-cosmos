@@ -23,7 +23,7 @@ export const twoMoons: MissionDefinition = {
   teaser: 'Catch two shadows at once.',
   beginLabel: 'Begin mission',
   requires: 'ocean-of-life',
-  createWorld: createMira,
+  createWorlds: (warmth) => [createMira(warmth)],
   steps: [
     {
       id: 'create',

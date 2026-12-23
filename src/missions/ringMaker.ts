@@ -15,7 +15,7 @@ export const ringMaker: MissionDefinition = {
   teaser: 'Turn a moon into rings.',
   beginLabel: 'Begin mission',
   requires: 'frozen-frontier',
-  createWorld: createOona,
+  createWorlds: (warmth) => [createOona(warmth)],
   steps: [
     {
       id: 'create',

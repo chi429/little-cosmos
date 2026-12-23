@@ -5,11 +5,12 @@ import * as THREE from 'three';
 import type { OrbitControls as Controls } from 'three-stdlib';
 import { beltEdges } from '../simulation/belts';
 import { liningUp } from '../missions/twoMoons';
-import { MOON_LANES, axialTilt, moonLook, moonOrbit, ringOuter, ringScale } from '../simulation/planetFactory';
+import { MOON_LANES, TRIO, axialTilt, moonLook, moonOrbit, ringOuter, ringScale } from '../simulation/planetFactory';
 import { runtime } from '../simulation/runtime';
 import { LINEUP_POLAR, createLineup, exhibit, lineUp, standAt, trueRadius, trueStarRadius } from '../simulation/sizes';
 import { eclipses } from '../simulation/eclipse';
 import { firstLights } from '../simulation/firstLights';
+import { RISE_SECONDS, hearts } from '../simulation/hearts';
 import { visitors } from '../simulation/visitors';
 import { wrecks } from '../simulation/wreck';
 import { auToScene } from '../simulation/orbitalPhysics';
@@ -89,6 +90,15 @@ function systemDistance(width: number, height: number) {
   return clamp(Math.max(byHeight, byWidth * (w < h ? 0.82 : 0.86)), 30, MAX_DISTANCE - 40);
 }
 
+/** High enough above three worlds in step to see all that they draw. */
+function heartsDistance(width: number, height: number) {
+  const { planets, star } = useUniverse.getState();
+  const reach = Math.max(...planets.filter((p) => TRIO.includes(p.id as never)).map((p) => orbitSize(p, star) * (1 + p.eccentricity)), 10);
+  const i = covered();
+  const free = Math.max(130, Math.min(width - i.left - i.right, height - i.top - i.bottom));
+  return clamp((reach * 1.12 * height) / (free * tanHalf(FOV)), 24, MAX_DISTANCE - 40);
+}
+
 /** Close enough to watch the star's surface boil. */
 function starDistance(width: number, height: number) {
   const { insets: i } = useUi.getState();
@@ -136,7 +146,7 @@ export function CameraRig() {
   /** Default distance for looking at the star or the whole system. */
   const overview = () => {
     const { view } = useUi.getState();
-    return (view === 'sizes' ? sizesDistance : view === 'star' ? starDistance : systemDistance)(size.width, size.height);
+    return (view === 'sizes' ? sizesDistance : view === 'star' ? starDistance : hearts.framing ? heartsDistance : systemDistance)(size.width, size.height);
   };
 
   const start = (seconds: number) => {
@@ -198,11 +208,11 @@ export function CameraRig() {
       to = new THREE.Spherical().setFromVector3(new THREE.Vector3(side.x, side.y, side.z).multiplyScalar(Math.min(fit, 80)));
     } else {
       framed.current = overview();
-      to = new THREE.Spherical(framed.current, 1.1, from.theta);
+      to = hearts.framing && view === 'system' ? new THREE.Spherical(framed.current, 0.12, hearts.bearing) : new THREE.Spherical(framed.current, 1.1, from.theta);
     }
     // Take the short way round, and never swing far from a moon that is breaking up.
     const swing = shortest(to.theta - from.theta);
-    to.theta = from.theta + (spectacle && !lighting && !crossing ? clamp(swing, -0.7, 0.7) : swing);
+    to.theta = from.theta + (spectacle && !lighting && !crossing && !hearts.current ? clamp(swing, -0.7, 0.7) : swing);
     const riding = !!b && (last.current?.id === b.id || move.current?.planetId === b.id);
     const fromTarget = c.target.clone();
     if (b && riding) fromTarget.sub(new THREE.Vector3(b.x, b.y, b.z));
@@ -244,7 +254,10 @@ export function CameraRig() {
   // Coarse, so the overview only reframes when the system has clearly grown or shrunk.
   const reach = useUniverse((s) => Math.round(systemReach(s) / 2));
 
-  useEffect(() => start(nonce === 0 ? 3.2 : useUi.getState().night ? 2.4 : 1.7), [nonce]); // eslint-disable-line
+  useEffect(() => {
+    if (!hearts.current) hearts.framing = false; // being sent somewhere else
+    start(nonce === 0 ? 3.2 : useUi.getState().night ? 2.4 : 1.7);
+  }, [nonce]); // eslint-disable-line
   useEffect(() => { if (!introOpen && useUi.getState().view === 'system') start(2.4); }, [introOpen]); // eslint-disable-line
   useEffect(() => { if (useUi.getState().view === 'planet') start(1.4); }, [moon]); // eslint-disable-line
   // Glide back to take in the whole ring; after the moon effect, so this move wins.
@@ -252,6 +265,7 @@ export function CameraRig() {
   useEffect(() => {
     // The camera has been brought out to catch the moment, so the view stays as it is.
     const keep = !spectacle && useUi.getState().photo;
+    if (spectacle && hearts.current) start(calm() ? 0.01 : RISE_SECONDS);
     if ((spectacle || seen.current) && !keep) { if (useUi.getState().view === 'planet') start(!spectacle ? 1.8 : eclipses.current ? (calm() ? 0.01 : 2.8) : firstLights.current ? (calm() ? 0.01 : 4.4) : 6); }
     seen.current = spectacle;
   }, [spectacle]); // eslint-disable-line
@@ -357,7 +371,7 @@ export function CameraRig() {
     c.zoomToCursor = flat;
     c.mouseButtons.LEFT = flat ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE;
     c.touches.ONE = flat ? THREE.TOUCH.PAN : THREE.TOUCH.ROTATE;
-    c.autoRotate = cinematic;
+    c.autoRotate = cinematic && !hearts.framing; // hearts stay the right way up
     const b = view === 'planet' && last.current ? runtime.bodies.get(last.current.id) : undefined;
     c.minDistance = move.current ? 0 : flat ? framed.current / 16 : view === 'visitor' ? 3.4 : b ? b.radius * 2.4 : Math.max(8, runtime.starRadius * 2.4);
     c.maxDistance = move.current ? Infinity : flat ? framed.current * 1.15 : b || view === 'visitor' ? 90 : MAX_DISTANCE;
@@ -366,7 +380,7 @@ export function CameraRig() {
     const edge = covered();
     const sx = (edge.right - edge.left) / 2;
     const sy = (edge.bottom - edge.top) / 2;
-    const slide = (firstLights.current || eclipses.current) && calm() ? 1e3 : 4;
+    const slide = (firstLights.current || eclipses.current || hearts.current) && calm() ? 1e3 : 4;
     shift.current.x = damp(shift.current.x, sx, slide, dt);
     shift.current.y = damp(shift.current.y, sy, slide, dt);
     // A jolt when a moon breaks, unless the player has asked for less motion.

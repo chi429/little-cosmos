@@ -7,7 +7,7 @@ There are no image, model or audio files in the game itself.
 | Planets, moons, rings, star, nebula, star field | GLSL in `src/shaders/`, generated on the player's device |
 | Planet thumbnails and previews | Rendered live from the scene |
 | World type emblems, logo, favicon | Original SVG in this repository |
-| Ambience and sound effects | Synthesised with the Web Audio API in `src/audio/engine.ts` |
+| Ambience and sound effects | Synthesised with the Web Audio API in `src/audio/` |
 
 ## Third party
 

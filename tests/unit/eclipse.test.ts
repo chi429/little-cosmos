@@ -9,7 +9,13 @@ import { axialTilt, createMira } from '../../src/simulation/planetFactory';
 import { FRAMES, subjectOf, type Scene } from '../../src/simulation/subjects';
 import { initialMissions, useMissions } from '../../src/store/missionStore';
 import { currentWarmth, initialUniverse, useUniverse } from '../../src/store/universeStore';
+import type { Planet } from '../../src/types/planet';
 
+/** Adds a mission's world, and gives back its id. */
+const addWorld = (world: Planet) => {
+  useUniverse.getState().addWorlds([world]);
+  return world.id;
+};
 const mira = { ...createMira(), id: 'mira', moons: 2 };
 const bodyAt = (angle: number) => ({ x: Math.cos(angle) * 20, z: Math.sin(angle) * 20, ...axialTilt(mira) });
 /** All the way round its star. */
@@ -133,12 +139,12 @@ describe('A World with Two Moons', () => {
   it('comes after Ocean of Life, plays through, and gives comets', () => {
     const before = ['first-life', 'frozen-frontier', 'ring-maker', 'ocean-of-life'];
     expect(nextMission(before)?.id).toBe('two-moons');
-    expect(nextMission([...before, 'two-moons'])).toBeNull();
+    expect(nextMission([...before, 'two-moons'])?.id).toBe('stable-system');
     expect(hasGift('comets', before)).toBe(false);
 
     m().start('two-moons');
     expect(step()).toBe('create');
-    const id = u().addWorld(createMira(currentWarmth()))!;
+    const id = addWorld(createMira(currentWarmth()));
     m().assignPlanet(id);
     u().select(id);
     evaluate();

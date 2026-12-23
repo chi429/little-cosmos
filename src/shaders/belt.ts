@@ -1,7 +1,7 @@
 /** Rocks and dust of an asteroid belt. Both are placed entirely in the vertex shader. */
 
 export const ROCK_VERTEX = /* glsl */ `
-#define WORLDS 12
+#define WORLDS 15   // MAX_WORLDS
 attribute vec4 aPlace;   // offset across the belt (-1 to 1), angle, height, size
 attribute vec4 aShape;   // tumbling axis, random
 uniform float uInner,uOuter,uTurn,uTime,uPerPixel,uReveal;

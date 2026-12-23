@@ -17,7 +17,7 @@ export const oceanOfLife: MissionDefinition = {
   teaser: 'Light up the night.',
   beginLabel: 'Begin mission',
   requires: 'ring-maker',
-  createWorld: createNaia,
+  createWorlds: (warmth) => [createNaia(warmth)],
   steps: [
     {
       id: 'create',

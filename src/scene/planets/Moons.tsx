@@ -6,7 +6,7 @@ import { sound } from '../../audio/engine';
 import { MOON_FRAGMENT, MOON_VERTEX } from '../../shaders/planet';
 import { eclipses } from '../../simulation/eclipse';
 import { moonMotion } from '../../simulation/moons';
-import { MAX_MOONS, MAX_PLANETS, moonLook } from '../../simulation/planetFactory';
+import { MAX_MOONS, MAX_WORLDS, moonLook } from '../../simulation/planetFactory';
 import { runtime } from '../../simulation/runtime';
 import { useUi } from '../../store/uiStore';
 import { useUniverse } from '../../store/universeStore';
@@ -14,7 +14,7 @@ import { damp } from '../../utils/math';
 import { bakeCubemap } from '../bakeCubemap';
 import { sharedUniforms, sphereLow } from '../shared';
 
-const COUNT = MAX_PLANETS * MAX_MOONS;
+const COUNT = MAX_WORLDS * MAX_MOONS;
 
 /** Every moon in the system, drawn in a single instanced call. */
 export function Moons() {

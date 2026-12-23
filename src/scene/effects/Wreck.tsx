@@ -6,6 +6,7 @@ import { CHUNK_FRAGMENT, CHUNK_VERTEX, DEBRIS_FRAGMENT, DEBRIS_VERTEX, FLASH_FRA
 import { RING_INNER, ringOuter } from '../../simulation/planetFactory';
 import { eclipses } from '../../simulation/eclipse';
 import { firstLights } from '../../simulation/firstLights';
+import { hearts } from '../../simulation/hearts';
 import { runtime } from '../../simulation/runtime';
 import { flash, heat, spread, winding, wrecks } from '../../simulation/wreck';
 import { useIsLowQuality } from '../../store/settingsStore';
@@ -74,7 +75,7 @@ export function Wreck() {
     const b = w && runtime.bodies.get(w.planetId);
     const p = w && useUniverse.getState().planets.find((x) => x.id === w.planetId);
     const ui = useUi.getState();
-    if (ui.spectacle && !firstLights.current && !eclipses.current && (over || !b || !p)) ui.setSpectacle(false);
+    if (ui.spectacle && !firstLights.current && !eclipses.current && !hearts.current && (over || !b || !p)) ui.setSpectacle(false);
     if (!group.current || !light.current) return;
     group.current.visible = !!(w && b && p);
     if (!w || !b || !p) return;

@@ -25,6 +25,8 @@ interface MissionState extends MissionSnapshot {
   assignPlanet: (id: string) => void;
   /** Remember something the player did that leaves no trace on the universe. */
   mark: (flag: string) => void;
+  /** Something the player has seen happen, for the list of discoveries. */
+  discover: (id: string) => void;
   /** Re-check conditions. Returns what was newly earned. */
   evaluate: (planets: readonly Planet[], selectedId: string | null, inMission: boolean, warmth?: number) => {
     completedMission: string | null;
@@ -54,6 +56,7 @@ export const useMissions = create<MissionState>()((set, get) => ({
   assignPlanet: (planetId) => set((s) => ({ progress: { ...s.progress, planetId } })),
   mark: (flag) =>
     set((s) => (s.progress.flags.includes(flag) ? s : { progress: { ...s.progress, flags: [...s.progress.flags, flag] } })),
+  discover: (id) => set((s) => (s.discoveries.includes(id) ? s : { discoveries: [...s.discoveries, id] })),
   evaluate: (planets, selectedId, inMission, warmth = 1) => {
     const s = get();
     const def = MISSIONS[s.progress.missionId];
@@ -73,7 +76,7 @@ export const useMissions = create<MissionState>()((set, get) => ({
       }
     }
     const achievements = ACHIEVEMENTS.filter(
-      (a) => !s.discoveries.includes(a.id) && a.test(planets),
+      (a) => !s.discoveries.includes(a.id) && a.test?.(planets),
     ).map((a) => a.id);
     if (achievements.length)
       patch.discoveries = [...(patch.discoveries ?? s.discoveries), ...achievements];

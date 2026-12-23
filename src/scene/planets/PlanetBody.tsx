@@ -5,8 +5,9 @@ import { choosePlanet } from '../../hooks/useFocusPlanet';
 import { RING_FRAGMENT, RING_VERTEX } from '../../shaders/planet';
 import { CORONA_VERTEX, GLINT_FRAGMENT } from '../../shaders/space';
 import { firstLights } from '../../simulation/firstLights';
+import { facesOf, ringing } from '../../simulation/crystal';
 import { grounds, type Ground } from '../../simulation/ground';
-import { isGiant, landSeed, ringOuter } from '../../simulation/planetFactory';
+import { landSeed, ringOuter } from '../../simulation/planetFactory';
 import { MAX_BANDS } from '../../simulation/rings';
 import { runtime } from '../../simulation/runtime';
 import { wrecks } from '../../simulation/wreck';
@@ -20,7 +21,8 @@ import { PORTRAIT_LAYER, quad, sphereFine, sphereHigh, sphereLow } from '../shar
 import { Axis } from './Axis';
 import { subjects } from './portraits';
 import { createGround } from './survey';
-import { createSurfaceMaterial, createSurfaceUniforms, castShadows, easeAppearance, shiftBands, showWreck } from './appearance';
+import { createSurfaceMaterial, createSurfaceUniforms, castShadows, easeAppearance, familyOf, shiftBands, showWreck } from './appearance';
+import { gemGeometry } from './gem';
 
 const ringGeometry = new THREE.RingGeometry(1.42, ringOuter('gas'), 160, 1);
 const wideRingGeometry = new THREE.RingGeometry(1.42, ringOuter('super-saturn'), 220, 1);
@@ -41,7 +43,7 @@ export const PlanetBody = memo(function PlanetBody({ planet, order }: { planet: 
   latest.current = planet;
   const bands = useRef(planet.ringBands);
 
-  const isGas = isGiant(planet.type);
+  const family = familyOf(planet.type);
   const { id, seed } = planet;
 
   // The shader family is the only thing that needs a new material.
@@ -67,7 +69,9 @@ export const PlanetBody = memo(function PlanetBody({ planet, order }: { planet: 
       }),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isGas, seed]);
+  }, [family, seed]);
+  const gem = useMemo(() => (family === 'crystal' ? gemGeometry(facesOf(seed)) : null), [family, seed]);
+  useEffect(() => () => gem?.dispose(), [gem]);
 
   useEffect(() => () => {
     material.dispose();
@@ -81,8 +85,9 @@ export const PlanetBody = memo(function PlanetBody({ planet, order }: { planet: 
   const ground = useRef<Ground | null>(null);
   const shown = useRef(kind);
   useEffect(() => {
+    if (family === 'crystal') return; // its light needs no map
     const bake = () => {
-      const next = isGas ? bakeCubemap(gl, 'gas', seed, low ? 256 : 512)
+      const next = family === 'gas' ? bakeCubemap(gl, 'gas', seed, low ? 256 : 512)
         : bakeCubemap(gl, 'solid', terrain, low ? 256 : 512, { kind, detail });
       uniforms.uMap.value = next.texture;
       baked.current?.dispose();
@@ -98,16 +103,16 @@ export const PlanetBody = memo(function PlanetBody({ planet, order }: { planet: 
       uniforms.uHeight.value *= 0.3;
     }, 60);
     return () => clearTimeout(t);
-  }, [gl, isGas, seed, terrain, kind, detail, low, uniforms]);
+  }, [gl, family, seed, terrain, kind, detail, low, uniforms]);
   useEffect(() => () => {
     baked.current?.dispose();
     baked.current = null;
   }, []);
   useEffect(() => {
-    if (isGas) return;
+    if (family !== 'solid') return;
     grounds.set(id, () => (ground.current ??= createGround(gl, uniforms)));
     return () => { grounds.delete(id); };
-  }, [gl, id, isGas, uniforms]);
+  }, [gl, id, family, uniforms]);
 
   useEffect(() => {
     subjects.set(id, position.current!);
@@ -135,8 +140,9 @@ export const PlanetBody = memo(function PlanetBody({ planet, order }: { planet: 
     easeAppearance(uniforms, latest.current, dt, currentWarmth(), shown.current);
     spin.current.scale.y = uniforms.uFlat.value;
     // Raised land needs a finer ball to stand out from.
-    const raised = uniforms.uLift.value > 0.001 && !isGas;
-    spin.current.geometry = low ? (raised ? sphereHigh : sphereLow) : raised ? sphereFine : sphereHigh;
+    const raised = uniforms.uLift.value > 0.001 && family === 'solid';
+    spin.current.geometry = gem ?? (low ? (raised ? sphereHigh : sphereLow) : raised ? sphereFine : sphereHigh);
+    if (gem) ringing.light(id, facesOf(seed), material.uniforms.uLit!.value);
     uniforms.uCenter.value.set(b.x, b.y, b.z);
     uniforms.uRadius.value = r;
     uniforms.uPole.value.set(0, 1, 0).applyEuler(tilt.current.rotation);
@@ -164,7 +170,7 @@ export const PlanetBody = memo(function PlanetBody({ planet, order }: { planet: 
   return (
     <group ref={position}>
       <group ref={tilt}>
-        <mesh ref={(m) => { spin.current = m; toPortraitLayer(m); }} geometry={low ? sphereLow : sphereHigh} material={material} />
+        <mesh ref={(m) => { spin.current = m; toPortraitLayer(m); }} geometry={gem ?? (low ? sphereLow : sphereHigh)} material={material} />
         <mesh ref={(m) => { ring.current = m; toPortraitLayer(m); }} geometry={ringGeometry} material={ringMaterial} rotation-x={-Math.PI / 2} />
         <Atmosphere planet={planet} surface={uniforms} />
         <Axis planetId={id} />

@@ -1,7 +1,7 @@
 export type PlanetType =
   | 'rocky' | 'ocean' | 'gas' | 'ice'
   | 'dwarf' | 'hot-jupiter' | 'super-saturn' | 'ice-giant'
-  | 'bloom' | 'aurora' | 'pearl' | 'lantern';
+  | 'bloom' | 'aurora' | 'pearl' | 'lantern' | 'crystal';
 
 export interface MoonLook {
   /** Radius as a fraction of the world it circles. */

@@ -2,7 +2,9 @@
  * All sound is synthesised here; there are no audio files. Nothing is created
  * until unlock() runs from a user gesture.
  */
+import { hertz } from '../simulation/music';
 import { useSettings } from '../store/settingsStore';
+import { pluck, type Instrument } from './voices';
 
 class SoundEngine {
   private ctx: AudioContext | null = null;
@@ -11,6 +13,11 @@ class SoundEngine {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private noise: AudioBuffer | null = null;
   private rumble: { gain: GainNode; filter: BiquadFilterNode } | null = null;
+  /** Everything the worlds play goes through here, so it can swell in and die away together. */
+  private band: GainNode | null = null;
+  /** Notes worked out so far, one for each octave of each instrument. */
+  private readonly notes = new Map<string, AudioBuffer>();
+  private playing = 0;
 
   /** Call from a click, tap or key press. */
   unlock() {
@@ -33,6 +40,20 @@ class SoundEngine {
     const wetGain = ctx.createGain();
     wetGain.gain.value = 0.7;
     this.wet.connect(wetGain).connect(this.master);
+    this.band = ctx.createGain();
+    this.band.gain.value = 0;
+    // Many worlds can play at once; this keeps the loudest moments from crackling.
+    const limit = ctx.createDynamicsCompressor();
+    limit.threshold.value = -16;
+    limit.ratio.value = 5;
+    this.band.connect(limit);
+    // The worlds are what there is to hear, so they stand well clear of the ambience.
+    const lift = ctx.createGain();
+    lift.gain.value = 2;
+    limit.connect(lift).connect(this.master);
+    const echo = ctx.createGain();
+    echo.gain.value = 0.55;
+    lift.connect(echo).connect(this.wet);
     this.startAmbience();
     this.sync();
     useSettings.subscribe(() => this.sync());
@@ -44,7 +65,8 @@ class SoundEngine {
 
   private sync() {
     if (!this.ctx) return;
-    const { soundOn, volume } = useSettings.getState();
+    const { soundOn, volume, music } = useSettings.getState();
+    this.band?.gain.setTargetAtTime(music ? 1 : 0, this.ctx.currentTime, music ? 0.2 : 0.5);
     this.master.gain.setTargetAtTime(soundOn ? volume * volume * 0.9 : 0, this.ctx.currentTime, 0.35);
     if (soundOn) void this.ctx.resume();
   }
@@ -90,7 +112,8 @@ class SoundEngine {
       }
     const notes = [392, 440, 523.3, 587.3, 659.3, 784];
     const drift = () => {
-      if (useSettings.getState().soundOn && ctx.state === 'running')
+      // The worlds need no help once they are playing for themselves.
+      if (useSettings.getState().soundOn && !useSettings.getState().music && ctx.state === 'running')
         this.tone(notes[Math.floor(Math.random() * notes.length)]!, 0, 3.5, 0.022);
       this.timer = setTimeout(drift, 5000 + Math.random() * 8000);
     };
@@ -113,6 +136,54 @@ class SoundEngine {
     g.connect(this.wet);
     o.start(t);
     o.stop(t + length + 0.05);
+  }
+
+  /** A note from a world: a step of the scale they share, how loud, and how far to the left (-1) or right (1). */
+  play(instrument: Instrument, step: number, level: number, pan = 0, always = false) {
+    const { ctx, band } = this;
+    if (!ctx || !band || ctx.state !== 'running' || !useSettings.getState().soundOn || level < 0.004 || this.playing > 48) return;
+    // One recording serves the notes around it, a little faster or slower.
+    const near = Math.floor(step / 5) * 5 + 2;
+    const key = `${instrument} ${near}`;
+    let buffer = this.notes.get(key);
+    if (!buffer) {
+      const samples = pluck(instrument, hertz(near), ctx.sampleRate);
+      buffer = ctx.createBuffer(1, samples.length, ctx.sampleRate);
+      buffer.getChannelData(0).set(samples);
+      this.notes.set(key, buffer);
+    }
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    source.playbackRate.value = hertz(step) / hertz(near);
+    const gain = ctx.createGain();
+    gain.gain.value = level;
+    source.connect(gain);
+    let out: AudioNode = gain;
+    if (ctx.createStereoPanner) {
+      const side = ctx.createStereoPanner();
+      side.pan.value = Math.max(-0.8, Math.min(0.8, pan));
+      out = gain.connect(side);
+    }
+    out.connect(always ? this.master : band);
+    if (always) out.connect(this.wet);
+    this.playing++;
+    source.onended = () => { this.playing--; source.disconnect(); gain.disconnect(); out.disconnect(); };
+    source.start();
+  }
+
+  /** Two worlds falling into step: one note, and the same note an octave up. */
+  inStep() {
+    this.play('bell', 13, 0.1, 0, true);
+    this.tone(hertz(18), 0.09, 2.2, 0.06);
+  }
+
+  /** A pattern closing. A `grand` one opens out for much longer. */
+  heart(grand: boolean) {
+    (grand ? [5, 10, 13, 15, 17, 20, 22, 25] : [10, 13, 15, 18, 20]).forEach((step, i) => {
+      this.tone(hertz(step), i * (grand ? 0.16 : 0.11), grand ? 6 : 3.4, 0.075 - i * 0.005);
+      this.tone(hertz(step) * 2, i * (grand ? 0.16 : 0.11) + 0.03, 2.4, 0.014);
+    });
+    if (grand) [0, 3, 5].forEach((step) => this.tone(hertz(step), 0, 8, 0.11, 'triangle'));
   }
 
   private static(): AudioBufferSourceNode {

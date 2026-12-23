@@ -4,7 +4,7 @@
  */
 import type { EnvironmentState, Planet, PlanetType } from '../types/planet';
 import { clamp } from '../utils/math';
-import { isGiant } from './planetFactory';
+import { hasGround, isGiant } from './planetFactory';
 
 /** Comfortable surface range in °C, carried over from the original game. */
 export const LIFE_MIN_C = 0;
@@ -39,7 +39,7 @@ export function habitableZone(atmosphere = 0.45, warmth = 1) {
 export const isTemperate = (celsius: number) => celsius >= LIFE_MIN_C && celsius <= LIFE_MAX_C;
 
 const TYPE_SCORE: Record<PlanetType, number> = {
-  rocky: 8, ocean: 10, bloom: 10, lantern: 10, ice: 6, aurora: 8, dwarf: 4,
+  rocky: 8, ocean: 10, bloom: 10, lantern: 10, ice: 6, aurora: 8, dwarf: 4, crystal: 0,
   gas: 0, 'hot-jupiter': 0, 'super-saturn': 0, 'ice-giant': 0, pearl: 0,
 };
 
@@ -53,7 +53,7 @@ export function habitabilityScore(p: Planet, warmth = 1): number {
   const steadiness = 10 * p.stability * clamp(1 - p.eccentricity / 0.7, 0, 1);
   let score = temperature + water + air + steadiness + TYPE_SCORE[p.type];
   if (!isTemperate(t)) score *= 0.55;
-  if (isGiant(p.type)) score *= 0.12;
+  if (!hasGround(p.type)) score *= 0.12;
   return Math.round(clamp(score, 0, 100));
 }
 
@@ -63,13 +63,14 @@ export function environmentState(p: Planet, warmth = 1): EnvironmentState {
   if (p.life > 0.01) return 'life-detected';
   if (t > LIFE_MAX_C) return 'too-hot';
   if (t < LIFE_MIN_C) return p.water > 0.1 || p.type === 'ice' ? 'frozen' : 'too-cold';
-  if (isGiant(p.type)) return 'barren';
+  if (!hasGround(p.type)) return 'barren';
   if (p.water >= MIN_WATER_FOR_LIFE && p.atmosphere >= MIN_AIR_FOR_LIFE) return 'habitable';
   return p.atmosphere >= MIN_AIR_FOR_LIFE ? 'potentially-habitable' : 'barren';
 }
 
-/** What to say about a world: giants have weather rather than a surface to describe. */
+/** What to say about a world: giants have weather rather than a surface to describe, and a crystal has only itself. */
 export function environmentNote(p: Planet, warmth = 1): string {
+  if (p.type === 'crystal') return 'One gem, all the way through. Touch it and it rings.';
   if (!isGiant(p.type)) {
     const state = environmentState(p, warmth);
     if (state === 'life-detected' && !isTemperate(surfaceTemperature(p, warmth))) return 'Life is struggling to hold on.';

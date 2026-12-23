@@ -7,7 +7,7 @@ import { clamp, damp, lerp } from '../utils/math';
 import { axialTilt } from './planetFactory';
 import { LINEUP_SECONDS, gather, lineupEase, standAt, trueRadius, type Lineup } from './sizes';
 import { DEFAULT_STAR, orbitSize, starRadius, type Star } from './stars';
-import { advancePhase, orbitOrientation, pointOnOrbit, solveKepler } from './orbitalPhysics';
+import { orbitOrientation, phaseStep, pointOnOrbit, solveKepler } from './orbitalPhysics';
 
 export interface Body {
   id: string;
@@ -20,6 +20,8 @@ export interface Body {
   /** Smoothed place in the line-up, once it has one. */
   spot: { x: number; y: number } | null;
   phase: number;
+  /** How far round it went in the last frame, in radians. */
+  turned: number;
   spin: number;
   /** Smoothed scene values, so edits glide rather than jump. */
   semiMajor: number;
@@ -48,8 +50,14 @@ export class SimulationRuntime {
   lined = 0;
   gathered = 0;
 
-  /** `dt` is simulation time; `realDt` drives visual smoothing even when paused. */
-  advance(planets: readonly Planet[], dt: number, realDt: number, star: Star = DEFAULT_STAR, comparing = false) {
+  /**
+   * `dt` is simulation time; `realDt` drives visual smoothing even when paused.
+   * `led` worlds go round by exactly this much instead, for a moment that sets their pace.
+   */
+  advance(
+    planets: readonly Planet[], dt: number, realDt: number, star: Star = DEFAULT_STAR, comparing = false,
+    led?: ReadonlyMap<string, number>,
+  ) {
     this.time += dt;
     this.lined = clamp(this.lined + ((comparing ? 1 : -1) * realDt) / LINEUP_SECONDS, 0, 1);
     this.gathered = lineupEase(this.lined);
@@ -61,7 +69,7 @@ export class SimulationRuntime {
       let b = this.bodies.get(p.id);
       if (!b) {
         b = {
-          id: p.id, x: 0, y: 0, z: 0, orbit: { x: 0, z: 0 }, spot: null, phase: p.phase, spin: 0, anomaly: 0,
+          id: p.id, x: 0, y: 0, z: 0, orbit: { x: 0, z: 0 }, spot: null, phase: p.phase, turned: 0, spin: 0, anomaly: 0,
           semiMajor: orbitSize(p, star), eccentricity: p.eccentricity,
           size: p.radius, radius: p.radius, ...tilt, omega: orbitOrientation(p.seed),
         };
@@ -72,7 +80,8 @@ export class SimulationRuntime {
       b.size = damp(b.size, p.radius, 6, realDt);
       b.lean = damp(b.lean, tilt.lean, 7, realDt);
       b.roll = damp(b.roll, tilt.roll, 7, realDt);
-      b.phase = advancePhase(b.phase, dt, p);
+      b.turned = led?.get(p.id) ?? phaseStep(dt, p);
+      b.phase = (b.phase + b.turned) % (Math.PI * 2);
       b.spin += dt * p.rotationSpeed;
       b.anomaly = solveKepler(b.phase, b.eccentricity);
       pointOnOrbit(b.semiMajor, b.eccentricity, b.omega, b.anomaly, b.orbit);

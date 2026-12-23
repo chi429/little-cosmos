@@ -1,6 +1,6 @@
 import { Check, ChevronDown, ChevronUp } from 'lucide-react';
 import { useState } from 'react';
-import { runMissionAction, startMission } from '../../app/actions';
+import { runMissionAction, startMission, tuneWorld } from '../../app/actions';
 import { focusPlanet } from '../../hooks/useFocusPlanet';
 import { useMissionStep } from '../../hooks/useMissionStep';
 import { nextMission } from '../../missions/catalog';
@@ -22,6 +22,7 @@ function StepAction({ compact }: { compact?: boolean }) {
   if (kind === 'add-moon' && !world) return null;
   if (kind === 'show-moons' && world && ((watching && selectedId === world.id) || !world.moons)) return null;
   if (kind === 'show-night' && night && selectedId === world?.id) return null;
+  if (kind === 'tune-world' && selectedId === world?.id) return null;
   // Once started, water, air and life take care of themselves.
   const check = { 'add-water': canAddWater, 'thicken-air': canThickenAir, 'seed-life': canSeedLife }[kind as string];
   if (check && world && !check(world, warmth).ok) return null;
@@ -141,7 +142,7 @@ export function MissionPanel() {
 
 /** One or two lines at the top of a phone, so the sky stays visible. */
 export function MissionStrip() {
-  const { def, index, status, objective, hint, fraction, planetId, highlight } = useMissionStep();
+  const { def, index, step, status, objective, hint, fraction, planetId, highlight } = useMissionStep();
   const setMode = useUniverse((s) => s.setMode);
   const selectedId = useUniverse((s) => s.selectedId);
   const sheet = useUi((s) => s.sheet);
@@ -176,7 +177,7 @@ export function MissionStrip() {
           <p className="mt-0.5 text-[13px] leading-snug text-soft" aria-live="polite">{hint}</p>
         </div>
         {needsInspector
-          ? <Button tone="primary" className="shrink-0 px-3.5 text-sm" onClick={() => { focusPlanet(planetId); useUi.getState().setSheet('half'); }}>{highlight === 'water' ? 'Adjust water' : 'Adjust orbit'}</Button>
+          ? <Button tone="primary" className="shrink-0 px-3.5 text-sm" onClick={() => { if (step?.partner) tuneWorld(planetId); else focusPlanet(planetId); useUi.getState().setSheet('half'); }}>{step?.partner ? step.action?.label : highlight === 'water' ? 'Adjust water' : 'Adjust orbit'}</Button>
           : <StepAction compact />}
       </div>
       {fraction !== undefined && fraction > 0 && <div className="mt-2 pr-1"><Progress value={fraction} /></div>}

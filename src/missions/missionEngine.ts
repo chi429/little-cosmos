@@ -6,7 +6,7 @@
 import type { Planet, PlanetType } from '../types/planet';
 
 export type MissionAction = 'create-world' | 'select-world' | 'add-water' | 'thicken-air' | 'seed-life' | 'show-moons' | 'cast-shadow' | 'show-night'
-  | 'add-moon' | 'open-camera';
+  | 'add-moon' | 'open-camera' | 'play-music' | 'tune-world';
 /** Something a mission gives that isn't a kind of world. */
 export type Gift = 'comets';
 export type ControlHighlight = 'distance' | 'eccentricity' | 'terraform' | 'water' | 'moons' | null;
@@ -38,6 +38,10 @@ export interface MissionStep {
   progress?: (ctx: MissionContext) => number;
   action?: { kind: MissionAction; label: string };
   highlight?: ControlHighlight;
+  /** The world this step is about, when it isn't the mission's main one. */
+  about?: string;
+  /** A world this one is to be brought into time with. It catches from further off. */
+  partner?: { id: string; side: 'inside' | 'outside' };
   /** The range to aim for on the highlighted slider. */
   target?: (ctx: MissionContext) => readonly [number, number];
   /** Can be done while time is paused. */
@@ -55,11 +59,15 @@ export interface MissionDefinition {
   beginLabel: string;
   /** Mission that has to be finished first. */
   requires?: string;
-  /** The world this mission is about, placed to suit the star's warmth. */
-  createWorld: (warmth: number) => Planet;
+  /** The mission's worlds, placed to suit the star's warmth and whatever is there already. */
+  createWorlds: (warmth: number, planets: readonly Planet[]) => Planet[];
+  /** The one it is mostly about, if that isn't the first. */
+  mainWorld?: string;
   steps: MissionStep[];
   rewards: { unlocks: PlanetType[]; gift?: Gift; discovery: string };
   completion: { title: string; body: string; after: string };
+  /** Its ending is about the whole system, so the view stays where it is. */
+  wide?: boolean;
 }
 
 export const createProgress = (missionId: string): MissionProgress => ({

@@ -7,7 +7,7 @@ import type { Planet } from '../types/planet';
 import { clamp, smoothstep } from '../utils/math';
 import { boil } from './comets';
 import type { Point } from './moons';
-import { isGiant } from './planetFactory';
+import { hasGround } from './planetFactory';
 
 export type VisitorKind = 'comet' | 'meteors' | 'lost-world';
 export const VISIT_SECONDS: Record<VisitorKind, number> = { comet: 95, meteors: 50, 'lost-world': 105 };
@@ -66,7 +66,7 @@ const driftAt = ({ middle, along }: DriftPath, share: number) => add(middle, alo
 
 /** Where shooting stars can be seen: under real sky, on a world with ground to watch from. The chosen world comes first. */
 export function skyFor(planets: readonly Planet[], selectedId: string | null): string | null {
-  const able = planets.filter((p) => !isGiant(p.type) && p.atmosphere >= AIR_FOR_METEORS);
+  const able = planets.filter((p) => hasGround(p.type) && p.atmosphere >= AIR_FOR_METEORS);
   return (able.find((p) => p.id === selectedId) ?? [...able].sort((a, b) => b.life - a.life || b.atmosphere - a.atmosphere)[0])?.id ?? null;
 }
 

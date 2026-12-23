@@ -16,15 +16,17 @@ export function useMissionStep() {
     const ctx = { planets, selectedId, progress, warmth };
     const index = currentStepIndex(def, ctx);
     const step = def.steps[index];
+    const worldId = step?.about ?? progress.planetId;
     const active = mode === 'discovery' && progress.status === 'active';
     return {
-      def, index, step, status: progress.status, planetId: progress.planetId,
+      def, index, step, status: progress.status, planetId: worldId,
       objective: typeof step?.objective === 'function' ? step.objective(ctx) : step?.objective,
       hint: step?.hint(ctx) ?? '',
       fraction: step?.progress?.(ctx),
       highlight: active ? (step?.highlight ?? null) : null,
       target: active ? step?.target?.(ctx) : undefined,
-      world: planets.find((p) => p.id === progress.planetId) ?? null,
+      partner: active ? step?.partner : undefined,
+      world: planets.find((p) => p.id === worldId) ?? null,
     };
   }, [progress, planets, selectedId, mode, warmth]);
 }

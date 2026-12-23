@@ -9,6 +9,8 @@ import { supportsLife } from '../../simulation/terraforming';
 import { MAX_BANDS, ringBands, ringEdges, ringFill } from '../../simulation/rings';
 import { flash, heat, showing, spread, winding, type Wreck } from '../../simulation/wreck';
 import { sharedUniforms } from '../shared';
+import { FACES, facesOf } from '../../simulation/crystal';
+import { CRYSTAL_FRAGMENT, CRYSTAL_VERTEX } from '../../shaders/crystal';
 import { GAS_FRAGMENT, PLANET_VERTEX, SOLID_FRAGMENT, SOLID_VERTEX } from '../../shaders/planet';
 import type { LandKind, Planet, PlanetType } from '../../types/planet';
 import { clamp, damp, smoothstep } from '../../utils/math';
@@ -102,12 +104,23 @@ export const createSurfaceUniforms = (p: Planet, warmth: number) => ({
 });
 export type SurfaceUniforms = ReturnType<typeof createSurfaceUniforms>;
 
-export const createSurfaceMaterial = (p: Planet, uniforms: SurfaceUniforms) =>
-  new THREE.ShaderMaterial({
-    vertexShader: isGiant(p.type) ? PLANET_VERTEX : SOLID_VERTEX,
-    fragmentShader: isGiant(p.type) ? GAS_FRAGMENT : SOLID_FRAGMENT,
-    uniforms,
-  });
+/** What a world is made of decides how it is drawn. */
+export type Family = 'gas' | 'solid' | 'crystal';
+export const familyOf = (type: PlanetType): Family => (isGiant(type) ? 'gas' : type === 'crystal' ? 'crystal' : 'solid');
+
+const SHADERS: Record<Family, readonly [string, string]> = {
+  gas: [PLANET_VERTEX, GAS_FRAGMENT], solid: [SOLID_VERTEX, SOLID_FRAGMENT], crystal: [CRYSTAL_VERTEX, CRYSTAL_FRAGMENT],
+};
+export function createSurfaceMaterial(p: Planet, surface: SurfaceUniforms) {
+  const family = familyOf(p.type);
+  const [vertexShader, fragmentShader] = SHADERS[family];
+  const uniforms = family !== 'crystal' ? surface : {
+    ...surface,
+    uFaces: { value: facesOf(p.seed).map((f) => new THREE.Vector4(f.x, f.y, f.z, f.d)) },
+    uLit: { value: Array.from({ length: FACES }, () => 0) },
+  };
+  return new THREE.ShaderMaterial({ vertexShader, fragmentShader, uniforms });
+}
 
 /**
  * Ease every visual property towards the simulated one. `land` is the terrain
@@ -216,6 +229,7 @@ export function airColor(p: Planet, out: THREE.Color, warmth: number) {
   if (p.type === 'hot-jupiter' && t > 45) return out.set('#ff7a3c');
   if (p.type === 'ice-giant') return out.set(p.color).lerp(target.set('#a8e6ff'), 0.5);
   if (p.type === 'pearl') return out.set(p.color).lerp(target.set('#e2ccff'), 0.6);
+  if (p.type === 'crystal') return out.set(p.color).lerp(target.set('#ffffff'), 0.25);
   if (isGiant(p.type)) return out.set(p.color).lerp(target.set('#ffdfae'), 0.5);
   if (t > 60) return out.set('#ff9a5c');
   if (icy(p)) return out.set('#a9dcff').lerp(target.set('#6ff0c0'), auroraStrength(p) * 0.75);
