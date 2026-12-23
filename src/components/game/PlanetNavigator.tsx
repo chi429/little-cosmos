@@ -27,7 +27,7 @@ export function PlanetNavigator({ compact }: { compact?: boolean }) {
 
   return (
     <nav aria-label="Planets" className="flex min-w-0 items-stretch">
-      <ul ref={list} className="no-bar flex min-w-0 touch-pan-x overflow-x-auto overscroll-x-contain p-1.5">
+      <ul ref={list} className="no-bar flex min-w-0 touch-pan-x gap-1.5 overflow-x-auto overscroll-x-contain p-1.5">
         <li data-id="star">
           <button
             type="button"

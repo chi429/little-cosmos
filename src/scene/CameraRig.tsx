@@ -82,6 +82,13 @@ export function CameraRig() {
   const shift = useRef({ x: 0, y: 0 });
   const target = useRef(new THREE.Vector3());
   const offset = useRef(new THREE.Vector3());
+  /** Default overview distance the current view was framed for. */
+  const framed = useRef(0);
+  /** How much closer or further the camera still has to glide after a resize. */
+  const rescale = useRef(1);
+
+  /** Default distance for looking at the star or the whole system. */
+  const overview = () => (useUi.getState().view === 'star' ? starDistance : systemDistance)(size.width, size.height);
 
   const start = (seconds: number) => {
     const c = controls.current;
@@ -92,6 +99,7 @@ export function CameraRig() {
     // A world created this instant has no position yet; go as soon as it does.
     waiting.current = view === 'planet' && !!selectedId && !b;
     if (waiting.current) return;
+    rescale.current = 1;
     const from = new THREE.Spherical().setFromVector3(camera.position.clone().sub(c.target));
     let to: THREE.Spherical;
     if (b) {
@@ -117,7 +125,8 @@ export function CameraRig() {
       const fit = (reach * size.height) / (free * 0.86 * Math.tan((FOV * Math.PI) / 360));
       to = new THREE.Spherical().setFromVector3(offset.multiplyScalar(Math.min(fit, 70)));
     } else {
-      to = new THREE.Spherical((view === 'star' ? starDistance : systemDistance)(size.width, size.height), 1.1, from.theta);
+      framed.current = overview();
+      to = new THREE.Spherical(framed.current, 1.1, from.theta);
     }
     // Take the short way round, and never swing far while there is something to watch.
     const swing = shortest(to.theta - from.theta);
@@ -127,6 +136,13 @@ export function CameraRig() {
     if (b && riding) fromTarget.sub(new THREE.Vector3(b.x, 0, b.z));
     move.current = { t: 0, seconds, fromTarget, from, to, planetId: b ? selectedId : null, bearing: b ? bearingOf(b) : 0, riding };
     last.current = null;
+  };
+
+  /** Fit the space there is now, keeping the angle and zoom the player chose. */
+  const reframe = () => {
+    const fit = overview();
+    if (framed.current) rescale.current *= fit / framed.current;
+    framed.current = fit;
   };
 
   const nonce = useUi((s) => s.viewNonce);
@@ -149,11 +165,17 @@ export function CameraRig() {
     if (spectacle || seen.current) { if (useUi.getState().view === 'planet') start(spectacle ? 6 : 1.8); }
     seen.current = spectacle;
   }, [spectacle]); // eslint-disable-line
-  // Reframe the overview when the free space or the number of worlds changes.
+  // Step back to the overview when the number of worlds changes.
   useEffect(() => {
     if (useUi.getState().view !== 'planet') start(1.2);
     else if (move.current) start(1.7);
-  }, [size.width, size.height, count, insets]); // eslint-disable-line
+  }, [count]); // eslint-disable-line
+  // When the free space changes, a flight sets off again for the right place, but a resting camera must not:
+  // the rise in a flight would make the whole system bounce on every resize.
+  useEffect(() => {
+    if (move.current) start(useUi.getState().view === 'planet' ? 1.7 : 1.2);
+    else if (useUi.getState().view !== 'planet') reframe();
+  }, [size.width, size.height, insets]); // eslint-disable-line
   useEffect(() => { if (useUi.getState().view === 'system') start(1.2); }, [reach]); // eslint-disable-line
 
   useFrame((_, rawDt) => {
@@ -204,6 +226,10 @@ export function CameraRig() {
         }
         last.current = { id: b.id, x: b.x, z: b.z };
       }
+    } else if (Math.abs(rescale.current - 1) > 1e-4) {
+      const step = Math.pow(rescale.current, 1 - Math.exp(-7 * dt));
+      camera.position.sub(c.target).multiplyScalar(step).add(c.target);
+      rescale.current /= step;
     }
     c.enabled = !move.current;
     c.autoRotate = cinematic;

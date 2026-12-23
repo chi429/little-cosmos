@@ -55,6 +55,41 @@ test('dragging turns the camera without selecting anything', async ({ page }) =>
   expect(Math.hypot(after.x - before.x, after.y - before.y)).toBeLessThan(6);
 });
 
+test('resizing the window keeps the view the player chose, without a bounce', async ({ page }) => {
+  await enter(page, 'free');
+  await page.getByRole('button', { name: 'Pause time' }).click();
+  await page.waitForTimeout(3000);
+  const settle = async () => {
+    let at = await locate(page, 'Maris');
+    await expect(async () => {
+      const last = at;
+      await page.waitForTimeout(400);
+      at = await locate(page, 'Maris');
+      expect(at).toEqual(last);
+    }).toPass({ timeout: 15_000 });
+    return at;
+  };
+  // Tip the camera up and move in, so the view is no longer the default one.
+  await page.mouse.move(640, 200);
+  await page.mouse.down();
+  await page.mouse.move(640, 260, { steps: 8 });
+  await page.mouse.up();
+  await page.mouse.wheel(0, -200);
+  const before = await settle();
+  await page.setViewportSize({ width: 1290, height: 800 });
+  for (let i = 0; i < 15; i++) {
+    const now = await locate(page, 'Maris');
+    expect(Math.hypot(now.x - before.x, now.y - before.y)).toBeLessThan(8); // the middle moves by 5
+    await page.waitForTimeout(100);
+  }
+  // Much narrower and back again ends where it began.
+  await page.setViewportSize({ width: 960, height: 800 });
+  await settle();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const after = await settle();
+  expect(Math.hypot(after.x - before.x, after.y - before.y)).toBeLessThan(4);
+});
+
 test('create, customise, rename and delete a world', async ({ page }) => {
   const clean = watchErrors(page);
   await enter(page, 'free');
