@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { BAKE_GAS, BAKE_NEBULA, BAKE_SOLID, BAKE_VERTEX } from '../shaders/bake';
+import { BAKE_CLOUD } from '../shaders/cloud';
 import type { LandKind, Landscape } from '../types/planet';
 
-const FRAGMENTS = { solid: BAKE_SOLID, gas: BAKE_GAS, nebula: BAKE_NEBULA };
+const FRAGMENTS = { solid: BAKE_SOLID, gas: BAKE_GAS, nebula: BAKE_NEBULA, cloud: BAKE_CLOUD };
 export type BakeKind = keyof typeof FRAGMENTS;
 
 const box = new THREE.BoxGeometry(2, 2, 2);

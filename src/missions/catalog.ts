@@ -5,6 +5,7 @@ import { firstLife } from './firstLife';
 import { frozenFrontier } from './frozenFrontier';
 import type { Gift, MissionDefinition, MissionProgress } from './missionEngine';
 import { oceanOfLife } from './oceanOfLife';
+import { redGiant } from './redGiant';
 import { ringMaker } from './ringMaker';
 import { stableSystem } from './stableSystem';
 import { twoMoons } from './twoMoons';
@@ -17,6 +18,7 @@ export const MISSIONS: Record<string, MissionDefinition> = {
   [oceanOfLife.id]: oceanOfLife,
   [twoMoons.id]: twoMoons,
   [stableSystem.id]: stableSystem,
+  [redGiant.id]: redGiant,
 };
 
 export const isAvailable = (m: MissionDefinition, completed: readonly string[]) =>
@@ -39,10 +41,6 @@ export const giftFrom = (gift: Gift) => Object.values(MISSIONS).find((m) => m.re
 /** Who this world is to be brought into time with, for as long as the mission that asks for it is being played. */
 export const partnerWanted = (mode: string, { missionId, status }: MissionProgress, id: string) =>
   mode === 'discovery' && status === 'active' ? MISSIONS[missionId]?.steps.find((s) => s.about === id)?.partner : undefined;
-
-export const UPCOMING_MISSIONS = [
-  'The Red Giant',
-] as const;
 
 export interface Achievement {
   id: string;

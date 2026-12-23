@@ -21,7 +21,7 @@ const m = () => useMissions.getState();
 const evaluate = () => m().evaluate(u().planets, u().selectedId, true, currentWarmth());
 const step = () => {
   const def = MISSIONS[m().progress.missionId]!;
-  return def.steps[currentStepIndex(def, { planets: u().planets, selectedId: u().selectedId, progress: m().progress, warmth: currentWarmth() })]?.id;
+  return def.steps[currentStepIndex(def, { planets: u().planets, selectedId: u().selectedId, progress: m().progress, warmth: currentWarmth(), star: u().star })]?.id;
 };
 const wait = (seconds: number) => {
   for (let t = 0; t < seconds; t += 0.1) {
@@ -198,7 +198,7 @@ describe('both missions', () => {
 
     const eira = begin('frozen-frontier');
     const { steps } = MISSIONS['frozen-frontier']!;
-    const ctx = { planets: u().planets, selectedId: eira, progress: m().progress, warmth };
+    const ctx = { planets: u().planets, selectedId: eira, progress: m().progress, warmth, star: u().star };
     const [near, far] = steps.find((s) => s.id === 'orbit')!.target!(ctx);
     // The goal is somewhere the slider can reach, and wide enough to hit.
     const scale = missionScale(warmth) ?? DISTANCE_SCALE;
@@ -322,7 +322,7 @@ describe('Ocean of Life', () => {
     u().updatePlanet(id, { water: 0.86, waterTarget: 0.86 });
     u().seedLife(id);
     const light = MISSIONS['ocean-of-life']!.steps.find((s) => s.id === 'light')!;
-    const read = () => light.progress!({ planets: u().planets, selectedId: id, progress: m().progress, warmth: currentWarmth() });
+    const read = () => light.progress!({ planets: u().planets, selectedId: id, progress: m().progress, warmth: currentWarmth(), star: u().star });
     const seen = [read()];
     while (step() !== 'glow' && seen.length < 100) {
       wait(1);

@@ -4,6 +4,7 @@ import { firstLife } from '../missions/firstLife';
 import {
   createProgress, evaluateMission, type MissionProgress,
 } from '../missions/missionEngine';
+import { DEFAULT_STAR, type Star } from '../simulation/stars';
 import type { Planet, PlanetType } from '../types/planet';
 
 export const STARTER_TYPES: PlanetType[] = [
@@ -28,7 +29,7 @@ interface MissionState extends MissionSnapshot {
   /** Something the player has seen happen, for the list of discoveries. */
   discover: (id: string) => void;
   /** Re-check conditions. Returns what was newly earned. */
-  evaluate: (planets: readonly Planet[], selectedId: string | null, inMission: boolean, warmth?: number) => {
+  evaluate: (planets: readonly Planet[], selectedId: string | null, inMission: boolean, warmth?: number, star?: Star) => {
     completedMission: string | null;
     achievements: string[];
   };
@@ -57,14 +58,14 @@ export const useMissions = create<MissionState>()((set, get) => ({
   mark: (flag) =>
     set((s) => (s.progress.flags.includes(flag) ? s : { progress: { ...s.progress, flags: [...s.progress.flags, flag] } })),
   discover: (id) => set((s) => (s.discoveries.includes(id) ? s : { discoveries: [...s.discoveries, id] })),
-  evaluate: (planets, selectedId, inMission, warmth = 1) => {
+  evaluate: (planets, selectedId, inMission, warmth = 1, star = DEFAULT_STAR) => {
     const s = get();
     const def = MISSIONS[s.progress.missionId];
     let completedMission: string | null = null;
     const patch: Partial<MissionSnapshot> = {};
 
     if (def && inMission) {
-      const progress = evaluateMission(def, { planets, selectedId, progress: s.progress, warmth });
+      const progress = evaluateMission(def, { planets, selectedId, progress: s.progress, warmth, star });
       if (progress !== s.progress) {
         patch.progress = progress;
         if (progress.status === 'complete') {

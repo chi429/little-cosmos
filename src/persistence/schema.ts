@@ -7,6 +7,7 @@ import {
 import { BRUSH_LIMITS, MAX_PATH, MAX_POINTS, TOOLS } from '../simulation/sculpt';
 import { NOTES_PER_LAP, TUNE_RANGE, VOICES } from '../simulation/music';
 import { MAX_BANDS } from '../simulation/rings';
+import { PLAIN_SKY, SKY_TINTS, type NightSky, type SkyTint } from '../simulation/sky';
 import { STAR_INFO, createStar, heatStar, resizeStar, type Star, type StarType } from '../simulation/stars';
 import { STARTER_TYPES, type MissionSnapshot } from '../store/missionStore';
 import { SPEEDS, type UniverseSnapshot } from '../store/universeStore';
@@ -97,6 +98,11 @@ function parseStar(v: unknown): Star {
   const star = createStar(typeof s.type === 'string' && Object.hasOwn(STAR_INFO, s.type) ? (s.type as StarType) : 'yellow');
   const sized = resizeStar(star, num(s.size, star.size, [0, Infinity]));
   return typeof s.warmth === 'number' && Number.isFinite(s.warmth) ? heatStar(sized, s.warmth) : sized;
+}
+
+function parseSky(v: unknown): NightSky {
+  const s = isObj(v) ? v : {};
+  return { tint: typeof s.tint === 'string' && Object.hasOwn(SKY_TINTS, s.tint) ? (s.tint as SkyTint) : PLAIN_SKY.tint, cloud: bool(s.cloud, false) };
 }
 
 function parsePlanet(raw: unknown, index: number): Planet {
@@ -219,6 +225,7 @@ export function parseSave(input: unknown): SaveFile {
       name: text(u.name, 'Unnamed system', 40),
       mode: u.mode === 'free' ? 'free' : 'discovery',
       star: parseStar(u.star),
+      sky: parseSky(u.sky),
       planets,
       belts: parseBelts(u.belts, new Set(ids)),
       paused: bool(u.paused, false),

@@ -1,12 +1,16 @@
 import { Canvas, addAfterEffect, useFrame, useThree } from '@react-three/fiber';
 import { useCallback, useEffect, useState } from 'react';
 import * as THREE from 'three';
-import { endHearts } from '../app/actions';
+import { endHearts, followAgeing } from '../app/actions';
 import { usePageVisible } from '../hooks/usePageVisible';
+import { carryingStep } from '../missions/redGiant';
+import { ageing } from '../simulation/ageing';
+import { carrier } from '../simulation/carrying';
 import { eclipses } from '../simulation/eclipse';
 import { firstLights } from '../simulation/firstLights';
 import { hearts } from '../simulation/hearts';
 import { runtime } from '../simulation/runtime';
+import { useMissions } from '../store/missionStore';
 import { useIsLowQuality } from '../store/settingsStore';
 import { useUi } from '../store/uiStore';
 import { useUniverse } from '../store/universeStore';
@@ -17,6 +21,7 @@ import { LabelProjector } from './Labels';
 import { Belts } from './belts/Belts';
 import { Bursts } from './effects/Bursts';
 import { CometHandling } from './effects/CometHandling';
+import { LastBreath } from './effects/LastBreath';
 import { Music } from './effects/Music';
 import { PostEffects } from './effects/PostEffects';
 import { SelectionMarker } from './effects/SelectionMarker';
@@ -24,6 +29,7 @@ import { Visitors } from './effects/Visitors';
 import { Wreck } from './effects/Wreck';
 import { HabitableZone, MissionGoal } from './orbits/HabitableZone';
 import { ZoneGrip } from './orbits/ZoneGrip';
+import { Carrying } from './orbits/Carrying';
 import { Orbit } from './orbits/Orbit';
 import { EclipseHandling } from './planets/EclipseHandling';
 import { MoonHandling } from './planets/MoonHandling';
@@ -52,15 +58,21 @@ function Clock() {
   const [climate] = useState({ due: 0, since: 0 });
   useFrame((_, raw) => {
     const real = Math.min(raw, 0.1);
-    const { planets, paused, speed, star, tick } = useUniverse.getState();
+    if (ageing.current) followAgeing(ageing.advance(real));
+    else ageing.share = null;
+    const { planets, paused, speed, star, mode, tick } = useUniverse.getState();
     const lighting = firstLights.current?.planetId;
     const { photo, sculpting, view, realSizes } = useUi.getState();
-    const pace = lighting ? firstLights.slow(planets.find((p) => p.id === lighting), speed) : eclipses.slow(photo || sculpting ? Math.min(speed, CAREFUL_PACE) : speed, real);
+    // Nobody has to hurry while their star grows old: time all but stops, and the climate holds its breath.
+    const waiting = !!ageing.current || carryingStep({ mode }, useMissions.getState().progress) !== null;
+    ageing.sheltering = waiting;
+    const pace = lighting ? firstLights.slow(planets.find((p) => p.id === lighting), speed) : eclipses.slow(photo || sculpting || waiting ? Math.min(speed, CAREFUL_PACE) : speed, real);
     const dt = paused ? 0 : real * pace;
     sharedUniforms.uTime.value += real * (paused ? 0.15 : 1);
     if (hearts.advance(real)) endHearts();
-    runtime.advance(planets, dt, real, star, view === 'sizes', hearts.led, realSizes);
-    climate.due += dt;
+    carrier.advance(planets, runtime.bodies, dt, real);
+    runtime.advance(planets, dt, real, star, view === 'sizes', hearts.current ? hearts.led : carrier.led, realSizes);
+    climate.due += waiting ? 0 : dt;
     climate.since += real;
     if (climate.due >= CLIMATE_STEP && climate.since >= CLIMATE_STEP) {
       tick(climate.due);
@@ -135,6 +147,7 @@ export function UniverseCanvas({ onLost }: { onLost: () => void }) {
         <CrystalHandling />
         <Moons />
         <Wreck />
+        <LastBreath />
         <Visitors />
         <Belts />
         <HabitableZone /><MissionGoal />
@@ -142,6 +155,7 @@ export function UniverseCanvas({ onLost }: { onLost: () => void }) {
         <Bursts />
         <LabelProjector />
         <ZoneGrip />
+        <Carrying />
         <PortraitRenderer />
         {!low && <PostEffects />}
         <Exposure />

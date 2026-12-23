@@ -5,6 +5,7 @@ import { focusStar } from '../../hooks/useFocusPlanet';
 import {
   BEAM_FRAGMENT, BEAM_VERTEX, CORONA_FRAGMENT, CORONA_VERTEX, STAR_FRAGMENT, STAR_VERTEX,
 } from '../../shaders/space';
+import { ageing } from '../../simulation/ageing';
 import { runtime } from '../../simulation/runtime';
 import { STAR_ID, standAt, trueStarRadius } from '../../simulation/sizes';
 import { ownWarmth, starWarmth } from '../../simulation/stars';
@@ -57,23 +58,25 @@ export function Star() {
     const { star } = useUniverse.getState();
     const { type } = star;
     const look = STAR_LOOKS[type];
-    const k = 1 - Math.exp(-3 * dt);
+    // One that is growing old changes far more slowly than one that has been swapped.
+    const k = ageing.share ?? 1 - Math.exp(-3 * dt);
     // At its real size it fills so much of the view that its glow would wash out everything, itself included.
     const dim = low ? 1 : lerp(1, 0.5, runtime.real);
     for (const c of COLOURS) u[c].value.lerp(goal.setRGB(...look[c]).multiplyScalar(dim), k);
     sharedUniforms.uSun.value.lerp(goal.setRGB(...look.light), k);
-    u.uSpots.value = damp(u.uSpots.value, look.spots, 3, dt);
-    u.uGrain.value = damp(u.uGrain.value, look.grain, 3, dt);
+    u.uSpots.value = lerp(u.uSpots.value, look.spots, k);
+    u.uGrain.value = lerp(u.uGrain.value, look.grain, k);
     u.uBeam.value = damp(u.uBeam.value, type === 'pulsar' ? 1 : 0, 3, dt);
     const perPixel = (2 * camera.position.length() * Math.tan(((camera as THREE.PerspectiveCamera).fov * Math.PI) / 360)) / size.height;
     // A dead star at its real size would be too small to see, so it stays a point of light.
-    const r = Math.max(runtime.starRadius, perPixel * 2.4 * runtime.real);
+    const r = Math.max(runtime.starRadius * (1 + ageing.throb), perPixel * 2.4 * runtime.real);
     u.uStar.value = r;
     // Small stars keep a halo wide enough to notice from afar.
-    fierce.current = damp(fierce.current, clamp(Math.log10(starWarmth(star) / ownWarmth(star)), -2, 4.5), 3, dt);
+    fierce.current = damp(fierce.current, ageing.current ? 0 : clamp(Math.log10(starWarmth(star) / ownWarmth(star)), -2, 4.5), 3, dt);
     u.uSize.value = (r * 17 + Math.max(0, 1.6 - r) * 9) * (1 + Math.max(0, fierce.current) * 0.12);
     // Without bloom, the corona carries the glow alone.
-    u.uStrength.value = (low ? 1.25 : 0.85) * lerp(1, 0.7, runtime.real) * (1 + fierce.current * (fierce.current > 0 ? 0.2 : 0.25));
+    // It steps back for the cloud, or the two together would be blinding.
+    u.uStrength.value = (low ? 1.25 : 0.85) * (1 - ageing.glowing * (low ? 0.5 : 0.15)) * lerp(1, 0.7, runtime.real) * (1 + fierce.current * (fierce.current > 0 ? 0.2 : 0.25));
     body.current?.scale.setScalar(r);
     if (beams.current) {
       beams.current.visible = u.uBeam.value > 0.01;

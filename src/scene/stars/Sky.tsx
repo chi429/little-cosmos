@@ -2,11 +2,17 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { SKY_FRAGMENT, SKY_VERTEX, STARS_FRAGMENT, STARS_VERTEX } from '../../shaders/space';
+import { ageing } from '../../simulation/ageing';
+import { SKY_TINTS } from '../../simulation/sky';
+import { useMissions } from '../../store/missionStore';
 import { useIsLowQuality } from '../../store/settingsStore';
-import { seeded } from '../../utils/math';
+import { useUniverse } from '../../store/universeStore';
+import { damp, seeded } from '../../utils/math';
 import { bakeCubemap } from '../bakeCubemap';
 import { sharedUniforms, sphereLow } from '../shared';
+import { cloudSky, paintCloud } from './cloudSky';
 
+const goal = new THREE.Color();
 const PALETTE = ['#ffffff', '#cfdcff', '#aac4ff', '#fff0d6', '#ffd9ae', '#ffc4a0'].map((c) => new THREE.Color(c));
 
 /** Stars at several depths, denser along the nebula's band. */
@@ -57,7 +63,11 @@ export function Sky() {
       }),
       dome: new THREE.ShaderMaterial({
         vertexShader: SKY_VERTEX, fragmentShader: SKY_FRAGMENT,
-        uniforms: { uMap: { value: null } }, side: THREE.BackSide, depthWrite: false,
+        uniforms: {
+          uMap: { value: null }, uCloudMap: { value: null }, uCloud: { value: 0 }, uTinted: { value: 0 },
+          uMain: { value: new THREE.Color() }, uAccent: { value: new THREE.Color() },
+        },
+        side: THREE.BackSide, depthWrite: false,
       }),
     }),
     [],
@@ -76,12 +86,47 @@ export function Sky() {
     dome.uniforms.uMap!.value = map.texture;
     return () => map.dispose();
   }, [gl, low, dome]);
+  // The cloud has a map of its own, painted in good time while its star is still young.
+  const cloudy = useUniverse((s) => s.sky.cloud);
+  const wanted = useMissions((s) => s.progress.missionId === 'red-giant' && s.progress.status === 'active') || cloudy;
+  const painting = useRef<ReturnType<typeof paintCloud> | null>(null);
+  useEffect(() => {
+    if (!wanted) return;
+    const p = paintCloud(gl, low ? 384 : 768);
+    painting.current = p;
+    return () => {
+      painting.current = null;
+      cloudSky.texture = null;
+      dome.uniforms.uCloudMap!.value = null;
+      p.target.dispose();
+    };
+  }, [gl, low, dome, wanted]);
   useEffect(() => () => layers.forEach((l) => l.dispose()), [layers]);
   useEffect(() => () => { points.dispose(); dome.dispose(); }, [points, dome]);
 
   // The dome travels with the camera; the star layers don't, which gives parallax.
-  useFrame(({ camera }) => {
+  const begun = useRef(false);
+  useFrame(({ camera }, dt) => {
     sky.current?.position.copy(camera.position);
+    if (painting.current?.step() && !cloudSky.texture) {
+      cloudSky.texture = painting.current.target.texture;
+      dome.uniforms.uCloudMap!.value = cloudSky.texture;
+    }
+    const u = dome.uniforms;
+    const { tint, cloud } = useUniverse.getState().sky;
+    const settling = ageing.settled;
+    const share = !cloudSky.texture ? 0 : settling === null ? (cloud ? 1 : 0) : Math.max(settling, cloud ? 1 : 0);
+    // Straight there the first time, so nobody sees the sky change as the game opens.
+    const k = begun.current ? 1 - Math.exp(-2.2 * Math.min(dt, 0.05)) : 1;
+    u.uCloud!.value = settling === null ? damp(u.uCloud!.value, share, begun.current ? 1.6 : 1e3, Math.min(dt, 0.05)) : share;
+    const { main, accent } = SKY_TINTS[tint];
+    if (tint !== 'midnight') {
+      const from = u.uTinted!.value < 0.01 ? 1 : k; // nothing of the old colour is showing
+      (u.uMain!.value as THREE.Color).lerp(goal.setRGB(...main), from);
+      (u.uAccent!.value as THREE.Color).lerp(goal.setRGB(...accent), from);
+    }
+    u.uTinted!.value += ((tint === 'midnight' ? 0 : 1) - u.uTinted!.value) * k;
+    begun.current = true;
     // A wide system needs a wider sky, or the nearest stars would drift in front of it.
     field.current?.scale.setScalar(Math.max(1, camera.position.length() / 105));
   });

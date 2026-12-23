@@ -39,6 +39,8 @@ interface UiState {
   tuningOrbit: boolean;
   /** The warm zone is being dragged in the scene, so the camera holds still. */
   holdingZone: boolean;
+  /** The living world being dragged after the warm zone, so the camera holds still for that too. */
+  carrying: string | null;
   /** The tilt control is being dragged; the scene shows the world's axis. */
   tuningTilt: boolean;
   /** Moon being restyled, oldest first; the camera steps back to show it. */
@@ -70,6 +72,7 @@ interface UiState {
   setRealSizes: (on: boolean) => void;
   setTuningOrbit: (on: boolean) => void;
   setHoldingZone: (on: boolean) => void;
+  setCarrying: (id: string | null) => void;
   setTuningTilt: (on: boolean) => void;
   setMoon: (moon: number | null) => void;
   setFalling: (moon: number | null) => void;
@@ -100,6 +103,7 @@ export const useUi = create<UiState>()((set) => ({
   realSizes: false,
   tuningOrbit: false,
   holdingZone: false,
+  carrying: null,
   tuningTilt: false,
   moon: null,
   falling: null,
@@ -121,6 +125,7 @@ export const useUi = create<UiState>()((set) => ({
   setRealSizes: (realSizes) => set({ realSizes }),
   setTuningOrbit: (tuningOrbit) => set({ tuningOrbit }),
   setHoldingZone: (holdingZone) => set({ holdingZone }),
+  setCarrying: (carrying) => set({ carrying }),
   setTuningTilt: (tuningTilt) => set({ tuningTilt }),
   setMoon: (moon) => set({ moon }),
   setFalling: (falling) => set({ falling }),

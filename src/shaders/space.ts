@@ -117,9 +117,12 @@ export const SKY_VERTEX = /* glsl */ `
 varying vec3 vDir;void main(){vDir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}
 `;
 export const SKY_FRAGMENT = /* glsl */ `
-precision highp float;varying vec3 vDir;uniform samplerCube uMap;
+precision highp float;varying vec3 vDir;uniform samplerCube uMap,uCloudMap;uniform float uCloud,uTinted;uniform vec3 uMain,uAccent;
 void main(){
   vec3 c=textureCube(uMap,normalize(vDir)).rgb;
+  if(uCloud>.001)c+=textureCube(uCloudMap,normalize(vDir)).rgb*uCloud;
+  // The sky is cool where it is faint and warm where it is bright, and each part can be given another colour.
+  if(uTinted>.001)c=mix(c,uMain*max(c.b-.45*c.r,0.)*1.08+uAccent*max(c.r-.18*c.b,0.)*1.25,uTinted);
   // Dither so the darkest gradients never band.
   float n=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
   c+=(n-.5)*.0016;

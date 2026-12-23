@@ -267,7 +267,7 @@ describe('the catch on the distance slider', () => {
 
 describe('A Stable Solar System', () => {
   const def = MISSIONS['stable-system']!;
-  const step = () => def.steps[currentStepIndex(def, { planets: u().planets, selectedId: u().selectedId, progress: m().progress, warmth: currentWarmth() })]?.id;
+  const step = () => def.steps[currentStepIndex(def, { planets: u().planets, selectedId: u().selectedId, progress: m().progress, warmth: currentWarmth(), star: u().star })]?.id;
   const evaluate = () => m().evaluate(u().planets, u().selectedId, true, currentWarmth());
   const find = (id: string) => u().planets.find((p) => p.id === id)!;
   const begin = () => {

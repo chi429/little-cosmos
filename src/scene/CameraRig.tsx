@@ -4,7 +4,11 @@ import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import type { OrbitControls as Controls } from 'three-stdlib';
 import { beltEdges } from '../simulation/belts';
+import { carryingStep } from '../missions/redGiant';
 import { liningUp } from '../missions/twoMoons';
+import { ageing } from '../simulation/ageing';
+import { isMild, living } from '../simulation/carrying';
+import { habitableZone } from '../simulation/habitability';
 import { MOON_LANES, TRIO, axialTilt, moonLook, moonOrbit, ringOuter, ringScale } from '../simulation/planetFactory';
 import { runtime } from '../simulation/runtime';
 import { LINEUP_POLAR, createLineup, exhibit, lineUp, realStarRadius, standAt, trueRadius, trueStarRadius } from '../simulation/sizes';
@@ -14,7 +18,7 @@ import { RISE_SECONDS, hearts } from '../simulation/hearts';
 import { LOST_WORLD_RADIUS, visitors } from '../simulation/visitors';
 import { wrecks } from '../simulation/wreck';
 import { auToScene } from '../simulation/orbitalPhysics';
-import { STAR_INFO, orbitRoom, orbitSize } from '../simulation/stars';
+import { STAR_INFO, orbitRoom, orbitSize, starWarmth } from '../simulation/stars';
 import { useMissions } from '../store/missionStore';
 import { useUi, type Insets } from '../store/uiStore';
 import { useUniverse, zoneOf, type UniverseState } from '../store/universeStore';
@@ -47,6 +51,8 @@ const settled = (radius: number) => (useUi.getState().realSizes ? trueRadius(rad
 
 /** Off to one side of the dark, where the star stays out of the picture and only a sliver of day shows. */
 const NIGHT_VIEW = { turn: 0.78, rise: 0.2 };
+/** From behind a living world, looking past it at the star that is about to breathe out. */
+const CLOUD_VIEW = { wide: { turn: 0.4, rise: 0.15, span: 2.1 }, tall: { turn: 0.1, rise: 0.23, span: 1.75 } };
 /** Nearly face on to the day side, with moons that stand in the starlight just clear of the world. */
 const ECLIPSE_VIEW = { turn: 0.6, rise: 0.17, span: 1.74 };
 
@@ -73,6 +79,13 @@ interface Move {
   riding: boolean;
 }
 
+/** How far out living worlds have to follow the warm zone, or soon will. */
+const zoneToFollow = (s: UniverseState) => {
+  const c = ageing.current;
+  if (c) return c.stage === 'cloud' ? 0 : auToScene(habitableZone(undefined, starWarmth(c.to)).outer, orbitRoom(c.to)) * 1.03;
+  return carryingStep(s, useMissions.getState().progress) ? auToScene(zoneOf(s).outer, orbitRoom(s.star)) * 1.03 : 0;
+};
+
 /** How far the outermost world or belt gets from the star, or the warm zone if that is being looked at. */
 const systemReach = (s: UniverseState, real: boolean) => {
   const { planets, belts, star } = s;
@@ -82,20 +95,24 @@ const systemReach = (s: UniverseState, real: boolean) => {
     ...planets.map((p) => orbitSize(p, star, real) * (1 + p.eccentricity) + p.radius * (p.type === 'super-saturn' && p.rings ? ringOuter(p.type) : 1)),
     ...belts.map((b) => beltEdges(b, room)[1]),
     s.showHabitableZone || s.starSelected ? auToScene(zoneOf(s).outer, room) : 0,
+    zoneToFollow(s),
   );
 };
 
 /** Distance at which the outermost orbit fits the clear part of the screen. */
 function systemDistance(width: number, height: number) {
   const { insets, realSizes } = useUi.getState();
-  const reach = systemReach(useUniverse.getState(), realSizes);
+  const u = useUniverse.getState();
+  // Worlds that are to be carried, or soon will be, have to be clear of the panels, where a hand can get at them.
+  const carrying = ageing.current !== null || carryingStep(u, useMissions.getState().progress) !== null;
+  const reach = systemReach(u, realSizes);
   const w = Math.max(200, width - insets.left - insets.right);
   const h = Math.max(200, height - insets.top - insets.bottom);
   const tan = Math.tan((FOV * Math.PI) / 360);
   const byWidth = reach / (tan * (w / height));
-  const byHeight = (reach * (realSizes ? 0.84 : 0.72)) / (tan * (h / height));
+  const byHeight = (reach * (realSizes ? 0.84 : carrying ? 0.82 : 0.72)) / (tan * (h / height));
   // On tall phones, let the outer orbits run off the sides rather than shrink everything.
-  return clamp(Math.max(byHeight, byWidth * (w < h ? 0.82 : 0.86)), 30, MAX_DISTANCE - 40);
+  return clamp(Math.max(byHeight, byWidth * (carrying ? 1.05 : w < h ? 0.82 : 0.86)), 30, MAX_DISTANCE - 40);
 }
 
 /** High enough above three worlds in step to see all that they draw. */
@@ -106,6 +123,20 @@ function heartsDistance(width: number, height: number) {
   const free = Math.max(130, Math.min(width - i.left - i.right, height - i.top - i.bottom));
   return clamp((reach * 1.12 * height) / (free * tanHalf(FOV)), 24, MAX_DISTANCE - 40);
 }
+
+/** Close enough to have a little star and everyone gathered round it to ourselves. */
+function hearthDistance(width: number, height: number) {
+  const { planets, star } = useUniverse.getState();
+  const warmth = starWarmth(star);
+  const home = living(planets).filter((p) => isMild(p, warmth));
+  const reach = Math.max(5, ...home.map((p) => orbitSize(p, star) * (1 + p.eccentricity) + p.radius)) * 1.12;
+  const i = covered();
+  const w = Math.max(200, width - i.left - i.right);
+  const h = Math.max(200, height - i.top - i.bottom);
+  return Math.max((reach * 0.74 * height) / h, (reach * height) / w) / tanHalf(FOV);
+}
+/** The view that a mission ended with, until the player goes somewhere else. */
+const byTheHearth = () => useUi.getState().viewNonce === ageing.hearth;
 
 /** Close enough to watch the star's surface boil. */
 function starDistance(width: number, height: number) {
@@ -155,13 +186,17 @@ export function CameraRig() {
   /** Default distance for looking at the star or the whole system. */
   const overview = () => {
     const { view } = useUi.getState();
-    return (view === 'sizes' ? sizesDistance : view === 'star' ? starDistance : hearts.framing ? heartsDistance : systemDistance)(size.width, size.height);
+    return (view === 'sizes' ? sizesDistance : view === 'star' ? (byTheHearth() ? hearthDistance : starDistance) : hearts.framing ? heartsDistance : systemDistance)(size.width, size.height);
   };
 
-  const start = (seconds: number) => {
+  const start = (usual: number) => {
     const c = controls.current;
     if (!c) return;
+    // A star takes its time to grow old, and so does the view.
+    const unhurried = ageing.current ? (ageing.current.stage === 'cloud' ? 4.2 : 2.8) : byTheHearth() ? 3.8 : 0;
+    const seconds = unhurried ? (calm() ? 0.01 : unhurried) : usual;
     const { view, night, moon, spectacle, photo, realSizes, sculpting } = useUi.getState();
+    const cloudView = CLOUD_VIEW[size.width < size.height ? 'tall' : 'wide'];
     const lighting = spectacle && firstLights.current !== null;
     const crossing = (spectacle && eclipses.current !== null) || (photo && eclipses.lined);
     const shaded = (eclipses.lined && eclipses.lingering) || (eclipses.placed.helped && !eclipses.placed.shown && eclipses.placed.ago < 0.5);
@@ -183,7 +218,7 @@ export function CameraRig() {
       const planet = useUniverse.getState().planets.find((p) => p.id === selectedId);
       // Sunlit side, turned towards the terminator so the world keeps its volume.
       const sun = new THREE.Vector3(-b.orbit.x, 0, -b.orbit.z).normalize();
-      const { turn, rise } = firstLights.aim?.planetId === selectedId ? firstLights.aim : NIGHT_VIEW;
+      const { turn, rise } = ageing.current ? cloudView : firstLights.aim?.planetId === selectedId ? firstLights.aim : NIGHT_VIEW;
       const offset = night
         ? sun.negate().applyAxisAngle(up, turn).multiplyScalar(Math.sqrt(1 - rise * rise)).setY(rise)
         : crossing || shaded
@@ -200,7 +235,7 @@ export function CameraRig() {
       // Fill most of the space the interface leaves, whatever its shape.
       const i = covered();
       const free = Math.max(130, Math.min(size.width - i.left - i.right, size.height - i.top - i.bottom));
-      let span = lighting ? 0.86 : crossing ? ECLIPSE_VIEW.span : sculpting ? 0.98 : planet?.rings ? 2.15 * ringScale(planet) : 1.16;
+      let span = ageing.current ? cloudView.span : lighting ? 0.86 : crossing ? ECLIPSE_VIEW.span : sculpting ? 0.98 : planet?.rings ? 2.15 * ringScale(planet) : 1.16;
       if (planet && moon !== null && moon < planet.moons)
         span = Math.max(span, moonOrbit(planet, moon) + moonLook(planet, moon).size);
       // Every moon has to be in reach of a hand.
@@ -222,7 +257,7 @@ export function CameraRig() {
     }
     // Take the short way round, and never swing far from a moon that is breaking up.
     const swing = shortest(to.theta - from.theta);
-    to.theta = from.theta + (spectacle && !lighting && !crossing && !hearts.current ? clamp(swing, -0.7, 0.7) : swing);
+    to.theta = from.theta + (spectacle && !lighting && !crossing && !hearts.current && !ageing.current ? clamp(swing, -0.7, 0.7) : swing);
     const riding = !!b && (last.current?.id === b.id || move.current?.planetId === b.id);
     const fromTarget = c.target.clone();
     if (b && riding) fromTarget.sub(new THREE.Vector3(b.x, b.y, b.z));
@@ -265,7 +300,7 @@ export function CameraRig() {
   const realSizes = useUi((s) => s.realSizes);
   const extent = useUniverse((s) => Math.round(systemReach(s, realSizes) / 2));
   // Nor while the warm zone is held, or it would slide out from under the finger.
-  const holdingZone = useUi((s) => s.holdingZone);
+  const holdingZone = useUi((s) => s.holdingZone || s.carrying !== null);
   const settledExtent = useRef(extent);
   if (!holdingZone) settledExtent.current = extent;
   const reach = settledExtent.current;
@@ -402,7 +437,7 @@ export function CameraRig() {
     const edge = covered();
     const sx = (edge.right - edge.left) / 2;
     const sy = (edge.bottom - edge.top) / 2;
-    const slide = (firstLights.current || eclipses.current || hearts.current) && calm() ? 1e3 : 4;
+    const slide = (firstLights.current || eclipses.current || hearts.current || ageing.current) && calm() ? 1e3 : 4;
     shift.current.x = damp(shift.current.x, sx, slide, dt);
     shift.current.y = damp(shift.current.y, sy, slide, dt);
     // A jolt when a moon breaks, unless the player has asked for less motion.

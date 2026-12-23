@@ -263,6 +263,49 @@ class SoundEngine {
     [196, 293.7, 392, 493.9, 587.3].forEach((hz, i) => this.tone(hz, 3 + i * 0.5, 5.5, 0.055, 'triangle'));
   }
 
+  /** A star swelling: something vast and low, opening upwards. The second time it is deeper. */
+  swell(deeper: boolean) {
+    const { ctx } = this;
+    if (!ctx || !useSettings.getState().soundOn) return;
+    const root = deeper ? 41.2 : 49;
+    const t = ctx.currentTime;
+    for (const [ratio, level] of [[1, 0.3], [1.5, 0.16], [2, 0.14], [3, 0.05]] as const) {
+      const o = ctx.createOscillator();
+      o.type = ratio > 2 ? 'sine' : 'triangle';
+      o.frequency.setValueAtTime(root * ratio * 0.84, t);
+      o.frequency.exponentialRampToValueAtTime(root * ratio, t + 6.4);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(level, t + 5);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 10);
+      o.connect(g);
+      g.connect(this.master);
+      g.connect(this.wet);
+      o.start(t);
+      o.stop(t + 10.1);
+    }
+    this.rush(70, 260, 8.5, 0.13, 0.4);
+    [4, 7, 9, 12].forEach((step, i) => this.tone(hertz(step), 5 + i * 0.34, 5.5, 0.042));
+  }
+
+  /** A star's last breath: three slow heartbeats, then a wash of air that comes nearer, passes, and leaves the sky singing. */
+  breathe() {
+    [0.4, 2.4].forEach((at) => { this.tone(55, at, 2.2, 0.3, 'triangle'); this.tone(82.4, at + 0.05, 1.6, 0.1); });
+    this.rush(90, 420, 12.5, 0.2, 3.2);
+    this.rush(300, 1500, 9, 0.1, 8.6);
+    this.rush(1400, 240, 9.5, 0.15, 14);
+    [0, 3, 5, 7, 10].forEach((step, i) => this.tone(hertz(step), 4 + i * 1.7, 8, 0.075, 'triangle'));
+    [10, 12, 15, 17, 20, 22, 25].forEach((step, i) => this.tone(hertz(step), 13.6 + i * 0.55, 7, 0.05 - i * 0.003));
+    [20, 25, 30].forEach((step, i) => this.tone(hertz(step), 20.5 + i * 0.7, 6, 0.018));
+  }
+
+  /** A world settling somewhere mild. Each is a step higher than the last. */
+  safe(i: number) {
+    const step = 10 + [0, 2, 4, 5, 7, 9][Math.max(0, i) % 6]!;
+    this.play('bell', step, 0.13, 0, true);
+    this.tone(hertz(step + 5), 0.1, 2.6, 0.04);
+  }
+
   /** One lantern catching. Each is a step higher than the last. */
   lantern(i: number) {
     const hz = [261.6, 329.6, 392, 440, 523.3, 587.3, 659.3, 784][i % 8]!;

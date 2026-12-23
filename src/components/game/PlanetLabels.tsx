@@ -1,3 +1,4 @@
+import { useCarried } from './CarryHandles';
 import { labelElements, moonLabels } from '../../scene/Labels';
 import { useUi } from '../../store/uiStore';
 import { useSettings } from '../../store/settingsStore';
@@ -15,6 +16,7 @@ export function PlanetLabels() {
   const aside = useUi((s) => s.spectacle || s.photo || s.sculpting);
   const comparing = useUi((s) => s.view === 'sizes');
   const moon = useUi((s) => s.moon);
+  const carried = useCarried(); // these have their names on a ring of their own
   // Up close, a world's own name is in its panel, and there is room for those of its moons.
   const visited = useUi((s) => s.view === 'planet') ? planets.find((p) => p.id === selectedId) : undefined;
   const width = (km: number) => <span className="block text-xs text-soft tabular-nums">{kmWide(km)}</span>;
@@ -25,7 +27,7 @@ export function PlanetLabels() {
           key={p.id}
           data-planet-label={p.name}
           ref={(el) => { if (el) labelElements.set(p.id, el); else labelElements.delete(p.id); }}
-          className={`absolute top-0 left-0 text-center text-[13px] leading-tight whitespace-nowrap transition-[opacity,color] duration-300 [text-shadow:0_1px_6px_#04060c] ${p.id === selectedId ? 'text-star' : 'text-paper/80'}`}
+          className={`absolute top-0 left-0 text-center text-[13px] leading-tight whitespace-nowrap transition-[opacity,color] duration-300 [text-shadow:0_1px_6px_#04060c] ${p.id === selectedId ? 'text-star' : 'text-paper/80'} ${carried.includes(p) ? 'invisible' : ''}`}
           style={{ opacity: 0 }}
         >
           {comparing ? <><span className="block max-w-19 truncate sm:max-w-24">{p.name}</span>{width(radiusKm(p.radius))}</> : p.name}

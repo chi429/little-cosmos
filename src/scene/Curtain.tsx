@@ -3,7 +3,8 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Object3D } from 'three';
 import { sound } from '../audio/engine';
 import { useIsLowQuality } from '../store/settingsStore';
-import { bakeMaterial } from './bakeCubemap';
+import { useUniverse } from '../store/universeStore';
+import { bakeMaterial, type BakeKind } from './bakeCubemap';
 import { glowMaterials } from './effects/PostEffects';
 import { sculptMaterial } from './planets/handmade';
 import { surveyMaterial } from './planets/survey';
@@ -64,7 +65,7 @@ function Stagehand({ open, onOpen }: { open: boolean; onOpen: () => void }) {
       await wait(250);
       const { worlds, others } = createUnderstudies();
       const later: [CanvasKind, Object3D[]][] = [
-        ['portrait', worlds], [kind, worlds], [kind, [...others, ...cast(scene).waiting]], ['map', [sculptMaterial, surveyMaterial].map(holding)],
+        ['portrait', worlds], [kind, worlds], [kind, [...others, ...cast(scene).waiting]], ['map', [sculptMaterial, surveyMaterial, bakeMaterial('cloud')].map(holding)],
       ];
       for (const [where, things] of later) {
         if (gone) return;
@@ -93,7 +94,9 @@ export function Curtain({ open, onOpen, children }: { open: boolean; onOpen: () 
   // Worlds, moons and sky draw their maps as soon as they are here, so the shaders for that come first of all.
   useEffect(() => {
     let gone = false;
-    void prepare(gl, camera, 'map', (['nebula', 'solid', 'gas'] as const).map((k) => holding(bakeMaterial(k)))).then(() => { if (!gone) setSet(true); });
+    // Only a sky that already has an old star's cloud in it needs that one so soon.
+    const maps = ['nebula', 'solid', 'gas', ...(useUniverse.getState().sky.cloud ? ['cloud'] : [])] as BakeKind[];
+    void prepare(gl, camera, 'map', maps.map((k) => holding(bakeMaterial(k)))).then(() => { if (!gone) setSet(true); });
     sound.prepare();
     return () => { gone = true; };
   }, [gl, camera]);

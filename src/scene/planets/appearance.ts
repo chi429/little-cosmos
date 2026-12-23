@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { ageing } from '../../simulation/ageing';
 import { surfaceTemperature } from '../../simulation/habitability';
 import { orbitOrientation, pointOnOrbit, solveKepler } from '../../simulation/orbitalPhysics';
 import { moonMotion } from '../../simulation/moons';
@@ -159,7 +160,7 @@ export function easeAppearance(u: SurfaceUniforms, p: Planet, dt: number, warmth
   u.uFlat.value = damp(u.uFlat.value, 1 - p.flattening, 7, dt);
   u.uLife.value = damp(u.uLife.value, p.life, k, dt);
   u.uAtmos.value = damp(u.uAtmos.value, p.atmosphere, k, dt);
-  u.uTemp.value = damp(u.uTemp.value, surfaceTemperature(p, warmth), k, dt);
+  u.uTemp.value = damp(u.uTemp.value, looksLike(p, warmth), k, dt);
   u.uRings.value = damp(u.uRings.value, p.rings ? 1 : 0, 4, dt);
   u.uRingOut.value = damp(u.uRingOut.value, ringOuter(p.type), 4, dt);
   easeRings(u, p, dt);
@@ -242,8 +243,14 @@ export function showWreck(u: SurfaceUniforms, p: Planet, wreck: Wreck | null, ro
 }
 const blastAt = new THREE.Vector3();
 
-export function airColor(p: Planet, out: THREE.Color, warmth: number) {
+/** How warm a world looks. While its star grows old a living one shows the strain, and no more than that. */
+const looksLike = (p: Planet, warmth: number) => {
   const t = surfaceTemperature(p, warmth);
+  return ageing.sheltering && p.lifeSeeded ? Math.min(54, Math.max(-9, t)) : t;
+};
+
+export function airColor(p: Planet, out: THREE.Color, warmth: number) {
+  const t = looksLike(p, warmth);
   if (p.type === 'hot-jupiter' && t > 45) return out.set('#ff7a3c');
   if (p.type === 'ice-giant') return out.set(p.color).lerp(target.set('#a8e6ff'), 0.5);
   if (p.type === 'pearl') return out.set(p.color).lerp(target.set('#e2ccff'), 0.6);

@@ -451,6 +451,23 @@ export const createMira = (warmth = 1): Planet =>
     phase: 2.6,
   });
 
+/** A small sea world with its lamps lit, for The Red Giant when nobody else is alive to be looked after. */
+export const createKiri = (warmth = 1): Planet =>
+  createPlanet('ocean', {
+    name: 'Kiri',
+    radius: 0.94,
+    distance: underStar(1.2, warmth),
+    color: '#8f9f63',
+    water: 0.55,
+    waterTarget: 0.55,
+    life: 1,
+    lifeSeeded: true,
+    lights: 0.6,
+    stability: 1,
+    seed: 529,
+    phase: 1.1,
+  });
+
 /** The three worlds of A Stable Solar System, from the star outwards. */
 export const TRIO = ['pip', 'lyra', 'bo'] as const;
 /** What two laps to one means for distance. */

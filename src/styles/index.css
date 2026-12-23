@@ -105,6 +105,9 @@ dialog[open] { animation: rise 0.32s cubic-bezier(0.2, 0.8, 0.2, 1); }
 }
 
 /* ---- something passing through: a twinkle that says where to look ---- */
+[data-above] > .carry-name { top: auto; bottom: 100%; margin: 0 0 4px; }
+.carry-ring { animation: carry-ring 1.8s ease-in-out infinite; }
+@keyframes carry-ring { 50% { transform: scale(1.14); opacity: 0.55; } }
 .glint-star { animation: twinkle 2.4s ease-in-out infinite; filter: drop-shadow(0 0 8px rgb(242 200 121 / 0.9)); }
 @keyframes twinkle { 0%, 100% { transform: scale(0.72) rotate(0deg); } 50% { transform: scale(1.12) rotate(45deg); } }
 .glint-ring { animation: ripple-out 2.4s ease-out infinite; }

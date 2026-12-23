@@ -4,6 +4,8 @@
  */
 import type { Planet } from '../types/planet';
 import { clamp, damp, lerp } from '../utils/math';
+import { ageing } from './ageing';
+import { carrier } from './carrying';
 import { axialTilt } from './planetFactory';
 import { LINEUP_SECONDS, gather, lineupEase, realStarRadius, standAt, trueRadius, type Lineup } from './sizes';
 import { DEFAULT_STAR, orbitRoom, orbitSize, starRadius, type Star } from './stars';
@@ -75,8 +77,11 @@ export class SimulationRuntime {
     this.real = lineupEase(this.grown);
     this.lined = clamp(this.lined + ((comparing ? 1 : -1) * realDt) / LINEUP_SECONDS, 0, 1);
     this.gathered = lineupEase(this.lined);
-    this.star.usual = damp(this.star.usual, starRadius(star), 3, realDt);
-    this.star.real = damp(this.star.real, realStarRadius(star), 3, realDt);
+    // A star growing old sets the pace for everything that has to make way for it.
+    const { share } = ageing;
+    const ease = (from: number, to: number, pace: number) => (share === null ? damp(from, to, pace, realDt) : lerp(from, to, share));
+    this.star.usual = ease(this.star.usual, starRadius(star), 3);
+    this.star.real = ease(this.star.real, realStarRadius(star), 3);
     this.starRadius = lerp(this.star.usual, this.star.real, this.real);
     const seen = new Set<string>();
     for (const p of planets) {
@@ -91,11 +96,11 @@ export class SimulationRuntime {
         };
         this.bodies.set(p.id, b);
       }
-      b.usual = damp(b.usual, orbitSize(p, star), 5, realDt);
+      b.usual = ease(b.usual, orbitSize(p, star), carrier.pace(p.id));
       // No quicker than the star, or a star that shrinks would swallow a world on its way in.
-      b.wide = damp(b.wide, orbitSize(p, star, true), 3, realDt);
+      b.wide = ease(b.wide, orbitSize(p, star, true), 3);
       b.semiMajor = lerp(b.usual, b.wide, this.real);
-      b.eccentricity = damp(b.eccentricity, p.eccentricity, 5, realDt);
+      b.eccentricity = damp(b.eccentricity, p.eccentricity, carrier.pace(p.id), realDt);
       b.size = damp(b.size, p.radius, 6, realDt);
       b.lean = damp(b.lean, tilt.lean, 7, realDt);
       b.roll = damp(b.roll, tilt.roll, 7, realDt);

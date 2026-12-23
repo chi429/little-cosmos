@@ -1,6 +1,6 @@
 # Development plan
 
-Written 23 December 2026. Chapters 0, 1, 2 and 3 are built, and so are moon names, music for each world, much longer orbits and a warm zone that can be moved, added afterwards. The rest is still a proposal.
+Written 23 December 2026. Chapters 0 to 4 are built, and so are moon names, music for each world, much longer orbits and a warm zone that can be moved, added afterwards.
 
 ## The idea
 
@@ -158,6 +158,15 @@ The same child asked to sculpt the ground.
 - It starts only when the player asks. The system as it was is kept as the previous universe.
 - No world is ever destroyed. One left behind dries out and can be revived.
 - The sky is baked once at the start, so the cloud needs a second sky to fade into.
+
+**How it turned out**
+
+- The second swelling goes further than a typical red giant, to 90 times the Sun's width, so that the star is visibly bigger again. Its warm zone is at about 20 to 33 AU.
+- Each part starts with a button, so the player sets the pace. While worlds are waiting to be carried, time slows and the climate stands still.
+- Worlds are dragged by a ring round each one, sent with a tap on the ring, or sent with the button in the mission panel.
+- The star lets go of its worlds a little when it loses its outer layers, and every orbit becomes 1.6 times as wide.
+- The system as it was is kept once, just before the first change. Bringing it back keeps everything earned since.
+- The cloud is six shells rolling outwards, one inside another, or four in Light mode. With reduced motion it stops short of the camera and fades into the sky.
 
 ## What stays out
 

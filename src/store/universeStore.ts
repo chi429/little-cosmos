@@ -1,13 +1,16 @@
 import { create } from 'zustand';
+import { ageing } from '../simulation/ageing';
+import { carrier } from '../simulation/carrying';
 import { habitableZone } from '../simulation/habitability';
 import { addWater, seedLife, stepEnvironment, thickenAir } from '../simulation/terraforming';
 import {
-  MAX_PLANETS, MAX_WORLDS, convertPlanet, createPlanet, findOpenDistance, findOpenPhase, initialPlanets, suggestName,
+  LIMITS, MAX_PLANETS, MAX_WORLDS, convertPlanet, createPlanet, findOpenDistance, findOpenPhase, initialPlanets, suggestName,
 } from '../simulation/planetFactory';
 import { moonMotion } from '../simulation/moons';
 import { shatterMoon } from '../simulation/rings';
 import { runtime } from '../simulation/runtime';
 import { MAX_BELTS, createBelt } from '../simulation/belts';
+import { PLAIN_SKY, type NightSky } from '../simulation/sky';
 import { DEFAULT_STAR, orbitRoom, starWarmth, type Star } from '../simulation/stars';
 import { thrown } from '../simulation/comets';
 import { eclipses } from '../simulation/eclipse';
@@ -20,6 +23,7 @@ import { seaGlow } from '../simulation/seaGlow';
 import { visitors } from '../simulation/visitors';
 import { wrecks } from '../simulation/wreck';
 import type { AsteroidBelt, GameMode, Planet, PlanetType } from '../types/planet';
+import { clamp } from '../utils/math';
 
 export const SPEEDS = [0.25, 1, 3, 8] as const;
 export const DEFAULT_NAME = 'The Daydream System';
@@ -28,6 +32,7 @@ export interface UniverseState {
   name: string;
   mode: GameMode;
   star: Star;
+  sky: NightSky;
   planets: Planet[];
   belts: AsteroidBelt[];
   selectedId: string | null;
@@ -44,6 +49,9 @@ export interface UniverseState {
   select: (id: string | null) => void;
   selectStar: () => void;
   setStar: (star: Star) => void;
+  setSky: (sky: Partial<NightSky>) => void;
+  /** Makes every orbit this many times as wide. */
+  widenOrbits: (by: number) => void;
   updatePlanet: (id: string, patch: Partial<Omit<Planet, 'id'>>) => void;
   changeType: (id: string, type: PlanetType) => void;
   /** Returns the new world's id, or null when the system is full. */
@@ -71,13 +79,14 @@ export interface UniverseState {
 
 export type UniverseSnapshot = Pick<
   UniverseState,
-  'name' | 'mode' | 'star' | 'planets' | 'belts' | 'paused' | 'speed' | 'showOrbits' | 'showHabitableZone'
+  'name' | 'mode' | 'star' | 'sky' | 'planets' | 'belts' | 'paused' | 'speed' | 'showOrbits' | 'showHabitableZone'
 >;
 
 export const initialUniverse = (): UniverseSnapshot => ({
   name: DEFAULT_NAME,
   mode: 'discovery',
   star: DEFAULT_STAR,
+  sky: PLAIN_SKY,
   planets: initialPlanets(),
   belts: [],
   paused: false,
@@ -108,6 +117,11 @@ export const useUniverse = create<UniverseState>()((set, get) => ({
   select: (selectedId) => set({ ...NOTHING, selectedId }),
   selectStar: () => set({ ...NOTHING, starSelected: true }),
   setStar: (star) => set({ star }),
+  setSky: (sky) => set((s) => ({ sky: { ...s.sky, ...sky } })),
+  widenOrbits: (by) => {
+    const wider = <T extends { distance: number }>(o: T): T => ({ ...o, distance: Number(clamp(o.distance * by, ...LIMITS.distance).toPrecision(4)) });
+    set((s) => ({ planets: s.planets.map(wider), belts: s.belts.map(wider) }));
+  },
   updatePlanet: (id, patch) =>
     set((s) => ({ planets: mapOne(s.planets, id, (p) => ({ ...p, ...patch })) })),
   changeType: (id, type) => set((s) => ({ planets: mapOne(s.planets, id, (p) => convertPlanet(p, type)) })),
@@ -179,6 +193,8 @@ export const useUniverse = create<UniverseState>()((set, get) => ({
     visitors.reset();
     thrown.reset();
     hearts.reset();
+    ageing.reset();
+    carrier.reset();
     loom.clear();
     orbitMusic.reset();
     ringing.reset();

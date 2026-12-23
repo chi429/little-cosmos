@@ -1,7 +1,7 @@
 import { Check, Lock } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createAsteroidBelt, createWorld, playMusic, startMission, startThrowing } from '../../app/actions';
-import { ACHIEVEMENTS, MISSIONS, UPCOMING_MISSIONS, giftFrom, hasGift, isAvailable, unlockedBy } from '../../missions/catalog';
+import { ACHIEVEMENTS, MISSIONS, giftFrom, hasGift, isAvailable, unlockedBy } from '../../missions/catalog';
 import { exportJson, importJson, peek, resetUniverse, restore, saveTo } from '../../persistence/saveManager';
 import { SaveError, type SaveFile } from '../../persistence/schema';
 import type { Slot } from '../../persistence/adapter';
@@ -157,6 +157,7 @@ function HelpDialog() {
     ['Meet the visitors', 'Every few minutes something passes through. When you hear bells, tap the glint to go and see. If you miss one, it will be back.'],
     ['Hear the orbits', 'Turn on the music and every world plays as it goes round. When two of them keep time, light strung between them draws a pattern.'],
     ['Make your own music', 'Open Music in a world’s settings to give it an instrument, then draw its tune with a finger.'],
+    ['Let a star grow old', 'In The Red Giant your star swells and its warm zone moves. Drag each living world after it, or tap one to send it. Time waits, so there is no hurry.'],
     ['Take pictures', 'Tap the camera to clear the view. Every picture is saved to your device, and a small copy goes in the album in Discoveries.'],
     ['Shortcuts', 'Space pauses, O shows orbits, H shows the habitable zone, S compares real sizes, M plays the music, C takes out the camera, R resets the view.'],
   ];
@@ -203,9 +204,6 @@ function CollectionDialog() {
                   : isAvailable(m, completed) ? <Button className="px-3.5 text-sm" tone={completed.includes(m.id) ? 'quiet' : 'primary'} aria-label={`Play ${m.title}`} onClick={() => startMission(m.id)}>{completed.includes(m.id) ? 'Play again' : 'Play'}</Button>
                   : <span className="text-right text-sm text-soft">After {MISSIONS[m.requires!]!.title}</span>}
               </li>
-            ))}
-            {UPCOMING_MISSIONS.map((m) => (
-              <li key={m} className="flex items-center gap-3 text-soft"><span className="grid size-6 place-items-center"><Lock size={14} /></span>{m}<span className="ml-auto text-sm">Later</span></li>
             ))}
           </ul>
         </section>

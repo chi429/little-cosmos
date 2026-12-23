@@ -1,7 +1,9 @@
 import { useEffect, useRef } from 'react';
 import { focusPlanet } from '../../hooks/useFocusPlanet';
 import { labelElements } from '../../scene/Labels';
+import { carryingStep } from '../../missions/redGiant';
 import { zoneGrip } from '../../scene/orbits/ZoneGrip';
+import { useMissions } from '../../store/missionStore';
 import { useUi } from '../../store/uiStore';
 import { useUniverse } from '../../store/universeStore';
 
@@ -10,7 +12,10 @@ const TAP = 6;
 
 /** Drag it and the warm zone goes too, with the star heating up or cooling down to match. The star's own panel has the same thing as a slider. */
 export function ZoneHandle() {
-  const wanted = useUniverse((s) => s.showHabitableZone || s.starSelected);
+  // It is the worlds that have to move when a star grows old, not the zone.
+  const mode = useUniverse((s) => s.mode);
+  const fixed = useMissions((s) => carryingStep({ mode }, s.progress) !== null);
+  const wanted = useUniverse((s) => s.showHabitableZone || s.starSelected) && !fixed;
   const free = useUi((s) => s.view === 'system' && !s.spectacle && !s.photo && !s.throwing && !s.dialog);
   const holding = useUi((s) => s.holdingZone);
   const start = useRef({ finger: -1, x: 0, y: 0, dx: 0, dy: 0, moved: false });

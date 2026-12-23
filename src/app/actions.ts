@@ -3,8 +3,12 @@ import { sound } from '../audio/engine';
 import { choosePlanet, focusBelt, focusPlanet } from '../hooks/useFocusPlanet';
 import { MISSIONS, hasGift, partnerWanted } from '../missions/catalog';
 import { currentStepIndex, type MissionAction } from '../missions/missionEngine';
+import { carryingStep } from '../missions/redGiant';
 import { stableSystem } from '../missions/stableSystem';
 import { twoMoons } from '../missions/twoMoons';
+import { backup } from '../persistence/saveManager';
+import { LOOSER, ageing, type Cue } from '../simulation/ageing';
+import { carrier, findShelter, isSnug, living, stranded } from '../simulation/carrying';
 import { thrown } from '../simulation/comets';
 import { beamAngle, eclipses, isLate, shadowsOn, wellPlaced } from '../simulation/eclipse';
 import { DRIFT, firstLights } from '../simulation/firstLights';
@@ -22,7 +26,7 @@ import { useMissions } from '../store/missionStore';
 import { useSettings } from '../store/settingsStore';
 import { useUi } from '../store/uiStore';
 import { currentWarmth, useUniverse } from '../store/universeStore';
-import { createStar, type StarType } from '../simulation/stars';
+import { DEFAULT_STAR, createStar, type StarType } from '../simulation/stars';
 import { visitors, type VisitorKind } from '../simulation/visitors';
 import { wrecks } from '../simulation/wreck';
 import type { PlanetType } from '../types/planet';
@@ -219,10 +223,10 @@ export function tryNote(id: string, beat: number) {
 /** The step a mission is on, if one is being played. */
 function missionStep() {
   const { progress } = useMissions.getState();
-  const { planets, selectedId, mode } = useUniverse.getState();
+  const { planets, selectedId, mode, star } = useUniverse.getState();
   if (mode !== 'discovery' || progress.status !== 'active') return undefined;
   const def = MISSIONS[progress.missionId]!;
-  return def.steps[currentStepIndex(def, { planets, selectedId, progress, warmth: currentWarmth() })];
+  return def.steps[currentStepIndex(def, { planets, selectedId, progress, warmth: currentWarmth(), star })];
 }
 
 /** Moves a world nearer or further out. With the music on, it is caught gently wherever it would keep time with a neighbour. */
@@ -274,6 +278,116 @@ export function endHearts() {
   const { progress, mark } = useMissions.getState();
   if (progress.status === 'active' && progress.missionId === stableSystem.id) mark('hearts');
   useUi.getState().setSpectacle(false);
+}
+
+/** Before a star changes for good, the system is put by as it was. Once each time the mission is played. */
+function keepAsItWas() {
+  const { progress, mark } = useMissions.getState();
+  if (progress.flags.includes('kept')) return;
+  void backup();
+  mark('kept');
+}
+
+/** Gives the system a star like our Sun. Every world moves with the warm zone, so none of them feels a thing. */
+function startYoung() {
+  keepAsItWas();
+  const u = useUniverse.getState();
+  u.widenOrbits(1 / currentWarmth());
+  u.setStar(DEFAULT_STAR);
+  u.setSky({ cloud: false });
+  useUi.getState().setView('system');
+  sound.create();
+}
+
+/** The star grows older: amber, then red, and at last it breathes itself out. */
+export function ageStar() {
+  const ui = useUi.getState();
+  const u = useUniverse.getState();
+  if (ui.spectacle) return;
+  const { flags } = useMissions.getState().progress;
+  const stage = !flags.includes('amber') ? 'amber' : !flags.includes('red') ? 'red' : 'cloud';
+  keepAsItWas();
+  // First, so the camera knows what it is there for.
+  ageing.begin(stage, u.star, living(u.planets)[0]?.id ?? null);
+  u.select(null);
+  ui.setMoon(null);
+  ui.setRealSizes(false);
+  ui.setView('system');
+  ui.setSpectacle(true);
+  if (stage === 'cloud') sound.breathe();
+  else sound.swell(stage === 'red');
+  navigator.vibrate?.([20, 80, 40]);
+}
+
+/** Keeps the universe and the view in step with a star that is growing old. */
+export function followAgeing({ star, changing, view, over }: Cue) {
+  const u = useUniverse.getState();
+  const c = ageing.current;
+  if (!c) return;
+  if (changing && c.stage === 'cloud') u.widenOrbits(LOOSER);
+  if (star) u.setStar(star);
+  if (view === 'close' && c.leadId) {
+    u.select(c.leadId);
+    useUi.getState().setNight(true); // from behind a world, looking back at the star
+  }
+  if (view === 'back' && c.leadId) {
+    u.select(null);
+    useUi.getState().setView('system');
+  }
+  if (over) endAgeing();
+}
+
+/** That part of the star's life is over, or has been skipped. */
+export function endAgeing() {
+  const c = ageing.current;
+  if (!c) return;
+  const u = useUniverse.getState();
+  if (!c.changed && c.stage === 'cloud') u.widenOrbits(LOOSER);
+  u.setStar(c.to);
+  if (c.stage === 'cloud') u.setSky({ cloud: true });
+  ageing.finish();
+  const ui = useUi.getState();
+  if (ui.view !== 'system') {
+    u.select(null);
+    ui.setView('system');
+  }
+  useMissions.getState().mark(c.stage);
+  ui.setSpectacle(false);
+}
+
+/** Settles a living world in the warm zone: as near as can be to where it was let go, or wherever there is most room. */
+export function carryWorld(id: string, near?: number) {
+  const u = useUniverse.getState();
+  const p = planet(id);
+  if (!p) return;
+  const warmth = currentWarmth();
+  const { distance, turn } = findShelter(p, u.planets, warmth, (o) => carrier.heading(o, runtime.bodies), near);
+  carrier.held = null;
+  carrier.send(id, turn);
+  // Those that share an orbit have to keep the same pace, or they would catch each other up.
+  u.updatePlanet(id, { distance, ...(isSnug(warmth) ? { eccentricity: 0, orbitSpeed: 1 } : { eccentricity: Math.min(p.eccentricity, 0.04) }) });
+  const { planets } = useUniverse.getState();
+  useUi.getState().pulse({ kind: 'life', planetId: id });
+  sound.safe(living(planets).length - stranded(planets, warmth).length - 1);
+  navigator.vibrate?.(14);
+}
+
+/** Sends the next world that needs it. Once a few have been moved, the rest follow in a line. */
+function carryNext(all: boolean) {
+  if (useUi.getState().view !== 'system') useUi.getState().setView('system');
+  const { planets } = useUniverse.getState();
+  const left = stranded(planets, currentWarmth()).map((p) => p.id);
+  const still = () => carryingStep(useUniverse.getState(), useMissions.getState().progress) !== null;
+  left.slice(0, all ? undefined : 1).forEach((id, i) => { if (i) setTimeout(() => { if (still()) carryWorld(id); }, i * 260); else carryWorld(id); });
+}
+
+/** Everyone is home. The view comes in to gather them all round their little star. */
+export function finishHomecoming() {
+  const ui = useUi.getState();
+  ageing.hearth = ui.viewNonce + 1;
+  useUniverse.getState().select(null);
+  ui.setView('star');
+  useMissions.getState().mark('home');
 }
 
 /** What each visitor is called, and what there is to know about it. */
@@ -426,7 +540,8 @@ export function startMission(id: string) {
   closeInspector();
 }
 
-export function runMissionAction(kind: MissionAction) {
+/** `everyoneElse` moves all the worlds that are still waiting, rather than the next one. */
+export function runMissionAction(kind: MissionAction, everyoneElse = false) {
   const { missionId, planetId } = useMissions.getState().progress;
   switch (kind) {
     case 'create-world': {
@@ -449,6 +564,12 @@ export function runMissionAction(kind: MissionAction) {
       const about = missionStep()?.about;
       return about ? tuneWorld(about) : undefined;
     }
+    case 'young-star':
+      return startYoung();
+    case 'age-star':
+      return ageStar();
+    case 'carry-world':
+      return carryNext(everyoneElse);
     case 'add-water':
       return void (planetId && addWaterTo(planetId));
     case 'thicken-air':

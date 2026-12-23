@@ -11,14 +11,14 @@ import { useUniverse, useWarmth } from '../../store/universeStore';
 import { Button } from '../ui/Button';
 
 function StepAction({ compact }: { compact?: boolean }) {
-  const { step, world } = useMissionStep();
+  const { action, world } = useMissionStep();
   const warmth = useWarmth();
   const watching = useUi((s) => s.moon !== null && s.view === 'planet');
   const night = useUi((s) => s.night && s.view === 'planet');
   const close = useUi((s) => s.view === 'planet');
   const selectedId = useUniverse((s) => s.selectedId);
-  if (!step?.action) return null;
-  const { kind, label } = step.action;
+  if (!action) return null;
+  const { kind, label, all } = action;
   if (kind === 'add-moon' && !world) return null;
   if (kind === 'show-moons' && world && ((watching && selectedId === world.id) || !world.moons)) return null;
   if (kind === 'show-night' && night && selectedId === world?.id) return null;
@@ -26,10 +26,10 @@ function StepAction({ compact }: { compact?: boolean }) {
   // Once started, water, air and life take care of themselves.
   const check = { 'add-water': canAddWater, 'thicken-air': canThickenAir, 'seed-life': canSeedLife }[kind as string];
   if (check && world && !check(world, warmth).ok) return null;
-  // Lining moons up is done by hand, so help is there without being the obvious thing to press.
-  const helping = kind === 'cast-shadow' && close && selectedId === world?.id;
+  // Lining moons up and carrying worlds are done by hand, so help is there without being the obvious thing to press.
+  const helping = (kind === 'cast-shadow' && close && selectedId === world?.id) || kind === 'carry-world';
   return (
-    <Button tone={helping ? 'plain' : 'primary'} className={compact ? 'ml-auto shrink-0 px-3.5 text-sm' : 'w-full'} onClick={() => runMissionAction(kind)}>
+    <Button tone={helping ? 'plain' : 'primary'} className={compact ? 'ml-auto shrink-0 px-3.5 text-sm' : 'w-full'} onClick={() => runMissionAction(kind, all)}>
       {kind === 'cast-shadow' && !helping && world ? `Back to ${world.name}` : label}
     </Button>
   );
@@ -142,7 +142,7 @@ export function MissionPanel() {
 
 /** One or two lines at the top of a phone, so the sky stays visible. */
 export function MissionStrip() {
-  const { def, index, step, status, objective, hint, fraction, planetId, highlight } = useMissionStep();
+  const { def, index, step, action, status, objective, hint, fraction, planetId, highlight } = useMissionStep();
   const setMode = useUniverse((s) => s.setMode);
   const selectedId = useUniverse((s) => s.selectedId);
   const sheet = useUi((s) => s.sheet);
@@ -177,7 +177,7 @@ export function MissionStrip() {
           <p className="mt-0.5 text-[13px] leading-snug text-soft" aria-live="polite">{hint}</p>
         </div>
         {needsInspector
-          ? <Button tone="primary" className="shrink-0 px-3.5 text-sm" onClick={() => { if (step?.partner) tuneWorld(planetId); else focusPlanet(planetId); useUi.getState().setSheet('half'); }}>{step?.partner ? step.action?.label : highlight === 'water' ? 'Adjust water' : 'Adjust orbit'}</Button>
+          ? <Button tone="primary" className="shrink-0 px-3.5 text-sm" onClick={() => { if (step?.partner) tuneWorld(planetId); else focusPlanet(planetId); useUi.getState().setSheet('half'); }}>{step?.partner ? action?.label : highlight === 'water' ? 'Adjust water' : 'Adjust orbit'}</Button>
           : <StepAction compact />}
       </div>
       {fraction !== undefined && fraction > 0 && <div className="mt-2 pr-1"><Progress value={fraction} /></div>}

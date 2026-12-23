@@ -3,12 +3,13 @@
  * the first unmet condition, so progress follows what the player has really
  * built, and slips back if they undo it.
  */
+import type { Star } from '../simulation/stars';
 import type { Planet, PlanetType } from '../types/planet';
 
 export type MissionAction = 'create-world' | 'select-world' | 'add-water' | 'thicken-air' | 'seed-life' | 'show-moons' | 'cast-shadow' | 'show-night'
-  | 'add-moon' | 'open-camera' | 'play-music' | 'tune-world';
+  | 'add-moon' | 'open-camera' | 'play-music' | 'tune-world' | 'young-star' | 'age-star' | 'carry-world';
 /** Something a mission gives that isn't a kind of world. */
-export type Gift = 'comets';
+export type Gift = 'comets' | 'sky';
 export type ControlHighlight = 'distance' | 'eccentricity' | 'terraform' | 'water' | 'moons' | null;
 
 export interface MissionProgress {
@@ -26,6 +27,14 @@ export interface MissionContext {
   progress: MissionProgress;
   /** The star's warmth; see surfaceTemperature. */
   warmth: number;
+  star: Star;
+}
+
+export interface StepAction {
+  kind: MissionAction;
+  label: string;
+  /** For everything that is left, rather than the next one. */
+  all?: boolean;
 }
 
 export interface MissionStep {
@@ -36,7 +45,7 @@ export interface MissionStep {
   isComplete: (ctx: MissionContext) => boolean;
   /** 0–1 within the step, when it takes time. */
   progress?: (ctx: MissionContext) => number;
-  action?: { kind: MissionAction; label: string };
+  action?: StepAction | ((ctx: MissionContext) => StepAction | undefined);
   highlight?: ControlHighlight;
   /** The world this step is about, when it isn't the mission's main one. */
   about?: string;
@@ -76,6 +85,10 @@ export const createProgress = (missionId: string): MissionProgress => ({
   planetId: null,
   flags: [],
 });
+
+/** What a step says or offers, whether or not it depends on how things are. */
+export const asOf = <T extends string | StepAction | undefined>(v: T | ((ctx: MissionContext) => T), ctx: MissionContext): T =>
+  typeof v === 'function' ? v(ctx) : v;
 
 export const missionPlanet = (ctx: MissionContext) =>
   ctx.planets.find((p) => p.id === ctx.progress.planetId) ?? null;

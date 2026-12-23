@@ -9,6 +9,7 @@ import { useUniverse } from '../../store/universeStore';
 import { useAlbum } from '../../store/albumStore';
 import { Button } from '../ui/Button';
 import { Postcard } from '../ui/Postcard';
+import { SkyColors } from './SkyColors';
 import { TypeGlyph } from './TypeGlyph';
 
 /** The world keeps turning behind the message; nothing covers it. */
@@ -17,6 +18,7 @@ export function MissionComplete() {
   const def = MISSIONS[useMissions((s) => s.progress.missionId)]!;
   const next = nextMission(useMissions((s) => s.completed));
   const type = def.rewards.unlocks[0];
+  const comets = def.rewards.gift === 'comets';
   const label = type ? TYPE_INFO[type].label : '';
   const picture = useAlbum((s) => s.pictures[0]);
   // Frame the world in whatever height the message leaves free.
@@ -40,6 +42,12 @@ export function MissionComplete() {
               <TypeGlyph type={type} className="size-14" />
               <p>{label} unlocked<span className="block text-sm text-soft">Added to your discoveries.</span></p>
             </>
+          ) : def.rewards.gift === 'sky' ? (
+            <div className="text-center">
+              <p>Choose the colours of your night sky</p>
+              <SkyColors className="mt-1.5 justify-center" />
+              <p className="mt-1.5 text-sm text-soft [@media(max-height:640px)]:hidden">They are in the star’s panel whenever you want a change.</p>
+            </div>
           ) : (
             <>
               {picture && <Postcard url={picture.url} title={picture.title} className="w-32 shrink-0 -rotate-3" />}
@@ -49,8 +57,8 @@ export function MissionComplete() {
         </div>
         <div className="fade-up mt-6 flex flex-col justify-center gap-2.5 sm:flex-row" style={{ animationDelay: '2.3s' }}>
           {next && <Button ref={primary} tone="primary" className="min-h-12 px-6" onClick={() => startMission(next.id)}>Next: {next.title}</Button>}
-          {!type && <Button ref={next ? undefined : primary} tone={next ? 'plain' : 'primary'} className="min-h-12 px-6" onClick={() => { free(); startThrowing(); }}>Send a comet</Button>}
-          <Button ref={next || !type ? undefined : primary} tone={next || !type ? 'plain' : 'primary'} className="min-h-12 px-6" onClick={free}>Continue in Free Play</Button>
+          {comets && <Button ref={next ? undefined : primary} tone={next ? 'plain' : 'primary'} className="min-h-12 px-6" onClick={() => { free(); startThrowing(); }}>Send a comet</Button>}
+          <Button ref={next || comets ? undefined : primary} tone={next || comets ? 'plain' : 'primary'} className="min-h-12 px-6" onClick={free}>Continue in Free Play</Button>
           {type && <Button className="min-h-12 px-6" onClick={() => { free(); createWorld(type); }}>Create {/^[aeiou]/i.test(label) ? 'an' : 'a'} {label}</Button>}
         </div>
       </div>

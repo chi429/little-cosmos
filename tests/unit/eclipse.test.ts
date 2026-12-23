@@ -129,7 +129,7 @@ describe('moon shadows', () => {
 describe('A World with Two Moons', () => {
   const u = () => useUniverse.getState();
   const m = () => useMissions.getState();
-  const step = () => twoMoons.steps[currentStepIndex(twoMoons, { planets: u().planets, selectedId: u().selectedId, progress: m().progress, warmth: currentWarmth() })]?.id;
+  const step = () => twoMoons.steps[currentStepIndex(twoMoons, { planets: u().planets, selectedId: u().selectedId, progress: m().progress, warmth: currentWarmth(), star: u().star })]?.id;
   const evaluate = () => m().evaluate(u().planets, u().selectedId, true, currentWarmth());
   beforeEach(() => {
     u().replace(initialUniverse());

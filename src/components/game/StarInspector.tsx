@@ -1,15 +1,18 @@
 import { Undo2 } from 'lucide-react';
 import { useId } from 'react';
+import { hasGift } from '../../missions/catalog';
 import { changeStar } from '../../app/actions';
 import { habitableZone } from '../../simulation/habitability';
 import {
   STAR_INFO, WARMTH_LIMITS, WARMTH_SCALE, brightnessFor, canResize, createStar, heatStar, resizeStar, restStar, starRadius, starWarmth, type Star, type StarType,
 } from '../../simulation/stars';
+import { useMissions } from '../../store/missionStore';
 import { useUi } from '../../store/uiStore';
 import { useUniverse } from '../../store/universeStore';
 import { formatAu, logScale } from '../../utils/math';
 import { Button } from '../ui/Button';
 import { Slider } from '../ui/Slider';
+import { SkyColors } from './SkyColors';
 
 /** A star in its own colour, drawn larger or smaller to match the real one. */
 export function StarGlyph({ star, className }: { star: Star; className?: string }) {
@@ -55,6 +58,7 @@ export function StarHeading({ star }: { star: Star }) {
 
 export function StarControls({ star }: { star: Star }) {
   const setStar = useUniverse((s) => s.setStar);
+  const skies = useMissions((s) => hasGift('sky', s.completed));
   const info = STAR_INFO[star.type];
   const warmth = starWarmth(star);
   const zone = habitableZone(undefined, warmth);
@@ -95,6 +99,12 @@ export function StarControls({ star }: { star: Star }) {
         </div>
         <p className="text-sm text-soft">A new star changes the climate of every world. Move them in or out to keep them mild.</p>
       </section>
+      {skies && (
+        <section aria-label="Night sky">
+          <h3 className="mb-1 text-lg">Night sky</h3>
+          <SkyColors className="-ml-1.5" />
+        </section>
+      )}
     </div>
   );
 }

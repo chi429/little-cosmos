@@ -12,10 +12,12 @@ A relaxing 3D sandbox where you build a miniature solar system and bring its wor
   Next comes *The Frozen Frontier*: wake Eira, an ice world, without bringing it into the warm zone. Finishing unlocks the Aurora world.
   Then comes *The Ring Maker*: pull Oona's moons in until they break, and give her rings in their colours. Finishing unlocks the Pearl giant.
   Next comes *Ocean of Life*: raise Naia's sea until only islands are left, bring it to life, and wait for the first light. Finishing unlocks the Lantern world. Then *A World with Two Moons*: give Mira a second moon, line both up with the star, and photograph two shadows at once. Finishing gives you comets to flick across the sky.
-  Last so far is *A Stable Solar System*: bring Pip, Lyra and Bo into time with each other, and watch the light between them draw two hearts. Finishing unlocks the Crystal world.
+  Then *A Stable Solar System*: bring Pip, Lyra and Bo into time with each other, and watch the light between them draw two hearts. Finishing unlocks the Crystal world.
+  Last comes *The Red Giant*: let your star grow old, carry your living worlds after its warm zone as it swells, watch its outer layers roll past as a glowing cloud, then bring everyone home to the little white star that is left. Finishing lets you choose the colours of your night sky.
 - **Free Play** has no goals. Keep up to twelve worlds, from 0.4 AU out to 100,000, where a star's pull gives out, and change anything about them.
 - **Thirteen kinds of world**: rocky worlds, ocean worlds, ice worlds, dwarf planets, gas giants, ice giants, hot Jupiters and Super Saturns, plus Bloom worlds, Aurora worlds, Pearl giants, Lantern worlds and Crystal worlds to unlock.
 - **Eight kinds of star**: yellow, orange and white stars, red dwarfs, blue giants, red giants, white dwarfs and pulsars, each in its real range of sizes. A brighter star pushes the warm zone outwards.
+- **Night skies**: six sets of colours for the sky once you have finished The Red Giant, and a star that has grown old leaves its cloud there for good.
 - **A warm zone you can move**: drag its handle anywhere from right beside the star to the edge of its pull, and the star heats up or cools down to match. The star's panel says how bright a real one would have to be.
 - **Real sizes**: set a world anywhere from smaller than Ceres to twice as wide as Jupiter, or match a real one with a tap. Flatten it from a ball to a disc.
 - **Size comparison**: tap the ruler and every world flies out of its orbit to line up at its true size, beside the edge of the star. Change a size and watch it grow next to the others. Tap *In orbit* and they go round the star at those sizes: the star swells, and most worlds shrink to points of light until you visit them.

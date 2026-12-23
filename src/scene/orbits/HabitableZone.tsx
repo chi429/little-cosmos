@@ -3,10 +3,14 @@ import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { ZONE_FRAGMENT, ZONE_VERTEX } from '../../shaders/space';
 import { useMissionStep } from '../../hooks/useMissionStep';
+import { carryingStep } from '../../missions/redGiant';
+import { ageing } from '../../simulation/ageing';
+import { habitableZone } from '../../simulation/habitability';
 import { auToScene } from '../../simulation/orbitalPhysics';
 import { runtime } from '../../simulation/runtime';
+import { useMissions } from '../../store/missionStore';
 import { useUi } from '../../store/uiStore';
-import { useUniverse, zoneOf } from '../../store/universeStore';
+import { currentWarmth, useUniverse, zoneOf } from '../../store/universeStore';
 import { damp } from '../../utils/math';
 import { sharedUniforms } from '../shared';
 
@@ -49,10 +53,13 @@ function OrbitBand({ read, goal }: { read: () => Band | null; goal?: boolean }) 
 
 const readZone = (): Band => {
   const u = useUniverse.getState();
-  const { view, tuningOrbit } = useUi.getState();
-  const zone = zoneOf(u);
+  const { view, tuningOrbit, carrying } = useUi.getState();
+  const held = carrying && u.planets.find((p) => p.id === carrying);
+  const zone = held ? habitableZone(held.atmosphere, currentWarmth()) : zoneOf(u);
+  // It sweeps outwards as a star swells, and stays for as long as there is somebody to bring into it.
+  const calling = ageing.current ? ageing.current.stage !== 'cloud' : view === 'system' && carryingStep(u, useMissions.getState().progress) !== null;
   // It can be moved from the star's panel, so it shows for as long as that is open.
-  return { range: [zone.inner, zone.outer], shown: u.showHabitableZone || tuningOrbit || (u.starSelected && view === 'system') };
+  return { range: [zone.inner, zone.outer], shown: (u.showHabitableZone && ageing.current?.stage !== 'cloud') || calling || tuningOrbit || (u.starSelected && view === 'system') };
 };
 export const HabitableZone = () => <OrbitBand read={readZone} />;
 

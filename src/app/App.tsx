@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { CarryHandles } from '../components/game/CarryHandles';
 import { Dialogs } from '../components/game/Dialogs';
 import { Hud } from '../components/game/Hud';
 import { Intro } from '../components/game/Intro';
@@ -29,6 +30,7 @@ export function App({ returning }: { returning: boolean }) {
       <UniverseCanvas onLost={() => setLost(true)} />
       {!cinematic && <PlanetLabels />}
       {!cinematic && <ZoneHandle />}
+      {!cinematic && <CarryHandles />}
       {!cinematic && <Hud />}
       {!cinematic && <VisitorGlint />}
       {photo && <Viewfinder />}

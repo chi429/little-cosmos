@@ -1,9 +1,10 @@
 import { useEffect } from 'react';
 import { sound } from '../audio/engine';
-import { endEclipse, endHearts, playMusic, showFirstLights, toggleSizes } from './actions';
+import { endAgeing, endEclipse, endHearts, playMusic, showFirstLights, toggleSizes } from './actions';
 import { focusPlanet } from '../hooks/useFocusPlanet';
 import { ACHIEVEMENTS, MISSIONS } from '../missions/catalog';
 import { saveTo } from '../persistence/saveManager';
+import { SKIPPABLE_AFTER as AGEING_SKIPPABLE_AFTER, ageing } from '../simulation/ageing';
 import { eclipses } from '../simulation/eclipse';
 import { firstLights, newlyLit } from '../simulation/firstLights';
 import { SKIPPABLE_AFTER, hearts } from '../simulation/hearts';
@@ -28,10 +29,10 @@ export function useGameDirector() {
     const check = () => {
       // Let a big moment finish before announcing what it earned.
       if (busy(useUi.getState())) return;
-      const { planets, selectedId, mode } = useUniverse.getState();
+      const { planets, selectedId, mode, star } = useUniverse.getState();
       const { completedMission, achievements } = useMissions
         .getState()
-        .evaluate(planets, selectedId, mode === 'discovery', currentWarmth());
+        .evaluate(planets, selectedId, mode === 'discovery', currentWarmth(), star);
       for (const id of achievements) {
         const a = ACHIEVEMENTS.find((x) => x.id === id);
         if (a) useUi.getState().toast(a.title, a.description);
@@ -76,6 +77,7 @@ export function useGameDirector() {
     // Only a tab that is being played has anything new to write. An idle one,
     // or one still on the title screen, must not overwrite progress made elsewhere.
     const save = () => {
+      if (ageing.current) return; // half way through growing old is no place to come back to
       if (useUi.getState().dialog === 'intro') { changed = false; savedTime = runtime.time; return; }
       if (!useSettings.getState().autosave || (!changed && runtime.time === savedTime)) return;
       changed = false;
@@ -102,6 +104,7 @@ export function useGameDirector() {
     const skip = (e: Event) => {
       if (!useUi.getState().spectacle || (e instanceof KeyboardEvent && e.key !== 'Escape')) return;
       // Lanterns take longer to get going, and the first few are worth waiting for.
+      if (ageing.current) return ageing.current.age > AGEING_SKIPPABLE_AFTER ? endAgeing() : undefined;
       if (hearts.current) return hearts.current.age > SKIPPABLE_AFTER ? endHearts() : undefined;
       const { current: lights } = firstLights;
       if (lights ? lights.age < 6.5 : (eclipses.current?.age ?? wrecks.current?.age ?? Infinity) <= 2.5) return;

@@ -1,7 +1,7 @@
 import { nextMission } from '../missions/catalog';
 import { createProgress } from '../missions/missionEngine';
 import { runtime } from '../simulation/runtime';
-import { initialMissions, useMissions } from '../store/missionStore';
+import { initialMissions, useMissions, type MissionSnapshot } from '../store/missionStore';
 import { emptyUniverse, initialUniverse, useUniverse } from '../store/universeStore';
 import { LocalStorageAdapter, type PersistenceAdapter, type Slot } from './adapter';
 import { SAVE_FORMAT, SAVE_VERSION, SaveError, parseSave, type SaveFile } from './schema';
@@ -20,7 +20,7 @@ export function captureSave(): SaveFile {
     savedAt: new Date().toISOString(),
     clock: Math.round(runtime.time),
     universe: {
-      name: u.name, mode: u.mode, star: u.star, planets: runtime.withPhases(u.planets), belts: u.belts, paused: u.paused,
+      name: u.name, mode: u.mode, star: u.star, sky: u.sky, planets: runtime.withPhases(u.planets), belts: u.belts, paused: u.paused,
       speed: u.speed, showOrbits: u.showOrbits, showHabitableZone: u.showHabitableZone,
     },
     missions: {
@@ -35,8 +35,22 @@ function apply(save: SaveFile) {
   runtime.time = save.clock;
 }
 
+/** Going back to how a system was never takes away what has been earned since. */
+function withEarned(then: MissionSnapshot): MissionSnapshot {
+  const now = useMissions.getState();
+  const both = <T,>(a: readonly T[], b: readonly T[]) => [...new Set([...a, ...b])];
+  const completed = both(then.completed, now.completed);
+  const { missionId, status } = then.progress;
+  const finished = status === 'active' && ((now.progress.missionId === missionId && now.progress.status === 'complete') || (completed.includes(missionId) && !then.completed.includes(missionId)));
+  return {
+    ...then, completed,
+    progress: finished ? { ...then.progress, status: 'complete' } : then.progress,
+    unlocked: both(then.unlocked, now.unlocked), discoveries: both(then.discoveries, now.discoveries),
+  };
+}
+
 /** Keep what's on screen recoverable before replacing it. */
-async function backup() {
+export async function backup() {
   try {
     await adapter.write('previous', captureSave());
   } catch {
@@ -60,7 +74,7 @@ export async function restore(slot: Slot, { keepPrevious = true } = {}): Promise
   const save = await peek(slot);
   if (!save) return false;
   if (keepPrevious) await backup();
-  apply(save);
+  apply(slot === 'previous' ? { ...save, missions: withEarned(save.missions) } : save);
   return true;
 }
 
