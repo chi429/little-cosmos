@@ -1,6 +1,6 @@
-import { ArrowDownToDot, Droplets, Minus, Orbit, Plus, Ruler, Sprout, Trash2, Undo2, Wind, ZoomIn } from 'lucide-react';
+import { ArrowDownToDot, Droplets, Minus, Moon, Orbit, Plus, Ruler, Sprout, Sun, Trash2, Undo2, Wind, ZoomIn } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { addWaterTo, removeWorld, seedLifeOn, sendMoonIn, thickenAirOn, toggleSizes } from '../../app/actions';
+import { addWaterTo, removeWorld, seedLifeOn, sendMoonIn, showNight, thickenAirOn, toggleSizes } from '../../app/actions';
 import { useMissionStep } from '../../hooks/useMissionStep';
 import {
   ENVIRONMENT_COPY, LIFE_MIN_C, environmentNote, environmentState, habitabilityScore, habitableZone, surfaceTemperature,
@@ -11,7 +11,7 @@ import {
 } from '../../simulation/planetFactory';
 import { moonMotion } from '../../simulation/moons';
 import { ringBands, ringEdges } from '../../simulation/rings';
-import { canAddWater, canSeedLife, canThickenAir } from '../../simulation/terraforming';
+import { FIRST_LIGHT, MAX_WATER_FOR_LIGHTS, canAddWater, canSeedLife, canThickenAir, supportsLife } from '../../simulation/terraforming';
 import { useMissions } from '../../store/missionStore';
 import { useUi } from '../../store/uiStore';
 import { useUniverse, useWarmth } from '../../store/universeStore';
@@ -38,6 +38,7 @@ const SWATCHES: Record<PlanetType, string[]> = {
   'ice-giant': ['#4f8fd0', '#6fc3cf', '#3f66c4', '#7fb4e0', '#5fb39a', '#8a86d6'],
   bloom: ['#8fa06a', '#a08a72', '#7f94a0', '#b08a8a', '#9a9a5e', '#77907c'],
   aurora: ['#a9b8a8', '#8fa3a8', '#b4a98f', '#8d95a8', '#a8918f', '#7f9484'],
+  lantern: ['#6f7f9c', '#7d7a8f', '#86937f', '#a08d78', '#5f7f86', '#8f8a80'],
   pearl: ['#e3d6dc', '#d3dfea', '#ecdcc2', '#cfe3d8', '#dccbea', '#cbc6cf'],
 };
 
@@ -119,7 +120,7 @@ export function PlanetHeading({ planet }: { planet: Planet }) {
         aria-label="Planet type"
         value={planet.type}
         onChange={(e) => changeType(planet.id, e.target.value as PlanetType)}
-        className="h-11 max-w-full rounded-lg border border-transparent bg-ink px-1.5 text-soft hover:border-line hover:text-paper"
+        className="field-sizing-content h-11 max-w-full rounded-lg border border-transparent bg-ink px-1.5 text-soft hover:border-line hover:text-paper"
       >
         {(Object.keys(TYPE_INFO) as PlanetType[]).map((t) => (
           <option key={t} value={t} disabled={!unlocked.includes(t) && t !== planet.type}>
@@ -160,6 +161,14 @@ export function Conditions({ planet }: { planet: Planet }) {
   );
 }
 
+/** Where a settled world is on its way from dark to fully lit. */
+function lightsNote({ lights, water }: Planet) {
+  if (lights >= 1) return 'Lights shine all across its night side.';
+  if (water > MAX_WATER_FOR_LIGHTS) return 'The sea covers every island, so lights have nowhere to shine from.';
+  if (lights < FIRST_LIGHT) return 'Life has settled everywhere it can. Watch for lights on its night side.';
+  return lights < 0.4 ? 'Lights are following the shore.' : 'Lights are spreading inland and joining up.';
+}
+
 function Terraforming({ planet, guide, aside }: { planet: Planet; guide: boolean; aside: boolean }) {
   const warmth = useWarmth();
   const water = canAddWater(planet, warmth);
@@ -168,6 +177,7 @@ function Terraforming({ planet, guide, aside }: { planet: Planet; guide: boolean
   const cold = surfaceTemperature(planet, warmth) < LIFE_MIN_C;
   const thickening = planet.airTarget > planet.atmosphere + 0.005;
   const paused = useUniverse((s) => s.paused);
+  const night = useUi((s) => s.night && s.view === 'planet');
   const filling = planet.waterTarget > planet.water + 0.005;
   const growing = planet.lifeSeeded && planet.life < 1;
   if (isGiant(planet.type)) return null;
@@ -175,8 +185,9 @@ function Terraforming({ planet, guide, aside }: { planet: Planet; guide: boolean
     ? 'Time is paused. Press play to let it unfold.'
     : filling ? `Oceans forming, ${Math.round(planet.water * 100)}% covered.`
     : thickening ? `The air is thickening, ${Math.round(planet.atmosphere * 100)}% dense.`
+    : planet.lights > 0 && !supportsLife(planet, warmth) ? 'Its lights are going out. Give life what it needs and they will return.'
     : growing ? `Life is spreading, ${Math.round(planet.life * 100)}% settled.`
-    : planet.life >= 1 ? 'Life has settled everywhere it can.'
+    : planet.life >= 1 ? lightsNote(planet)
     : cold ? (air.ok ? 'Thicker air would keep more warmth.' : air.reason)
     : !water.ok && planet.water < 0.3 ? water.reason
     : !life.ok ? life.reason : 'Ready for life.';
@@ -189,6 +200,11 @@ function Terraforming({ planet, guide, aside }: { planet: Planet; guide: boolean
         <Button icon={<Sprout size={17} />} disabled={!life.ok} tone={life.ok ? 'primary' : 'plain'} className="px-2" onClick={() => seedLifeOn(planet.id)}>Seed life</Button>
       </div>
       <p className="mt-2 text-sm text-soft" aria-live="polite">{message}</p>
+      {planet.life > 0.1 && (
+        <Button tone="quiet" className="mt-1 -ml-3 px-3 text-sm" icon={night ? <Sun size={16} /> : <Moon size={16} />} onClick={() => showNight(planet.id, !night)}>
+          {night ? 'See its day side' : 'See its night side'}
+        </Button>
+      )}
     </section>
   );
 }
@@ -412,7 +428,8 @@ export function PlanetControls({ planet }: { planet: Planet }) {
           <Slider label="Flattening" value={planet.flattening} range={LIMITS.flattening} display={planet.flattening < 0.005 ? 'Round' : `${Math.round(planet.flattening * 100)}%`}
             onChange={(flattening) => set({ flattening })} onAdjustStart={() => { if (view !== 'planet') setView('planet'); }} />
           {solid && (
-            <Slider label="Water" value={planet.water} range={LIMITS.water} display={`${Math.round(planet.water * 100)}%`} onChange={(water) => set({ water, waterTarget: water })} />
+            <Slider label="Water" value={planet.water} range={LIMITS.water} display={`${Math.round(planet.water * 100)}%`} guide={guided === 'water'} target={guided === 'water' ? target : undefined}
+              onChange={(water) => set({ water, waterTarget: water })} onAdjustStart={() => { if (view !== 'planet') setView('planet'); }} />
           )}
           <ColourField legend={solid ? 'Surface colour' : 'Cloud colour'} prefix="Colour" colors={SWATCHES[planet.type]} value={planet.color} onChange={(color) => set({ color })} />
           <Rings planet={planet} />

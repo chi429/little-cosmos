@@ -12,6 +12,7 @@ const P: Record<PlanetType, { base: string; dark: string; light: string }> = {
   'ice-giant': { base: '#4488cc', dark: '#1f4c8c', light: '#c5ecff' },
   bloom: { base: '#2f7480', dark: '#143f52', light: '#efa3b4' },
   aurora: { base: '#1d5a74', dark: '#0c2c44', light: '#eaf5f6' },
+  lantern: { base: '#1c4f9c', dark: '#081d4a', light: '#ffc46b' },
   pearl: { base: '#ddd0da', dark: '#9a86ac', light: '#ffffff' },
 };
 
@@ -59,12 +60,14 @@ export function TypeGlyph({ type, className }: { type: PlanetType; className?: s
         {type === 'ice' && (<g><path d="M10 10h44v12c-9 6-14-2-22 2s-13 1-22 4z" fill={c.light} /><path d="M12 48c8-6 14-2 22-4s12-2 20 0v14H12z" fill={c.light} /><path d="M22 28l8 6 5-3 9 8M30 34l-3 8" stroke={c.dark} strokeWidth="1.3" fill="none" /></g>)}
         {type === 'bloom' && (<g><path d="M12 24c7-9 18-6 20 0s10 1 9 8-11 4-14 9-10 1-12-6-5-8-3-11zM42 38c6-3 11 0 10 5s-9 7-13 4-2-7 3-9z" fill="#4f8a57" /><path d="M17 24c4-5 10-4 11 0s-5 5-8 8-6-4-3-8zM43 40c3-1 6 0 5 3s-6 3-7 1 0-3 2-4zM33 29c3-1 5 1 4 3s-5 2-5 0 0-2 1-3z" fill={c.light} /></g>)}
         {type === 'aurora' && (<g><path d="M10 10h44v9c-8 5-15-1-23 2s-13 1-21 3z" fill={c.light} /><path d="M12 53c9-5 15-1 22-3s12-2 18 0v8H12z" fill={c.light} /><path d="M15 34c6-4 12-1 14 2s-4 6-8 5-9-4-6-7zM40 38c5-2 9 0 8 4s-7 3-9 1 0-4 1-5z" fill="#7d9a80" /></g>)}
+        {type === 'lantern' && (<g><path d="M17 22c4-5 11-3 12 1s-4 5-7 7-7-4-5-8zM31 33c5-5 13-3 14 2s-6 5-8 9-8 2-8-3 0-6 2-8zM39 18c4-2 8 0 7 3s-5 3-7 2-2-4 0-5zM18 40c3-2 7 0 6 3s-5 3-6 1-1-3 0-4z" fill="#5c7f93" /></g>)}
         {type === 'dwarf' && (<g><path d="M18 20h28v7c-7 4-11-2-17 1s-7 1-11 3z" fill={c.dark} opacity=".75" /><path d="M32 42c-7-5-9-8-8-11s5-4 8 0c3-4 7-3 8 0s-1 6-8 11z" fill={c.light} /></g>)}
         {type === 'hot-jupiter' && [[14, 4, 'dark'], [22, 3, 'light'], [28, 5, 'dark'], [36, 4, 'light'], [44, 5, 'dark']].map(([y, h, k]) => <path key={String(y)} d={`M8 ${y}q12 -3 24 0t24 -2v${h}q-12 3 -24 0t-24 2z`} fill={c[k as 'light' | 'dark']} opacity=".8" />)}
         {type === 'super-saturn' && <path d="M18 27q14 -4 28 -5v4q-14 1 -28 5zM18 37q14 -4 28 -5v3q-14 1 -28 5z" fill={c.dark} opacity=".6" />}
         {type === 'pearl' && (<g><path d="M12 24q20 -8 40 0v6q-20 -7 -40 0z" fill="#efb9c4" opacity=".7" /><path d="M12 34q20 -7 40 0v6q-20 -6 -40 0z" fill="#a9cdea" opacity=".75" /><path d="M14 43q18 -5 36 0v6q-18 -5 -36 0z" fill={c.dark} opacity=".45" /><ellipse cx="26" cy="24" rx="5" ry="3.4" fill={c.light} opacity=".9" /></g>)}
         {type === 'ice-giant' && (<g><path d="M38 8q9 24 -2 48h8q10 -24 2 -48z" fill={c.light} opacity=".35" /><ellipse cx="27" cy="36" rx="4" ry="6.5" fill={c.dark} opacity=".85" /><path d="M21 27q1.5 -6 5 -9M33 46q3 -5 3 -11M31 24q2 -3 2 -7" stroke="#fff" strokeOpacity=".9" strokeWidth="1.8" fill="none" strokeLinecap="round" /></g>)}
         <circle cx="32" cy="32" r="20" fill={`url(#${id}s)`} />
+        {type === 'lantern' && (<g fill={c.light}>{[[29, 24, 1], [32, 33.5, 1.2], [38, 31, 1], [43.5, 32, 1.4], [44.6, 36.5, 1.2], [40.4, 39.6, 1.1], [36.6, 44, 1.3], [31, 43.6, 1.1], [29.6, 38.4, 1], [45, 19.8, 1.1], [40.4, 23, 0.9], [23.6, 42.6, 0.9]].map(([x, y, r]) => <g key={`${x}`}><circle cx={x} cy={y} r={r! * 2.4} opacity=".22" /><circle cx={x} cy={y} r={r} /></g>)}</g>)}
       </g>
       {type === 'aurora' && (<g fill="none" strokeLinecap="round"><path d="M13 24c6-7 11 1 18-4s12-5 20 2" stroke="#4fe39a" strokeWidth="3.4" /><path d="M15 18c6-6 11 0 17-4s11-3 16 2" stroke="#a477f2" strokeWidth="2.2" opacity=".85" /></g>)}
       {type === 'gas' && <path d="M5 40 A29 8 -18 0 0 59 24" fill="none" stroke={c.light} strokeWidth="3" />}

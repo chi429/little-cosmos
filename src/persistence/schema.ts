@@ -93,6 +93,7 @@ function parsePlanet(raw: unknown, index: number): Planet {
     moonLooks: moonLooks(raw.moonLooks),
     life: num(raw.life, 0, unit),
     lifeSeeded: bool(raw.lifeSeeded, false),
+    lights: num(raw.lights, 0, unit),
     stability: num(raw.stability, 0, unit),
     seed: num(raw.seed, d.seed, [0, 1e6]),
     phase: num(raw.phase, d.phase, [-1e3, 1e3]),

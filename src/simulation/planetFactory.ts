@@ -71,6 +71,7 @@ export const TYPE_INFO: Record<PlanetType, { label: string; blurb: string }> = {
   bloom: { label: 'Bloom world', blurb: 'Lush continents of pink blossom.' },
   aurora: { label: 'Aurora world', blurb: 'Ice and open sea under dancing light.' },
   pearl: { label: 'Pearl giant', blurb: 'A shimmering giant, ringed by lost moons.' },
+  lantern: { label: 'Lantern world', blurb: 'Deep blue by day, traced in light by night.' },
 };
 
 const GIANTS: ReadonlySet<PlanetType> = new Set(['gas', 'hot-jupiter', 'super-saturn', 'ice-giant', 'pearl']);
@@ -121,6 +122,7 @@ const BASE: Planet = {
   moonLooks: [],
   life: 0,
   lifeSeeded: false,
+  lights: 0,
   stability: 0,
   seed: 1,
   phase: 0,
@@ -155,6 +157,18 @@ const TYPE_DEFAULTS: Record<PlanetType, Partial<Planet>> = {
     lifeSeeded: true,
     stability: 1,
   },
+  lantern: {
+    radius: 0.96,
+    color: '#6f7f9c',
+    land: { ...NATURAL_LAND, kind: 'islands' },
+    atmosphere: 0.5,
+    water: 0.72,
+    waterTarget: 0.72,
+    life: 1,
+    lifeSeeded: true,
+    lights: 1,
+    stability: 1,
+  },
   pearl: {
     radius: 1.6, color: '#e3d6dc', atmosphere: 0.7, rings: true, moons: 1, rotationSpeed: 0.22,
     ringBands: [{ color: '#e79a92', size: 0.16 }, { color: '#f0d692', size: 0.12 }, { color: '#8fc0e6', size: 0.18 }],
@@ -165,6 +179,7 @@ const TYPE_DISTANCE: Record<PlanetType, number> = {
   rocky: 0.85,
   ocean: 1.2,
   bloom: 1.2,
+  lantern: 1.2,
   aurora: 1.55,
   gas: 2.7,
   ice: 3.8,
@@ -180,6 +195,7 @@ const TYPE_RANGE: Partial<Record<PlanetType, readonly [number, number]>> = {
   // Worlds that arrive with oceans or life must start somewhere mild.
   ocean: [1.02, 1.42],
   bloom: [1.02, 1.42],
+  lantern: [1.02, 1.42],
   aurora: [1.25, 1.65],
   'hot-jupiter': [0.4, 0.8],
 };
@@ -205,6 +221,9 @@ export function convertPlanet(p: Planet, type: PlanetType): Planet {
     ...p, type, radius, rings: p.rings || type === 'super-saturn' || type === 'pearl',
     ringBands: p.ringBands.length ? p.ringBands : d.ringBands, color: d.color, atmosphere: d.atmosphere,
     airTarget: d.airTarget, water: d.water, waterTarget: d.waterTarget, life: d.life, lifeSeeded: d.lifeSeeded,
+    // Lights already burning carry on, as long as there is still somebody to keep them.
+    lights: d.life ? Math.max(p.lights, d.lights) : 0,
+    land: type === 'lantern' && p.land.kind === 'natural' ? d.land : p.land,
   };
 }
 
@@ -367,6 +386,20 @@ export const createOona = (warmth = 1): Planet =>
     moonLooks: [{ size: 0.17, color: '#e79a86' }, { size: 0.2, color: '#ecd08a' }, { size: 0.18, color: '#7fb8e4' }],
     seed: 303,
     phase: 1.9,
+  });
+
+/** The water world of Ocean of Life: mild and shallow, with land enough to become islands. */
+export const createNaia = (warmth = 1): Planet =>
+  createPlanet('ocean', {
+    name: 'Naia',
+    radius: 0.96,
+    distance: underStar(1.12, warmth),
+    color: '#93a06c',
+    water: 0.42,
+    waterTarget: 0.42,
+    stability: 1,
+    seed: 471,
+    phase: 4.2,
   });
 
 export const initialPlanets = (): Planet[] => [

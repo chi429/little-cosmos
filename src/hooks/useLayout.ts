@@ -12,3 +12,7 @@ const subscribe = (cb: () => void) => {
   return () => window.removeEventListener('resize', cb);
 };
 export const useLayout = () => useSyncExternalStore(subscribe, read);
+
+/** True when there are fewer CSS pixels across than this, once `taken` of them are used up. */
+export const useNarrow = (below: number, taken = 0) =>
+  useSyncExternalStore(subscribe, () => window.innerWidth - taken < below);

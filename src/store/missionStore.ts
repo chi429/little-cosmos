@@ -23,6 +23,8 @@ interface MissionState extends MissionSnapshot {
   /** Begin a mission, pick it up again, or replay it. */
   start: (missionId: string) => void;
   assignPlanet: (id: string) => void;
+  /** Remember something the player did that leaves no trace on the universe. */
+  mark: (flag: string) => void;
   /** Re-check conditions. Returns what was newly earned. */
   evaluate: (planets: readonly Planet[], selectedId: string | null, inMission: boolean, warmth?: number) => {
     completedMission: string | null;
@@ -50,6 +52,8 @@ export const useMissions = create<MissionState>()((set, get) => ({
       return { shelved, progress: resumed ?? { ...createProgress(id), status: 'active' } };
     }),
   assignPlanet: (planetId) => set((s) => ({ progress: { ...s.progress, planetId } })),
+  mark: (flag) =>
+    set((s) => (s.progress.flags.includes(flag) ? s : { progress: { ...s.progress, flags: [...s.progress.flags, flag] } })),
   evaluate: (planets, selectedId, inMission, warmth = 1) => {
     const s = get();
     const def = MISSIONS[s.progress.missionId];

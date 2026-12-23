@@ -1,7 +1,7 @@
 import { X } from 'lucide-react';
 import { closeInspector } from '../../app/actions';
 import { useInsets } from '../../hooks/useInsets';
-import { useLayout } from '../../hooks/useLayout';
+import { useLayout, useNarrow } from '../../hooks/useLayout';
 import { useViewportHeight } from '../../hooks/useViewportHeight';
 import { ENVIRONMENT_COPY, environmentState, surfaceTemperature } from '../../simulation/habitability';
 import { useUi } from '../../store/uiStore';
@@ -59,6 +59,8 @@ function DesktopHud() {
   const inspected = useInspected();
   const comparing = useUi((s) => s.view === 'sizes');
   const mission = useUniverse((s) => s.mode === 'discovery') && !comparing;
+  // On a tablet the panel leaves too little room for both bars at full size.
+  const tight = useNarrow(960, inspected ? 412 : 40);
   useInsets(comparing ? 154 : 70, inspected ? 372 : 0, 96, mission ? 200 : 0);
   return (
     <>
@@ -80,8 +82,8 @@ function DesktopHud() {
         </aside>
       )}
       <div className={`absolute bottom-5 left-5 flex items-end gap-3 ${inspected ? 'right-[392px]' : 'right-5'}`}>
-        <div className="panel pointer-events-auto shrink-0"><SimulationControls /></div>
-        <div className="panel pointer-events-auto min-w-0 overflow-hidden"><PlanetNavigator /></div>
+        <div className="panel pointer-events-auto shrink-0"><SimulationControls compact={tight} /></div>
+        <div className="panel pointer-events-auto min-w-0 overflow-hidden"><PlanetNavigator compact={tight} /></div>
       </div>
       <Toasts className={`inset-x-0 ${comparing ? 'top-40' : 'top-22'}`} />
     </>

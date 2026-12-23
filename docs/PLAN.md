@@ -1,0 +1,145 @@
+# Development plan
+
+Written 23 December 2026. Chapters 0 and 1 are built. The rest is still a proposal.
+
+## The idea
+
+**Today you make a world and then it stops. From here, a world you bring to life keeps living, and in the end it needs you.**
+
+Playing the game as it is now shows four gaps:
+
+- **Worlds go quiet when they succeed.** Life covers a world in about 40 seconds. Then both buttons turn grey and the panel says "Life has settled everywhere it can."
+- **The dark side is almost empty.** Half of every world is night, with only faint green patches on living shores. It is the largest unused canvas in the game.
+- **Nothing happens by itself.** Every event starts with the player pressing something.
+- **The story ends after three missions.** Discoveries already lists four more, marked "Later".
+
+Four chapters fill those gaps, one for each mission already promised. Each one can be played and published by itself.
+
+| | Chapter | Mission | The big moment | Size |
+| --- | --- | --- | --- | --- |
+| 0 | Tidy first | – | – | Small |
+| 1 | Night lights | Ocean of Life | The first lights come on after dark | Medium |
+| 2 | Visitors and postcards | A World with Two Moons | Two moon shadows cross one world | Medium |
+| 3 | Music of the orbits | A Stable Solar System | Two worlds draw a heart | Medium |
+| 4 | The Red Giant | The Red Giant | The star swells, and you carry your worlds to safety | Large |
+
+The order matters. Lights make players care about their worlds, postcards let them keep every later moment, and the finale only works if there is something to save.
+
+## Keeping it beautiful
+
+These rules apply to every chapter.
+
+1. **One spectacular thing at a time.** The panels fade away while it happens, as they do when a moon breaks.
+2. **Everything is drawn in code.** No downloaded pictures, models or sounds, so new things match the old ones.
+3. **Space stays dark.** Only light sources glow. Night lights are small and warm gold, never neon.
+4. **Things grow, they never pop.** Lights spread along the coast the way plants already do.
+5. **No new rows of sliders.** The world panel is long enough. New things are found by touching, waiting and looking.
+6. **Phones get the same moment.** Phones run in Light mode, which has no glow effect, so every light needs its own soft edge.
+7. **Compare pictures before publishing.** Take the same views before and after each chapter. If an old view looks worse, the chapter isn't finished.
+
+## Chapter 0: Tidy first
+
+- **Bring back the list of worlds on tablets.** With a world's panel open in a 1024-wide window, the list is 12 pixels wide, so you can't switch worlds. At 1440 it is fine.
+- **Take the reference pictures** for rule 7: whole system, living world by day and by night, ringed giant, ice world, star close up, and phone.
+- **Try a light glow on phones.** Keep it only if movement stays smooth. *Settled another way: the night lights carry their own soft halo, so phones need no extra glow.*
+
+## Chapter 1: Night lights
+
+**What the player sees**
+
+- A world that has thrived for a while lights its first lantern on a dark coast. Lights follow the shore, then spread inland, then join into bright webs.
+- The night sea glows blue-green wherever a finger or the pointer touches it, and fades a few seconds later.
+- If the world gets too hot or cold, its lights go out one by one. Fix the climate and they return.
+
+**The big moment.** The panels fade, the camera glides round to the dark side, and the first lights come on one at a time, each with a soft note.
+
+**Mission: Ocean of Life.** Find a water world, raise its sea until only islands are left, seed life, wait for the first light, then draw on the glowing sea.
+
+**Reward.** The Lantern world: deep blue by day, traced in light by night.
+
+**How it is built**
+
+- One new number on each world for how long it has thrived. It grows in `stepEnvironment` (`simulation/terraforming.ts`) and older saves start it at zero.
+- Lights are a threshold over the baked terrain, beside the night glimmer already in `SOLID_FRAGMENT` (`shaders/planet.ts`).
+- The last few touches are passed to the same shader. Dragging still turns the view, and the glow follows the finger.
+- A night-side view in `CameraRig.tsx`, and a light note in `audio/engine.ts`.
+
+## Chapter 2: Visitors and postcards
+
+**What the player sees**
+
+- Every few minutes something passes through: shooting stars over a night side, a comet with one blue tail and one pale one, a lost world with no star. A quiet chime and a glint at the edge of the screen say where to look. Tap it to follow.
+- Missing one never matters. They all come back.
+- A camera button clears the panels and frames the view. The picture saves to the device, and a small copy goes into an album in Discoveries, where empty frames hint at what is still out there.
+- Moons cast shadows on their worlds.
+
+**The big moment.** Two round shadows slide across the same world at once.
+
+**Mission: A World with Two Moons.** Find a world with one moon, give it a second, drag both between the world and the star, and take the picture.
+
+**Reward.** Comets of your own, to flick across the system whenever you like.
+
+**How it is built**
+
+- A new `simulation/visitors.ts` decides what comes and when. Drawing it follows the pattern in `scene/effects/Wreck.tsx`.
+- Moon shadows are new: at present moons receive a shadow but don't cast one. Dragging moons already works.
+- Pictures are captured in the same frame they are drawn, or they come out blank. Album copies need roomier browser storage than the saves use.
+- Missions can only unlock kinds of world today, so rewards need a small extension.
+
+## Chapter 3: Music of the orbits
+
+**What the player sees**
+
+- Turn the music on and every world plays as it travels. Close worlds are quick and high, distant ones slow and deep. Oceans ring like bells, ice like glass, giants like horns, and moons add small chimes. A ripple of light runs along the orbit with each note.
+- All notes share one scale, so nothing a child builds can sound wrong.
+- When two worlds' laps fit together, light strung between them draws a pattern.
+
+![Patterns drawn by two worlds whose laps fit together](orbit-patterns.jpg)
+
+These come from the game's own orbit sizes, using round orbits. Venus and Earth really do draw the five petals.
+
+**The big moment.** The view rises above the system, the panels fade, and the last thread closes the heart.
+
+**Mission: A Stable Solar System.** Three worlds are out of tune. Move them until each laps twice for every lap of the next one out, as three of Jupiter's moons do. Every neighbouring pair then draws a heart.
+
+**Reward.** The Crystal world, which rings when touched.
+
+**How it is built**
+
+- Eight notes a lap gives a note every 2.5 seconds at 0.4 AU and every 10 seconds at 1 AU. Past about 5 AU the wait is over a minute and a half, so those worlds hum a long low note instead.
+- Two laps to one means a distance 1.59 times greater, if both orbit speeds match. The slider should catch gently when it is close.
+- A heart takes about two minutes at normal speed with the inner world at 0.8 AU, and 14 seconds at 8×.
+- Music has its own switch and follows the existing volume.
+
+## Chapter 4: The Red Giant
+
+**What the player sees**
+
+- The star turns amber, then red, and swells. The warm zone sweeps outwards, and living worlds have to be carried ahead of it.
+- The star breathes out its outer layers. A glowing cloud rolls through the system, with every world dark against it and its lights still on.
+- A tiny white star is left. Bring the worlds in close and life carries on around it. The cloud stays in the sky for good.
+
+**The big moment.** The cloud reaching your worlds. It is the largest scene in the game.
+
+**Mission: The Red Giant.** Move your living worlds outwards twice, watch the cloud pass, then bring them home.
+
+**Reward.** Choose the colours of your own night sky.
+
+**How it is built**
+
+- The star rules already support it. The warm zone runs from about 0.9 to 1.5 AU around the yellow star, 3.7 to 5.9 around a small red giant, 9 to 15 around a typical one, and 0.4 to 0.6 around a white dwarf.
+- It starts only when the player asks. The system as it was is kept as the previous universe.
+- No world is ever destroyed. One left behind dries out and can be revived.
+- The sky is baked once at the start, so the cloud needs a second sky to fade into.
+
+## What stays out
+
+Scores, coins, countdowns, enemies and worlds that can be lost for good. The game promises "all the time you need", and each of these breaks that.
+
+## When a chapter is finished
+
+- The mission can be played from start to end on a computer, a tablet and a phone.
+- The big moment works in Light mode and with reduced motion switched on.
+- Older saves still open, and all tests pass.
+- The reference pictures look as good or better.
+- A child has played it for ten minutes without help. Wherever they stop or ask a question gets fixed first.

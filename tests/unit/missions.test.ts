@@ -4,7 +4,8 @@ import { FRONTIER } from '../../src/missions/frozenFrontier';
 import { currentStepIndex } from '../../src/missions/missionEngine';
 import { surfaceTemperature } from '../../src/simulation/habitability';
 import { ringColors } from '../../src/simulation/rings';
-import { DISTANCE_SCALE, createEira, createNova, createOona, createPlanet } from '../../src/simulation/planetFactory';
+import { DISTANCE_SCALE, createEira, createNaia, createNova, createOona, createPlanet } from '../../src/simulation/planetFactory';
+import { FIRST_LIGHT, canSeedLife } from '../../src/simulation/terraforming';
 import { initialMissions, useMissions } from '../../src/store/missionStore';
 import { STAR_INFO, createStar, type StarType } from '../../src/simulation/stars';
 import { currentWarmth, initialUniverse, useUniverse } from '../../src/store/universeStore';
@@ -102,7 +103,8 @@ describe('The Frozen Frontier', () => {
     expect(nextMission([])?.id).toBe('first-life');
     expect(nextMission(['first-life'])?.id).toBe('frozen-frontier');
     expect(nextMission(['first-life', 'frozen-frontier'])?.id).toBe('ring-maker');
-    expect(nextMission(['first-life', 'frozen-frontier', 'ring-maker'])).toBeNull();
+    expect(nextMission(['first-life', 'frozen-frontier', 'ring-maker'])?.id).toBe('ocean-of-life');
+    expect(nextMission(['first-life', 'frozen-frontier', 'ring-maker', 'ocean-of-life'])).toBeNull();
   });
 
   it('plays through from silent ice to a living world', () => {
@@ -268,5 +270,71 @@ describe('The Ring Maker', () => {
     expect(ringColors(u().planets[0]!)).toHaveLength(3);
     evaluate();
     expect(m().discoveries).not.toContain('moonfall');
+  });
+});
+
+describe('Ocean of Life', () => {
+  const meetNaia = () => {
+    m().start('ocean-of-life');
+    const id = u().addWorld(createNaia(currentWarmth()))!;
+    m().assignPlanet(id);
+    u().select(id);
+    evaluate();
+    return id;
+  };
+  const naia = () => u().planets.find((p) => p.id === m().progress.planetId)!;
+
+  it('plays through from an empty sea to one that glows', () => {
+    const id = meetNaia();
+    expect(step()).toBe('sea');
+    u().updatePlanet(id, { water: 1, waterTarget: 1 }); // no islands left at all
+    evaluate();
+    expect(step()).toBe('sea');
+    u().updatePlanet(id, { water: 0.86, waterTarget: 0.86 });
+    evaluate();
+    expect(step()).toBe('life');
+    u().seedLife(id);
+    wait(1);
+    expect(step()).toBe('light');
+    wait(60);
+    expect(naia().lights).toBeGreaterThan(FIRST_LIGHT);
+    expect(m().discoveries).toContain('first-light');
+    expect(step()).toBe('glow');
+    m().mark('drew');
+    evaluate();
+    expect(m().progress.status).toBe('complete');
+    expect(m().unlocked).toContain('lantern');
+    expect(m().discoveries).toContain('ocean-of-life');
+  });
+
+  it('shows steady progress while life settles and the first light gathers', () => {
+    const id = meetNaia();
+    u().updatePlanet(id, { water: 0.86, waterTarget: 0.86 });
+    u().seedLife(id);
+    const light = MISSIONS['ocean-of-life']!.steps.find((s) => s.id === 'light')!;
+    const read = () => light.progress!({ planets: u().planets, selectedId: id, progress: m().progress, warmth: currentWarmth() });
+    const seen = [read()];
+    while (step() !== 'glow' && seen.length < 100) {
+      wait(1);
+      seen.push(read());
+    }
+    expect(seen).toEqual([...seen].sort((a, b) => a - b));
+    expect(Math.max(...seen.slice(1).map((v, i) => v - seen[i]!))).toBeLessThan(0.1);
+    expect(seen.at(-1)).toBeCloseTo(1);
+  });
+
+  it('starts shallow, and mild enough for life, under every star', () => {
+    for (const type of Object.keys(STAR_INFO) as StarType[]) {
+      u().setStar(createStar(type));
+      const p = createNaia(currentWarmth());
+      expect(canSeedLife(p, currentWarmth()).ok).toBe(true);
+      expect(p.water).toBeLessThan(0.6);
+    }
+  });
+
+  it('gives no reward for the lights a Lantern world arrives with', () => {
+    u().replace({ ...initialUniverse(), planets: [createPlanet('lantern')] });
+    evaluate();
+    expect(m().discoveries).not.toContain('first-light');
   });
 });

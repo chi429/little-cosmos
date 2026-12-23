@@ -3,11 +3,13 @@ import { sound } from '../audio/engine';
 import { choosePlanet, focusBelt, focusPlanet } from '../hooks/useFocusPlanet';
 import { MISSIONS } from '../missions/catalog';
 import type { MissionAction } from '../missions/missionEngine';
+import { DRIFT, firstLights } from '../simulation/firstLights';
+import { NIGHT_TURN, findLanterns, grounds, lookAt } from '../simulation/ground';
 import { MAX_PLANETS } from '../simulation/planetFactory';
-import { moonMotion, type Break } from '../simulation/moons';
+import { moonMotion, type Break, type Point } from '../simulation/moons';
 import { ringBands, ringEdges } from '../simulation/rings';
-import { runtime } from '../simulation/runtime';
-import { canAddWater, canSeedLife, canThickenAir } from '../simulation/terraforming';
+import { runtime, type Body } from '../simulation/runtime';
+import { FIRST_LIGHT, canAddWater, canSeedLife, canThickenAir } from '../simulation/terraforming';
 import { useMissions } from '../store/missionStore';
 import { useUi } from '../store/uiStore';
 import { currentWarmth, useUniverse } from '../store/universeStore';
@@ -136,6 +138,69 @@ export function breakMoon({ planetId, index, look, x, y, z }: Break) {
   navigator.vibrate?.([40, 30, 160]);
 }
 
+/** Undoes a world's spin and lean, or puts them back. Spin comes first, then lean about x and roll about z. */
+function turned(p: Point, b: Body, into: 'own' | 'scene'): Point {
+  const spin = (q: Point, a: number) => ({ x: Math.cos(a) * q.x + Math.sin(a) * q.z, y: q.y, z: -Math.sin(a) * q.x + Math.cos(a) * q.z });
+  const lean = (q: Point, a: number) => ({ x: q.x, y: Math.cos(a) * q.y - Math.sin(a) * q.z, z: Math.sin(a) * q.y + Math.cos(a) * q.z });
+  const roll = (q: Point, a: number) => ({ x: Math.cos(a) * q.x - Math.sin(a) * q.y, y: Math.sin(a) * q.x + Math.cos(a) * q.y, z: q.z });
+  return into === 'scene' ? lean(roll(spin(p, b.spin), b.roll), b.lean) : spin(roll(lean(p, -b.lean), -b.roll), -b.spin);
+}
+
+/** Finds a world's lanterns somewhere to stand, on a dark coast to this side of the star, or to either. */
+export function placeLanterns(id: string, sides: readonly number[] = [1]): readonly Point[] {
+  const b = runtime.bodies.get(id);
+  const ground = grounds.get(id)?.();
+  if (!b || !ground) return [];
+  const outward = Math.atan2(b.x, b.z);
+  const own = (bearing: number, y: number) => {
+    const flat = Math.sqrt(1 - y * y);
+    return turned({ x: Math.sin(bearing) * flat, y, z: Math.cos(bearing) * flat }, b, 'own');
+  };
+  const side = (NIGHT_TURN[0] + NIGHT_TURN[1]) / 2;
+  const places = findLanterns(ground, own(outward + Math.PI, 0), sides.map((s) => own(outward + s * side - DRIFT, 0.2)));
+  firstLights.places.set(id, places);
+  return places;
+}
+
+/** A world's first lights: the view glides to its dark side, and lanterns catch along a coast one by one. */
+export function showFirstLights(id: string) {
+  const ui = useUi.getState();
+  const b = runtime.bodies.get(id);
+  if (ui.spectacle || !b || !grounds.has(id)) return false;
+  firstLights.begin(id);
+  const places = placeLanterns(id, [1, -1]);
+  firstLights.aim = { planetId: id, ...lookAt(places.map((p) => turned(p, b, 'scene')), Math.atan2(b.x, b.z), DRIFT) };
+  ui.setSpectacle(true); // before the view turns, so the camera knows what it is there for
+  ui.setMoon(null);
+  ui.setNight(true);
+  return true;
+}
+
+/** Turns the close-up to a world's dark side, or back again. */
+export function showNight(id: string, on = true) {
+  if (useUi.getState().spectacle) return;
+  if (useUniverse.getState().selectedId !== id) useUniverse.getState().select(id);
+  // Its first lights may have been waiting for exactly this.
+  if (on && firstLights.waiting.has(id) && showFirstLights(id)) return;
+  firstLights.aim = null;
+  useUi.getState().setMoon(null);
+  useUi.getState().setNight(on);
+  sound.select();
+}
+
+/** How much of the sea a player draws on, in radians, before a mission calls it a drawing. */
+const DRAWING = 1.5;
+let sketch = { id: '', length: 0 };
+export function drewOnSea(id: string, length: number) {
+  sketch = { id, length: (sketch.id === id ? sketch.length : 0) + length };
+  if (sketch.length < DRAWING || (planet(id)?.lights ?? 0) < FIRST_LIGHT) return;
+  const { progress, mark } = useMissions.getState();
+  if (progress.status !== 'active' || progress.planetId !== id || progress.flags.includes('drew')) return;
+  sketch.length = 0;
+  // Leave a moment to admire it.
+  setTimeout(() => mark('drew'), 1400);
+}
+
 export function startMission(id: string) {
   useMissions.getState().start(id);
   useUniverse.getState().setMode('discovery');
@@ -164,6 +229,8 @@ export function runMissionAction(kind: MissionAction) {
       return void (planetId && thickenAirOn(planetId));
     case 'seed-life':
       return void (planetId && seedLifeOn(planetId));
+    case 'show-night':
+      return void (planetId && showNight(planetId));
     case 'show-moons':
       return void (planetId && showMoons(planetId));
   }

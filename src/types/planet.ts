@@ -1,7 +1,7 @@
 export type PlanetType =
   | 'rocky' | 'ocean' | 'gas' | 'ice'
   | 'dwarf' | 'hot-jupiter' | 'super-saturn' | 'ice-giant'
-  | 'bloom' | 'aurora' | 'pearl';
+  | 'bloom' | 'aurora' | 'pearl' | 'lantern';
 
 export interface MoonLook {
   /** Radius as a fraction of the world it circles. */
@@ -67,6 +67,8 @@ export interface Planet {
   /** Spread of living things, 0–1. */
   life: number;
   lifeSeeded: boolean;
+  /** How far lights have spread across its night side, 0–1. They begin once life has settled. */
+  lights: number;
   /** How settled the climate is, 0–1. Builds while conditions stay suitable. */
   stability: number;
   /** Drives procedural terrain, natural axial tilt and orbit orientation. */

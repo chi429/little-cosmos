@@ -14,6 +14,14 @@ export const WATER_FILL_TARGET = 0.6;
 const WATER_SECONDS = 14;
 const LIFE_SECONDS = 38;
 const STABILITY_SECONDS = 20;
+/** From life settling everywhere to lights joining up across the whole night side. */
+const LIGHTS_SECONDS = 150;
+/** Lights go out faster than they came, but still one by one. */
+const LIGHTS_OUT_SECONDS = 26;
+/** How far lights have to spread before the first one can be seen. */
+export const FIRST_LIGHT = 0.05;
+/** Lights need somewhere to stand: any more sea than this and the last islands are gone. */
+export const MAX_WATER_FOR_LIGHTS = 0.96;
 const OCEAN_AIR = 0.45;
 /** How dense released air gets, and how long an airless world takes to get there. */
 export const AIR_TARGET = 0.9;
@@ -64,6 +72,10 @@ export const addWater = (p: Planet, warmth = 1): Planet =>
 export const seedLife = (p: Planet, warmth = 1): Planet =>
   canSeedLife(p, warmth).ok ? { ...p, lifeSeeded: true, life: 0.02 } : p;
 
+/** Whether living things already on a world can go on living there. */
+export const supportsLife = (p: Planet, warmth = 1) =>
+  !isGiant(p.type) && p.water >= MIN_WATER_FOR_LIFE && p.atmosphere >= MIN_AIR_FOR_LIFE && isTemperate(surfaceTemperature(p, warmth));
+
 const approach = (v: number, target: number, step: number) =>
   Math.abs(target - v) <= step ? target : v + Math.sign(target - v) * step;
 
@@ -89,20 +101,23 @@ export function stepEnvironment(p: Planet, dt: number, warmth = 1): Planet {
     1,
   );
 
-  let { life, lifeSeeded } = p;
+  const supported = supportsLife({ ...p, water, atmosphere }, warmth);
+  let { life, lifeSeeded, lights } = p;
   if (lifeSeeded) {
-    const supported =
-      temperate && water >= MIN_WATER_FOR_LIFE && atmosphere >= MIN_AIR_FOR_LIFE && !isGiant(p.type);
     life = clamp(life + (supported ? 1 : -1) * (dt / LIFE_SECONDS), 0, 1);
     if (life === 0) lifeSeeded = false;
   }
+  // While life is still finding its feet, lights hold where they are.
+  if (!supported || !lifeSeeded) lights = Math.max(0, lights - dt / LIGHTS_OUT_SECONDS);
+  else if (life >= 1 && water <= MAX_WATER_FOR_LIGHTS) lights = Math.min(1, lights + dt / LIGHTS_SECONDS);
 
   if (
     water === p.water &&
     atmosphere === p.atmosphere &&
     stability === p.stability &&
-    life === p.life
+    life === p.life &&
+    lights === p.lights
   )
     return p;
-  return { ...p, water, atmosphere, stability, life, lifeSeeded };
+  return { ...p, water, atmosphere, stability, life, lifeSeeded, lights };
 }

@@ -2,12 +2,15 @@ import * as THREE from 'three';
 import { surfaceTemperature } from '../../simulation/habitability';
 import { orbitOrientation, pointOnOrbit, solveKepler } from '../../simulation/orbitalPhysics';
 import { isGiant, ringOuter } from '../../simulation/planetFactory';
+import { LANTERNS, firstLights } from '../../simulation/firstLights';
+import { TOUCHES, seaGlow } from '../../simulation/seaGlow';
+import { supportsLife } from '../../simulation/terraforming';
 import { MAX_BANDS, ringBands, ringEdges, ringFill } from '../../simulation/rings';
 import { flash, heat, showing, spread, winding, type Wreck } from '../../simulation/wreck';
 import { sharedUniforms } from '../shared';
 import { GAS_FRAGMENT, PLANET_VERTEX, SOLID_FRAGMENT, SOLID_VERTEX } from '../../shaders/planet';
 import type { LandKind, Planet, PlanetType } from '../../types/planet';
-import { clamp, damp } from '../../utils/math';
+import { clamp, damp, smoothstep } from '../../utils/math';
 import { seaLevel } from './seaLevel';
 
 const target = new THREE.Color();
@@ -44,6 +47,13 @@ function bandColor(p: Planet, i: number, out: THREE.Vector4) {
 const bandEnd = (p: Planet, edges: readonly number[], i: number) => (p.ringBands.length ? (edges[i] ?? 1) : 1);
 const settledRing = { angle: 0, wind: 0, spread: 9, showing: 1 };
 
+/** Lights on show. They stay out of sight until a world's first ones have been lit in front of the player. */
+function lightsShown(p: Planet) {
+  if (firstLights.waiting.has(p.id)) return 0;
+  const { current } = firstLights;
+  return current?.planetId === p.id ? p.lights * smoothstep(7.5, 11, current.age) : p.lights;
+}
+
 export const createSurfaceUniforms = (p: Planet, warmth: number) => ({
   ...sharedUniforms,
   uMap: { value: null as THREE.CubeTexture | null },
@@ -74,6 +84,11 @@ export const createSurfaceUniforms = (p: Planet, warmth: number) => ({
   uSand: { value: made(p.land.kind, 'dunes') },
   uLife: { value: p.life },
   uBloom: { value: is(p, 'bloom') },
+  uLantern: { value: is(p, 'lantern') },
+  uLights: { value: lightsShown(p) },
+  uFirst: { value: Array.from({ length: LANTERNS }, () => new THREE.Vector4()) },
+  uTouch: { value: Array.from({ length: TOUCHES }, () => new THREE.Vector4()) },
+  uTouches: { value: 0 },
   uDwarf: { value: is(p, 'dwarf') },
   uHeart: { value: heartBearing(p) },
   uFurnace: { value: is(p, 'hot-jupiter') },
@@ -115,12 +130,30 @@ export function easeAppearance(u: SurfaceUniforms, p: Planet, dt: number, warmth
   u.uRingOut.value = damp(u.uRingOut.value, ringOuter(p.type), 4, dt);
   easeRings(u, p, dt);
   u.uBloom.value = damp(u.uBloom.value, is(p, 'bloom'), k, dt);
+  u.uLantern.value = damp(u.uLantern.value, is(p, 'lantern'), k, dt);
+  easeNight(u, p, dt, warmth);
   u.uDwarf.value = damp(u.uDwarf.value, is(p, 'dwarf'), k, dt);
   u.uFurnace.value = damp(u.uFurnace.value, is(p, 'hot-jupiter'), k, dt);
   u.uMethane.value = damp(u.uMethane.value, is(p, 'ice-giant'), k, dt);
   u.uPearl.value = damp(u.uPearl.value, is(p, 'pearl'), k, dt);
   u.uIce.value = damp(u.uIce.value, icy(p), k, dt);
   u.uAurora.value = damp(u.uAurora.value, auroraStrength(p), k, dt);
+}
+
+/** Lamps on land, and the glow of a sea that has been touched. */
+function easeNight(u: SurfaceUniforms, p: Planet, dt: number, warmth: number) {
+  u.uLights.value = damp(u.uLights.value, lightsShown(p), 1.6, dt);
+  const places = firstLights.places.get(p.id);
+  const failing = !supportsLife(p, warmth);
+  u.uFirst.value.forEach((v, i) => {
+    const at = places?.[i];
+    if (at && v.x !== at.x) v.w = 0; // a new place: this one has yet to be lit
+    if (at) v.set(at.x, at.y, at.z, damp(v.w, firstLights.burning(p, i, failing), 5, dt));
+    else v.w = 0;
+  });
+  const touches = seaGlow.planetId === p.id ? seaGlow.touches : [];
+  touches.forEach((t, i) => u.uTouch.value[i]!.set(t.x, t.y, t.z, seaGlow.glow(i)));
+  u.uTouches.value = touches.length;
 }
 
 const wanted = new THREE.Vector4();
@@ -172,5 +205,6 @@ export function airColor(p: Planet, out: THREE.Color, warmth: number) {
   if (t > 60) return out.set('#ff9a5c');
   if (icy(p)) return out.set('#a9dcff').lerp(target.set('#6ff0c0'), auroraStrength(p) * 0.75);
   if (p.type === 'bloom') return out.set('#b79dff');
+  if (p.type === 'lantern') return out.set('#4a72ff');
   return out.set('#5f9cff');
 }

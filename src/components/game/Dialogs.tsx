@@ -145,6 +145,7 @@ function HelpDialog() {
     ['Change the star', 'Tap the star to swap it for a red dwarf, a blue giant or even a pulsar. Hotter stars push the warm zone outwards.'],
     ['Add a belt', 'Rocks circle the star between your worlds, and make way for any world that comes close.'],
     ['Bring it to life', 'Find a mild orbit, add water, then seed life. Too cold? Thicker air holds in warmth.'],
+    ['Stay for the night', 'Once life has settled everywhere, lights come on in the dark. See a world’s night side from its settings, and draw on the glowing sea.'],
     ['Shortcuts', 'Space pauses, O shows orbits, H shows the habitable zone, S compares real sizes, R resets the camera.'],
   ];
   return (

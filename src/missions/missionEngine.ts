@@ -5,8 +5,8 @@
  */
 import type { Planet, PlanetType } from '../types/planet';
 
-export type MissionAction = 'create-world' | 'select-world' | 'add-water' | 'thicken-air' | 'seed-life' | 'show-moons';
-export type ControlHighlight = 'distance' | 'eccentricity' | 'terraform' | 'moons' | null;
+export type MissionAction = 'create-world' | 'select-world' | 'add-water' | 'thicken-air' | 'seed-life' | 'show-moons' | 'show-night';
+export type ControlHighlight = 'distance' | 'eccentricity' | 'terraform' | 'water' | 'moons' | null;
 
 export interface MissionProgress {
   missionId: string;

@@ -39,7 +39,7 @@ export function habitableZone(atmosphere = 0.45, warmth = 1) {
 export const isTemperate = (celsius: number) => celsius >= LIFE_MIN_C && celsius <= LIFE_MAX_C;
 
 const TYPE_SCORE: Record<PlanetType, number> = {
-  rocky: 8, ocean: 10, bloom: 10, ice: 6, aurora: 8, dwarf: 4,
+  rocky: 8, ocean: 10, bloom: 10, lantern: 10, ice: 6, aurora: 8, dwarf: 4,
   gas: 0, 'hot-jupiter': 0, 'super-saturn': 0, 'ice-giant': 0, pearl: 0,
 };
 
@@ -70,7 +70,11 @@ export function environmentState(p: Planet, warmth = 1): EnvironmentState {
 
 /** What to say about a world: giants have weather rather than a surface to describe. */
 export function environmentNote(p: Planet, warmth = 1): string {
-  if (!isGiant(p.type)) return ENVIRONMENT_COPY[environmentState(p, warmth)].note;
+  if (!isGiant(p.type)) {
+    const state = environmentState(p, warmth);
+    if (state === 'life-detected' && !isTemperate(surfaceTemperature(p, warmth))) return 'Life is struggling to hold on.';
+    return ENVIRONMENT_COPY[state].note;
+  }
   if (p.type === 'hot-jupiter')
     return surfaceTemperature(p, warmth) > LIFE_MAX_C
       ? 'So close to its star that its clouds glow.'

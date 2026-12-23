@@ -185,6 +185,23 @@ class SoundEngine {
     [196, 293.7, 392, 493.9, 587.3].forEach((hz, i) => this.tone(hz, 3 + i * 0.5, 5.5, 0.055, 'triangle'));
   }
 
+  /** One lantern catching. Each is a step higher than the last. */
+  lantern(i: number) {
+    const hz = [261.6, 329.6, 392, 440, 523.3, 587.3, 659.3, 784][i % 8]!;
+    this.tone(hz, 0, 4.2, 0.075);
+    this.tone(hz * 2, 0.03, 2.6, 0.022);
+    this.tone(hz / 2, 0, 5, 0.04, 'triangle');
+  }
+  private rippled = 0;
+  /** The night sea stirring under a finger: higher towards the north, lower towards the south. */
+  ripple(north: number) {
+    const now = this.ctx?.currentTime ?? 0;
+    if (now - this.rippled < 0.17) return;
+    this.rippled = now;
+    const scale = [392, 440, 523.3, 587.3, 659.3, 784, 880, 1046.5, 1174.7, 1318.5];
+    this.tone(scale[Math.max(0, Math.min(9, Math.round((north * 0.5 + 0.5) * 9)))]!, 0, 1.9, 0.026);
+  }
+
   select() {
     this.tone(659.3, 0, 0.7, 0.1);
     this.tone(987.8, 0.07, 0.9, 0.055);

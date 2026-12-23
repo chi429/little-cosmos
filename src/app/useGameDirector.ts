@@ -1,15 +1,18 @@
 import { useEffect } from 'react';
 import { sound } from '../audio/engine';
-import { toggleSizes } from './actions';
+import { showFirstLights, toggleSizes } from './actions';
 import { focusPlanet } from '../hooks/useFocusPlanet';
 import { ACHIEVEMENTS } from '../missions/catalog';
 import { saveTo } from '../persistence/saveManager';
+import { firstLights, newlyLit } from '../simulation/firstLights';
+import { moonMotion } from '../simulation/moons';
 import { runtime } from '../simulation/runtime';
 import { wrecks } from '../simulation/wreck';
 import { useMissions } from '../store/missionStore';
 import { useSettings } from '../store/settingsStore';
 import { useUi } from '../store/uiStore';
 import { currentWarmth, useUniverse } from '../store/universeStore';
+import type { Planet } from '../types/planet';
 
 /** Often enough that closing the browser at any moment loses next to nothing. */
 const AUTOSAVE_MS = 1000;
@@ -30,12 +33,30 @@ export function useGameDirector() {
       }
       if (completedMission) {
         const { planetId } = useMissions.getState().progress;
+        const { night, setNight } = useUi.getState();
         if (planetId) focusPlanet(planetId);
+        if (planetId && night) setNight(true);
         useUi.getState().open('complete');
         sound.discovery();
       }
     };
-    const a = useUniverse.subscribe(check);
+    /** A world has lit up. If the player is there, it is time to watch; if not, the moment waits for them. */
+    const light = (now: readonly Planet[], before: readonly Planet[]) => {
+      for (const p of now) if (p.lights === 0) firstLights.waiting.delete(p.id);
+      const lit = newlyLit(now, before);
+      if (!lit.length) return;
+      for (const p of lit) firstLights.waiting.add(p.id);
+      const ui = useUi.getState();
+      const { selectedId } = useUniverse.getState();
+      const here = lit.find((p) => p.id === selectedId);
+      const free = !ui.spectacle && !ui.dialog && !ui.tuningOrbit && !ui.tuningTilt && ui.moon === null && !moonMotion.pulling && !wrecks.current;
+      if (here && ui.view === 'planet' && free) showFirstLights(here.id);
+      else if (!here && !ui.spectacle && ui.dialog !== 'intro') ui.toast(`First lights on ${lit[0]!.name}`, 'Visit it to watch them come on.');
+    };
+    const a = useUniverse.subscribe((s, p) => {
+      if (s.planets !== p.planets) light(s.planets, p.planets);
+      check();
+    });
     const b = useMissions.subscribe((s, p) => { if (s.progress !== p.progress) check(); });
     const c = useUi.subscribe((s, p) => { if (p.spectacle && !s.spectacle) check(); });
     return () => { a(); b(); c(); };
@@ -69,11 +90,15 @@ export function useGameDirector() {
     };
   }, []);
 
-  // Anyone who has seen a moon break before can bring the interface back early.
+  // Anyone who has seen a big moment before can bring the interface back early.
   useEffect(() => {
     const skip = (e: Event) => {
       if (!useUi.getState().spectacle || (e instanceof KeyboardEvent && e.key !== 'Escape')) return;
-      if ((wrecks.current?.age ?? Infinity) > 2.5) useUi.getState().setSpectacle(false);
+      // Lanterns take longer to get going, and the first few are worth waiting for.
+      const { current: lights } = firstLights;
+      if (lights ? lights.age < 6.5 : (wrecks.current?.age ?? Infinity) <= 2.5) return;
+      firstLights.finish();
+      useUi.getState().setSpectacle(false);
     };
     window.addEventListener('pointerdown', skip);
     window.addEventListener('keydown', skip);

@@ -1,3 +1,4 @@
+import { NIGHT } from './lights';
 import { NOISE, OUTPUT, RING } from './noise';
 
 /** uFlat is a world's height as a share of its width. Its poles lie flatter, so its normals lean towards them. */
@@ -45,7 +46,7 @@ void main(){
 const COMMON = /* glsl */ `
 precision highp float;
 varying vec3 vObj;varying vec3 vWorld;varying vec3 vNormalW;
-uniform samplerCube uMap;uniform float uTime,uSeed,uEncode,uRings,uRadius,uAtmos,uTemp;
+uniform samplerCube uMap;uniform float uTime,uSeed,uEncode,uDirect,uRings,uRadius,uAtmos,uTemp;
 uniform vec3 uColor,uCenter,uPole,uSun;uniform vec4 uBlast;
 #define SUN (vec3(1.,.955,.88)*uSun)
 ${RING}
@@ -72,7 +73,7 @@ uniform float uDwarf,uHeart;
 uniform float uWater,uLife,uBloom,uIce,uAurora;
 uniform float uPeaks,uStrata,uVents,uSand,uLift;
 uniform mat4 modelMatrix;
-${FLATTEN}${TERRAIN}${NOISE}
+${FLATTEN}${TERRAIN}${NOISE}${NIGHT}
 float craterAmt;float sea;
 float heightAt(vec3 d){return max(rawHeight(textureCube(uMap,d),craterAmt),sea);}
 
@@ -143,6 +144,7 @@ void main(){
   vec3 petals=mix(vec3(.46,.12,.24),vec3(.95,.52,.60),smoothstep(.3,.78,m.g+grain*.1));
   float patchy=smoothstep(.34,.62,m.g*.55+suit*.45+snoise(d*7.+uSeed)*.12);
   vec3 green=mix(forest,petals,uBloom*patchy);
+  green=mix(green,mix(vec3(.018,.075,.105),vec3(.10,.27,.34),smoothstep(.3,.72,m.g+grain*.07)),uLantern*.85);
   land=mix(land,green,veg*.94);
   float cap=uPeaks*smoothstep(.66,.78,raw+(m.g-.5)*.16)*smoothstep(32.,8.,uTemp);
   land=mix(land,vec3(.84,.88,.93),cap*.92);
@@ -153,6 +155,7 @@ void main(){
   vec3 water=mix(vec3(.055,.34,.40),vec3(.012,.115,.24),smoothstep(0.,.10,depth));
   water=mix(water,vec3(.004,.035,.105),smoothstep(.08,.34,depth));
   water=mix(water,vec3(.05,.24,.20),uLife*.35*smoothstep(.09,0.,depth));
+  water=mix(water,mix(vec3(.020,.16,.42),vec3(.003,.018,.12),smoothstep(0.,.20,depth)),uLantern*.8);
   float beach=(1.-isSea)*(sea<0.?0.:smoothstep(.022,.004,raw-sea));
   land=mix(land,mix(uColor,vec3(.86,.76,.56),.65),beach*.55*(1.-hot));
   vec3 col=mix(land,water,isSea);
@@ -204,9 +207,30 @@ void main(){
   lit=mix(lit,cloudCol,cloud*.93);
   lit+=lava*(1.-cloud);
   lit+=mix(col,vec3(.9),cloud)*blast(n);
-  // Living worlds glimmer faintly along the night shore.
-  lit+=mix(vec3(.05,.42,.34),vec3(.55,.18,.36),uBloom)*veg*shore*smoothstep(.12,-.15,nlG)
-      *smoothstep(.55,.8,m.g+grain*.1)*uLife*.32*(1.-cloud);
+
+  // ---- night on a living world
+  float night=smoothstep(.06,-.16,nlG);
+  if(night>.001&&uLife>.01){
+    float clear=1.-.86*cloud;
+    float open_=isSea*(1.-ice);
+    // Starlight, enough to tell land from water.
+    lit+=(mix(land,vec3(.02,.06,.11),open_)*vec3(.012,.019,.031)+vec3(.0008,.0017,.0036)*(1.+open_))*night*uLife*clear;
+    // Waves glimmer where they break.
+    lit+=mix(vec3(.02,.30,.34),vec3(.34,.16,.34),uBloom)*open_*smoothstep(.030,.0,depth)*night*uLife*mix(.045,.16,uLantern)*clear;
+    if(uTouches>0)lit+=seaGlow(d,px)*open_*night*uLife*clear;
+    if(uLights>.001||uFirst[0].w>.001){
+      // Nobody lives on the ice caps, but when a whole world freezes its lamps shine on through the frost until they go out.
+      float frozen=smoothstep(0.,-14.,uTemp);
+      float dry=(1.-isSea)*mix((1.-ice)*(1.-cap),1.-smoothstep(.5,.72,abs(d.y)),frozen)*(1.-smoothstep(.80,.9,raw));
+      vec3 shine;
+      vec3 lamps=lamplight(d,m,raw-sea,min(px,.02),shine)*dry;
+      // At the very edge a pixel spans too much ground to say which lamps it holds.
+      float seen=smoothstep(.03,.16,dot(N,V));
+      lamps*=seen; shine*=seen;
+      // Cloud hides the lamps under it, and glows with them where it is thin.
+      lit+=(lamps*(clear+vec3(.22,.16,.11)*cloud)+shine*(1.-.7*cloud))*night;
+    }
+  }
 
   // ---- aurora: folded curtains around both poles, brightest at night
   if(uAurora>.01){

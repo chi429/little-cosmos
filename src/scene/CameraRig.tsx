@@ -7,6 +7,7 @@ import { beltEdges } from '../simulation/belts';
 import { axialTilt, moonLook, moonOrbit, ringOuter, ringScale } from '../simulation/planetFactory';
 import { runtime } from '../simulation/runtime';
 import { LINEUP_POLAR, createLineup, exhibit, lineUp, standAt, trueRadius, trueStarRadius } from '../simulation/sizes';
+import { firstLights } from '../simulation/firstLights';
 import { wrecks } from '../simulation/wreck';
 import { auToScene } from '../simulation/orbitalPhysics';
 import { STAR_INFO, orbitRoom, orbitSize } from '../simulation/stars';
@@ -25,8 +26,13 @@ const STAR_SPAN = Math.max(...Object.values(STAR_INFO).map((s) => s.radius[2])) 
 const MAX_DISTANCE = 460;
 
 const NOTHING_COVERED: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
+/** The player has asked their device for less motion. */
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 /** What the interface covers. It fades out completely for the biggest moments. */
 const covered = () => (useUi.getState().spectacle ? NOTHING_COVERED : useUi.getState().insets);
+
+/** Off to one side of the dark, where the star stays out of the picture and only a sliver of day shows. */
+const NIGHT_VIEW = { turn: 0.78, rise: 0.2 };
 
 const up = new THREE.Vector3(0, 1, 0);
 const TAU = Math.PI * 2;
@@ -123,7 +129,8 @@ export function CameraRig() {
   const start = (seconds: number) => {
     const c = controls.current;
     if (!c) return;
-    const { view, moon, spectacle } = useUi.getState();
+    const { view, night, moon, spectacle } = useUi.getState();
+    const lighting = spectacle && firstLights.current !== null;
     const { selectedId } = useUniverse.getState();
     const b = view === 'planet' && selectedId ? runtime.bodies.get(selectedId) : undefined;
     // A world created this instant has no position yet; go as soon as it does.
@@ -141,7 +148,10 @@ export function CameraRig() {
       const planet = useUniverse.getState().planets.find((p) => p.id === selectedId);
       // Sunlit side, turned towards the terminator so the world keeps its volume.
       const sun = new THREE.Vector3(-b.orbit.x, 0, -b.orbit.z).normalize();
-      const offset = sun.applyAxisAngle(up, 0.92).setY(planet?.rings ? 0.42 : 0.3).normalize();
+      const { turn, rise } = firstLights.aim?.planetId === selectedId ? firstLights.aim : NIGHT_VIEW;
+      const offset = night
+        ? sun.negate().applyAxisAngle(up, turn).multiplyScalar(Math.sqrt(1 - rise * rise)).setY(rise)
+        : sun.applyAxisAngle(up, 0.92).setY(planet?.rings ? 0.42 : 0.3).normalize();
       if (planet?.rings) {
         // Rise clear of the ring plane; seen edge-on, rings all but vanish.
         const { lean, roll } = axialTilt(planet);
@@ -153,7 +163,7 @@ export function CameraRig() {
       // Fill most of the space the interface leaves, whatever its shape.
       const i = covered();
       const free = Math.max(130, Math.min(size.width - i.left - i.right, size.height - i.top - i.bottom));
-      let span = planet?.rings ? 2.15 * ringScale(planet) : 1.16;
+      let span = lighting ? 0.86 : planet?.rings ? 2.15 * ringScale(planet) : 1.16;
       if (planet && moon !== null && moon < planet.moons)
         span = Math.max(span, moonOrbit(planet, moon) + moonLook(planet, moon).size);
       const reach = b.size * span;
@@ -163,9 +173,9 @@ export function CameraRig() {
       framed.current = overview();
       to = new THREE.Spherical(framed.current, 1.1, from.theta);
     }
-    // Take the short way round, and never swing far while there is something to watch.
+    // Take the short way round, and never swing far from a moon that is breaking up.
     const swing = shortest(to.theta - from.theta);
-    to.theta = from.theta + (spectacle ? clamp(swing, -0.7, 0.7) : swing);
+    to.theta = from.theta + (spectacle && !lighting ? clamp(swing, -0.7, 0.7) : swing);
     const riding = !!b && (last.current?.id === b.id || move.current?.planetId === b.id);
     const fromTarget = c.target.clone();
     if (b && riding) fromTarget.sub(new THREE.Vector3(b.x, b.y, b.z));
@@ -206,13 +216,13 @@ export function CameraRig() {
   // Coarse, so the overview only reframes when the system has clearly grown or shrunk.
   const reach = useUniverse((s) => Math.round(systemReach(s) / 2));
 
-  useEffect(() => start(nonce === 0 ? 3.2 : 1.7), [nonce]); // eslint-disable-line
+  useEffect(() => start(nonce === 0 ? 3.2 : useUi.getState().night ? 2.4 : 1.7), [nonce]); // eslint-disable-line
   useEffect(() => { if (!introOpen && useUi.getState().view === 'system') start(2.4); }, [introOpen]); // eslint-disable-line
   useEffect(() => { if (useUi.getState().view === 'planet') start(1.4); }, [moon]); // eslint-disable-line
   // Glide back to take in the whole ring; after the moon effect, so this move wins.
   const seen = useRef(false);
   useEffect(() => {
-    if (spectacle || seen.current) { if (useUi.getState().view === 'planet') start(spectacle ? 6 : 1.8); }
+    if (spectacle || seen.current) { if (useUi.getState().view === 'planet') start(!spectacle ? 1.8 : firstLights.current ? (calm() ? 0.01 : 4.4) : 6); }
     seen.current = spectacle;
   }, [spectacle]); // eslint-disable-line
   // Step back to the overview when the number of worlds changes.
@@ -315,11 +325,12 @@ export function CameraRig() {
     const edge = covered();
     const sx = (edge.right - edge.left) / 2;
     const sy = (edge.bottom - edge.top) / 2;
-    shift.current.x = damp(shift.current.x, sx, 4, dt);
-    shift.current.y = damp(shift.current.y, sy, 4, dt);
+    const slide = firstLights.current && calm() ? 1e3 : 4;
+    shift.current.x = damp(shift.current.x, sx, slide, dt);
+    shift.current.y = damp(shift.current.y, sy, slide, dt);
     // A jolt when a moon breaks, unless the player has asked for less motion.
     const age = wrecks.current?.age ?? 9;
-    const shake = age < 2 && !matchMedia('(prefers-reduced-motion: reduce)').matches ? size.height * 0.011 * Math.exp(-age * 3.2) : 0;
+    const shake = age < 2 && !calm() ? size.height * 0.011 * Math.exp(-age * 3.2) : 0;
     (camera as THREE.PerspectiveCamera).fov = lerp(FOV, LONG_FOV, runtime.gathered);
     (camera as THREE.PerspectiveCamera).setViewOffset(
       size.width, size.height, shift.current.x + shake * Math.sin(age * 61), shift.current.y + shake * Math.cos(age * 47), size.width, size.height,

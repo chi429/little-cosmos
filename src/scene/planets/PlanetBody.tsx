@@ -4,6 +4,8 @@ import * as THREE from 'three';
 import { choosePlanet } from '../../hooks/useFocusPlanet';
 import { RING_FRAGMENT, RING_VERTEX } from '../../shaders/planet';
 import { CORONA_VERTEX, GLINT_FRAGMENT } from '../../shaders/space';
+import { firstLights } from '../../simulation/firstLights';
+import { grounds, type Ground } from '../../simulation/ground';
 import { isGiant, landSeed, ringOuter } from '../../simulation/planetFactory';
 import { MAX_BANDS } from '../../simulation/rings';
 import { runtime } from '../../simulation/runtime';
@@ -17,6 +19,7 @@ import { bakeCubemap } from '../bakeCubemap';
 import { PORTRAIT_LAYER, quad, sphereFine, sphereHigh, sphereLow } from '../shared';
 import { Axis } from './Axis';
 import { subjects } from './portraits';
+import { createGround } from './survey';
 import { createSurfaceMaterial, createSurfaceUniforms, easeAppearance, shiftBands, showWreck } from './appearance';
 
 const ringGeometry = new THREE.RingGeometry(1.42, ringOuter('gas'), 160, 1);
@@ -75,6 +78,7 @@ export const PlanetBody = memo(function PlanetBody({ planet, order }: { planet: 
   const { kind, detail } = planet.land;
   const terrain = landSeed(planet);
   const baked = useRef<THREE.WebGLCubeRenderTarget | null>(null);
+  const ground = useRef<Ground | null>(null);
   const shown = useRef(kind);
   useEffect(() => {
     const bake = () => {
@@ -83,6 +87,8 @@ export const PlanetBody = memo(function PlanetBody({ planet, order }: { planet: 
       uniforms.uMap.value = next.texture;
       baked.current?.dispose();
       baked.current = next;
+      ground.current = null;
+      firstLights.places.delete(id); // the coast has moved
       shown.current = kind;
     };
     if (!uniforms.uMap.value || !baked.current) return bake();
@@ -97,6 +103,11 @@ export const PlanetBody = memo(function PlanetBody({ planet, order }: { planet: 
     baked.current?.dispose();
     baked.current = null;
   }, []);
+  useEffect(() => {
+    if (isGas) return;
+    grounds.set(id, () => (ground.current ??= createGround(gl, uniforms)));
+    return () => { grounds.delete(id); };
+  }, [gl, id, isGas, uniforms]);
 
   useEffect(() => {
     subjects.set(id, position.current!);

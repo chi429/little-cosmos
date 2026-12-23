@@ -14,10 +14,12 @@ function StepAction({ compact }: { compact?: boolean }) {
   const { step, world } = useMissionStep();
   const warmth = useWarmth();
   const watching = useUi((s) => s.moon !== null && s.view === 'planet');
+  const night = useUi((s) => s.night && s.view === 'planet');
   const selectedId = useUniverse((s) => s.selectedId);
   if (!step?.action) return null;
   const { kind, label } = step.action;
   if (kind === 'show-moons' && world && ((watching && selectedId === world.id) || !world.moons)) return null;
+  if (kind === 'show-night' && night && selectedId === world?.id) return null;
   // Once started, water, air and life take care of themselves.
   const check = { 'add-water': canAddWater, 'thicken-air': canThickenAir, 'seed-life': canSeedLife }[kind as string];
   if (check && world && !check(world, warmth).ok) return null;
@@ -160,7 +162,7 @@ export function MissionStrip() {
       </section>
     );
   // The control this step needs lives in the inspector; offer a way back to it.
-  const needsInspector = (highlight === 'distance' || highlight === 'eccentricity') && planetId && (selectedId !== planetId || sheet === 'collapsed');
+  const needsInspector = (highlight === 'distance' || highlight === 'eccentricity' || highlight === 'water') && planetId && (selectedId !== planetId || sheet === 'collapsed');
   return (
     <section aria-label="Mission" className="panel py-2.5 pr-2.5 pl-3">
       <div className="flex flex-wrap items-center gap-2.5">
@@ -170,7 +172,7 @@ export function MissionStrip() {
           <p className="mt-0.5 text-[13px] leading-snug text-soft" aria-live="polite">{hint}</p>
         </div>
         {needsInspector
-          ? <Button tone="primary" className="shrink-0 px-3.5 text-sm" onClick={() => { focusPlanet(planetId); useUi.getState().setSheet('half'); }}>Adjust orbit</Button>
+          ? <Button tone="primary" className="shrink-0 px-3.5 text-sm" onClick={() => { focusPlanet(planetId); useUi.getState().setSheet('half'); }}>{highlight === 'water' ? 'Adjust water' : 'Adjust orbit'}</Button>
           : <StepAction compact />}
       </div>
       {fraction !== undefined && fraction > 0 && <div className="mt-2 pr-1"><Progress value={fraction} /></div>}

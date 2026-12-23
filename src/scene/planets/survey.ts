@@ -1,0 +1,76 @@
+import * as THREE from 'three';
+import type { Point } from '../../simulation/moons';
+import type { Ground } from '../../simulation/ground';
+import { clamp, smoothstep } from '../../utils/math';
+import type { SurfaceUniforms } from './appearance';
+
+const WIDE = 256;
+const HIGH = 128;
+
+/** Copies a world's terrain onto a small flat map that can be read back. */
+const material = new THREE.ShaderMaterial({
+  vertexShader: 'varying vec2 vAt;void main(){vAt=uv;gl_Position=vec4(position.xy*2.,0.,1.);}',
+  fragmentShader: /* glsl */ `
+    precision highp float;
+    varying vec2 vAt;uniform samplerCube uMap;
+    void main(){
+      float lat=(vAt.y-.5)*3.14159265,a=vAt.x*6.2831853;
+      vec4 m=clamp(textureLod(uMap,vec3(cos(lat)*cos(a),sin(lat),cos(lat)*sin(a)),0.),0.,1.);
+      float h=m.r*255.;
+      gl_FragColor=vec4(floor(h)/255.,fract(h),m.g,m.a);
+    }`,
+  uniforms: { uMap: { value: null } },
+  depthTest: false,
+  depthWrite: false,
+});
+const sheet = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), material);
+sheet.frustumCulled = false;
+const scene = new THREE.Scene().add(sheet);
+const camera = new THREE.Camera();
+
+/** Reads a world's terrain back from the graphics card. This takes a moment, so ask once per terrain. */
+function survey(gl: THREE.WebGLRenderer, map: THREE.CubeTexture): Uint8Array {
+  const target = new THREE.WebGLRenderTarget(WIDE, HIGH, { depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+  const before = gl.getRenderTarget();
+  material.uniforms.uMap!.value = map;
+  gl.setRenderTarget(target);
+  gl.render(scene, camera);
+  const data = new Uint8Array(WIDE * HIGH * 4);
+  gl.readRenderTargetPixels(target, 0, 0, WIDE, HIGH, data);
+  gl.setRenderTarget(before);
+  target.dispose();
+  return data;
+}
+
+const turned = (p: Point, a: number): Point => ({
+  x: Math.cos(a) * p.x + Math.sin(a) * p.z, y: p.y, z: -Math.sin(a) * p.x + Math.cos(a) * p.z,
+});
+
+/** The same rules for sea, ice and cloud as the surface shader, but only as exact as choosing a spot needs. */
+export function createGround(gl: THREE.WebGLRenderer, u: SurfaceUniforms): Ground | null {
+  if (!u.uMap.value) return null;
+  const data = survey(gl, u.uMap.value);
+  const texel = (p: Point) => {
+    const y = clamp(Math.floor((Math.asin(clamp(p.y, -1, 1)) / Math.PI + 0.5) * HIGH), 0, HIGH - 1);
+    const around = Math.atan2(p.z, p.x) / (Math.PI * 2);
+    return (y * WIDE + Math.floor((around - Math.floor(around)) * WIDE) % WIDE) * 4;
+  };
+  return (at) => {
+    const i = texel(at);
+    const height = (data[i]! + data[i + 1]! / 255) / 255;
+    const rough = data[i + 2]! / 255;
+    const tall = u.uHeight.value;
+    const dry = u.uSea.value < -0.5;
+    const raw = 0.5 + (height - 0.5) * tall;
+    const above = dry ? raw : raw - (0.5 + (u.uSea.value - 0.5) * tall);
+    const temp = u.uTemp.value;
+    let line = 0.88 + (temp - 20) * 0.0165;
+    line += (Math.min(line, -0.25 + 0.95 * smoothstep(-5, 4, temp)) - line) * u.uIce.value;
+    const icy = Math.abs(at.y) + (rough - 0.5) * 0.34 + (above > 0 ? (raw - 0.5) * 0.3 : 0) > line - 0.04;
+    const cover = smoothstep(0.08, 0.5, u.uAtmos.value) * smoothstep(0.02, 0.45, u.uWater.value);
+    const drift = u.uTime.value * 0.008;
+    const veil = (data[texel(turned(at, drift)) + 3]! * 0.86 + data[texel(turned(at, 2.1 - drift * 0.6)) + 2]! * 0.17) / 255;
+    const thin = 0.98 - 0.48 * cover;
+    return { above, icy, cloud: smoothstep(thin - 0.05, thin + 0.3, veil) * smoothstep(0, 0.1, cover) };
+  };
+}

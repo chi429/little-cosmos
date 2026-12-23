@@ -3,6 +3,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useState } from 'react';
 import * as THREE from 'three';
 import { usePageVisible } from '../hooks/usePageVisible';
+import { firstLights } from '../simulation/firstLights';
 import { runtime } from '../simulation/runtime';
 import { useIsLowQuality } from '../store/settingsStore';
 import { useUi } from '../store/uiStore';
@@ -18,6 +19,7 @@ import { HabitableZone, MissionGoal } from './orbits/HabitableZone';
 import { Orbit } from './orbits/Orbit';
 import { MoonHandling } from './planets/MoonHandling';
 import { Moons } from './planets/Moons';
+import { NightHandling } from './planets/NightHandling';
 import { PlanetBody } from './planets/PlanetBody';
 import { PortraitRenderer } from './planets/PortraitRenderer';
 import { sharedUniforms } from './shared';
@@ -36,7 +38,9 @@ function Clock() {
   useFrame((_, raw) => {
     const real = Math.min(raw, 0.1);
     const { planets, paused, speed, star, tick } = useUniverse.getState();
-    const dt = paused ? 0 : real * speed;
+    const lighting = firstLights.current?.planetId;
+    const pace = lighting ? firstLights.slow(planets.find((p) => p.id === lighting), speed) : speed;
+    const dt = paused ? 0 : real * pace;
     sharedUniforms.uTime.value += real * (paused ? 0.15 : 1);
     runtime.advance(planets, dt, real, star, useUi.getState().view === 'sizes');
     climate.due += dt;
@@ -88,6 +92,7 @@ export function UniverseCanvas({ onLost }: { onLost: () => void }) {
       <Star />
       <Worlds />
       <MoonHandling />
+      <NightHandling />
       <Moons />
       <Wreck />
       <Belts />

@@ -1,8 +1,10 @@
 import { ringColors } from '../simulation/rings';
+import { FIRST_LIGHT } from '../simulation/terraforming';
 import type { Planet, PlanetType } from '../types/planet';
 import { firstLife } from './firstLife';
 import { frozenFrontier } from './frozenFrontier';
 import type { MissionDefinition } from './missionEngine';
+import { oceanOfLife } from './oceanOfLife';
 import { ringMaker } from './ringMaker';
 
 /** Playable missions, in order. Add a definition here and the engine and UI pick it up. */
@@ -10,6 +12,7 @@ export const MISSIONS: Record<string, MissionDefinition> = {
   [firstLife.id]: firstLife,
   [frozenFrontier.id]: frozenFrontier,
   [ringMaker.id]: ringMaker,
+  [oceanOfLife.id]: oceanOfLife,
 };
 
 export const isAvailable = (m: MissionDefinition, completed: readonly string[]) =>
@@ -25,7 +28,6 @@ export const unlockedBy = (type: PlanetType) =>
 
 export const UPCOMING_MISSIONS = [
   'A World with Two Moons',
-  'Ocean of Life',
   'A Stable Solar System',
   'The Red Giant',
 ] as const;
@@ -64,6 +66,13 @@ export const ACHIEVEMENTS: Achievement[] = [
     title: 'Painted rings',
     description: 'Make rings in four colours.',
     test: (ps) => ps.some((p) => ringColors(p).length >= 4),
+  },
+  {
+    id: 'first-light',
+    title: 'First light',
+    description: 'Watch lights come on across a living world.',
+    // Lantern worlds arrive with theirs already burning.
+    test: (ps) => ps.some((p) => p.type !== 'lantern' && p.lights >= FIRST_LIGHT),
   },
   {
     id: 'garden-pair',

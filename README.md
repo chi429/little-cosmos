@@ -11,14 +11,17 @@ A relaxing 3D sandbox where you build a miniature solar system and bring its wor
 - **Discovery** guides you through *First Life*: create a scorched rock called Nova, find it a mild orbit, fill its seas, and seed life until it covers the land. Finishing unlocks the Bloom world.
   Next comes *The Frozen Frontier*: wake Eira, an ice world, without bringing it into the warm zone. Finishing unlocks the Aurora world.
   Then comes *The Ring Maker*: pull Oona's moons in until they break, and give her rings in their colours. Finishing unlocks the Pearl giant.
+  Last comes *Ocean of Life*: raise Naia's sea until only islands are left, bring it to life, and wait for the first light. Finishing unlocks the Lantern world.
 - **Free Play** has no goals. Keep up to twelve worlds, from 0.4 to 250 AU out, and change anything about them.
-- **Eleven kinds of world**: rocky worlds, ocean worlds, ice worlds, dwarf planets, gas giants, ice giants, hot Jupiters and Super Saturns, plus Bloom worlds, Aurora worlds and Pearl giants to unlock.
+- **Twelve kinds of world**: rocky worlds, ocean worlds, ice worlds, dwarf planets, gas giants, ice giants, hot Jupiters and Super Saturns, plus Bloom worlds, Aurora worlds, Pearl giants and Lantern worlds to unlock.
 - **Eight kinds of star**: yellow, orange and white stars, red dwarfs, blue giants, red giants, white dwarfs and pulsars, each in its real range of sizes. A brighter star pushes the warm zone outwards.
 - **Real sizes**: set a world anywhere from smaller than Ceres to twice as wide as Jupiter, or match a real one with a tap. Flatten it from a ball to a disc.
 - **Size comparison**: tap the ruler and every world flies out of its orbit to line up at its true size, beside the edge of the star. Change a size and watch it grow next to the others.
 - **Landscapes**: cover a solid world in mountains, canyons, craters, volcanoes, dunes or islands, then set how high and how fine the land is, or shuffle it.
 - **Moons**: give a world up to ten, then pick a size and colour for each.
 - **Rings from moons**: drag a moon inside the glowing line and it breaks up. The pieces wind into a band of rings in that moon's colour.
+- **Night lights**: once life has settled everywhere, lanterns come on along a dark coast, then spread inland and join up. If the climate turns bad they go out again.
+- **Glowing seas**: on a living world's night side, the water lights up wherever you touch it.
 - **Tilt**: lean a world anywhere from upright to upside down. Its rings, moons and ice caps lean with it.
 - **Asteroid belts**: add up to three, and set how far out, how wide and how crowded each one is. A world that comes close sweeps a gap in the rocks.
 
@@ -28,6 +31,7 @@ A relaxing 3D sandbox where you build a miniature solar system and bring its wor
 | Zoom | Scroll | Pinch |
 | Visit a world | Click it, or pick it from the list | Tap it, or pick it from the list |
 | Move a moon | Visit its world, then drag the moon | The same, with one finger |
+| Draw on a night sea | Move the mouse over the dark water | Drag a finger across it |
 | Resize the inspector | – | Drag its handle: peek, half, full |
 
 Shortcuts: `Space` pauses, `O` shows orbits, `H` shows the habitable zone, `S` compares real sizes, `R` resets the camera.
@@ -38,6 +42,7 @@ Shortcuts: `Space` pauses, `O` shows orbits, `H` shows the habitable zone, `S` c
 2. **Water** fills gradually once a world is mild. Rising seas thicken a thin sky, which warms it a little.
 3. **Air** holds in warmth. Thickening it can thaw a world just past the warm zone.
 4. **Life** spreads from the shores while conditions hold, and fades if they don't.
+5. **Lights** follow once life has settled everywhere, as long as some land stays above the sea.
 
 Orbits are guided ellipses that follow Kepler's third law. Worlds don't pull on each other. Orbits past 4.6 AU are drawn closer together than they are, so a world far beyond Pluto still fits on screen. Sizes are shown in real kilometres, but giants and stars in orbit are drawn smaller than life; the size comparison draws everything to one scale. Temperature and habitability are simplified game rules, not scientific predictions.
 
@@ -45,6 +50,7 @@ Orbits are guided ellipses that follow Kepler's third law. Worlds don't pull on 
 ![Worlds lined up at their real sizes](docs/screenshots/desktop-sizes.jpg)
 ![An Aurora world](docs/screenshots/desktop-aurora.jpg)
 ![A moon breaking up into rings](docs/screenshots/desktop-rings.jpg)
+![Lights along the coast at night, and a glowing sea](docs/screenshots/desktop-night.jpg)
 ![Little Cosmos on a phone](docs/screenshots/phone.jpg)
 
 ## Saving
