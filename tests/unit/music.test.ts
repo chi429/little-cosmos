@@ -7,7 +7,9 @@ import { readyForHearts } from '../../src/missions/stableSystem';
 import { FACES, faceAt, faceStep, facesOf, outlines } from '../../src/simulation/crystal';
 import { FITS, HEART, Loom, fitDistance, keepsTime, pairsOf, partnerOf, ratioOf, settle } from '../../src/simulation/harmony';
 import { RISE_SECONDS, hearts } from '../../src/simulation/hearts';
-import { HUM_AFTER, OrbitMusic, VOICES, hertz, homeStep, hums, noteEvery } from '../../src/simulation/music';
+import {
+  HUM_AFTER, HUM_EVERY, NOTES_PER_LAP, OrbitMusic, TUNE_RANGE, VOICES, hertz, homeStep, hums, isTuned, noteEvery, noteName, randomTune, stepOf, tuneOf, voiceOf,
+} from '../../src/simulation/music';
 import { orbitalPeriod } from '../../src/simulation/orbitalPhysics';
 import { DISTANCE_SCALE, MAX_PLANETS, MAX_WORLDS, NEAR_SCALE, TRIO, TYPE_INFO, createPlanet, createTrio, initialPlanets } from '../../src/simulation/planetFactory';
 import { canAddWater, canSeedLife, canThickenAir } from '../../src/simulation/terraforming';
@@ -90,6 +92,75 @@ describe('music of the orbits', () => {
       expect(Math.abs(samples.at(-1)!)).toBeLessThan(0.001);
       expect(samples.every(Number.isFinite)).toBe(true);
     }
+  });
+});
+
+describe('music chosen for a world', () => {
+  const TUNE = [0, 5, -1, 2, 4, 3, 1, 0];
+  /** Everything a world plays in one lap, moons aside, or in this many seconds if it is too far out to wait for. */
+  const listen = (p: Planet, seconds = 0) => {
+    const band = new OrbitMusic();
+    const bodies = new Map([[p.id, { phase: 0, anomaly: 0 }]]);
+    if (seconds) return Array.from({ length: seconds }, () => band.advance([p], bodies, true, true, 1)).flat();
+    band.advance([p], bodies, true, true, 1);
+    return Array.from({ length: 400 }, (_, i) => {
+      bodies.set(p.id, { phase: (((i + 1) / 400) * TAU) % TAU, anomaly: 0 });
+      return band.advance([p], bodies, true, true, 0.05);
+    }).flat().filter((n) => n.voice !== 'chime');
+  };
+
+  it('is what the world plays, one note after another', () => {
+    const p = at(1, { voice: 'harp', tune: TUNE });
+    const heard = listen(p);
+    expect(heard.map((n) => n.step - homeStep(p))).toEqual([...TUNE.slice(1), TUNE[0]]);
+    expect(new Set(heard.map((n) => n.voice))).toEqual(new Set(['harp']));
+  });
+
+  it('can change the instrument and leave the tune, or the tune and leave the instrument', () => {
+    const own = at(1);
+    expect(isTuned(own)).toBe(false);
+    expect(tuneOf(at(1, { voice: 'bell' }))).toEqual(tuneOf(own));
+    expect(voiceOf(at(1, { tune: TUNE }))).toBe(VOICES.rocky);
+    expect(voiceOf({ ...own, type: 'ocean' })).toBe('bell');
+    expect(voiceOf({ ...own, type: 'ocean', voice: 'horn' })).toBe('horn');
+  });
+
+  it('still sits higher the closer the world is', () => {
+    const steps = [0.4, 1, 2.5].map((d) => stepOf(at(d, { tune: TUNE }), 1));
+    expect([...steps].sort((a, b) => b - a)).toEqual(steps);
+    expect(new Set(steps).size).toBe(3);
+  });
+
+  it('takes the place of the hum on a distant world, a note at a time', () => {
+    const long = HUM_EVERY * (NOTES_PER_LAP + 1);
+    expect(new Set(listen(at(200), long).map((n) => n.voice))).toEqual(new Set(['hum']));
+    const heard = listen(at(200, { voice: 'glass', tune: TUNE }), long);
+    expect(new Set(heard.map((n) => n.voice))).toEqual(new Set(['glass']));
+    expect(heard.slice(0, 8).map((n) => n.beat)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+    expect(heard.slice(0, 8).map((n) => n.step - heard[0]!.step)).toEqual(TUNE);
+    // Deep, but not so deep that a phone can't play it.
+    for (const n of heard) expect(hertz(n.step)).toBeGreaterThan(90);
+  });
+
+  it('shuffles into tunes that move, stay on the pad and end near home', () => {
+    const [low, high] = TUNE_RANGE;
+    const seen = new Set<string>();
+    for (let i = 0; i < 500; i++) {
+      const tune = randomTune();
+      seen.add(tune.join());
+      expect(tune).toHaveLength(NOTES_PER_LAP);
+      expect(tune.every((n) => Number.isInteger(n) && n >= low && n <= high)).toBe(true);
+      expect(tune.every((n, k) => k === 0 || n !== tune[k - 1])).toBe(true);
+      expect(tune[0]).toBe(0);
+      expect(tune.at(-1)).toBeGreaterThanOrEqual(0);
+      expect(tune.at(-1)).toBeLessThanOrEqual(2);
+    }
+    expect(seen.size).toBeGreaterThan(200);
+    for (let seed = 0; seed < 60; seed++) expect(tuneOf({ seed, tune: null }).every((n) => n >= low && n <= high)).toBe(true);
+  });
+
+  it('names notes the way they sound', () => {
+    expect([0, 1, 2, 3, 4, 5, -1].map(noteName)).toEqual(['C', 'D', 'E', 'G', 'A', 'C', 'A']);
   });
 });
 

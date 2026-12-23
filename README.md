@@ -19,11 +19,12 @@ A relaxing 3D sandbox where you build a miniature solar system and bring its wor
 - **Real sizes**: set a world anywhere from smaller than Ceres to twice as wide as Jupiter, or match a real one with a tap. Flatten it from a ball to a disc.
 - **Size comparison**: tap the ruler and every world flies out of its orbit to line up at its true size, beside the edge of the star. Change a size and watch it grow next to the others. Tap *In orbit* and they go round the star at those sizes: the star swells, and most worlds shrink to points of light until you visit them.
 - **Landscapes**: cover a solid world in mountains, canyons, craters, volcanoes, dunes or islands, then set how high and how fine the land is, or shuffle it.
-- **Moons**: give a world up to ten, then pick a size and colour for each.
-- **Rings from moons**: drag a moon inside the glowing line and it breaks up. The pieces wind into a band of rings in that moon's colour.
+- **Moons**: give a world up to ten, then pick a name, size and colour for each. Up close, the names follow the moons round.
+- **Rings from moons**: drag a moon inside the glowing line and it breaks up. The pieces wind into a band of rings in that moon's colour, and the rings remember its name.
 - **Night lights**: once life has settled everywhere, lanterns come on along a dark coast, then spread inland and join up. If the climate turns bad they go out again.
 - **Visitors**: every few minutes a comet, a shower of shooting stars or a world with no star passes through. Bells and a glint say where to look, and all of them come back.
 - **Music of the orbits**: turn it on and every world plays as it goes round, quick and high close in, slow and deep far out. It all shares one scale, so nothing sounds wrong.
+- **Your own music**: give any world one of six instruments and draw its eight-note tune with a finger. Close worlds still play high and quick, distant ones deep and slow.
 - **Patterns of light**: when two worlds' laps fit together, light strung between them draws a heart, petals or a star. The distance slider catches gently when a world is near one.
 - **Crystal worlds**: each face lights up and rings when you touch it. Drag a finger across for a run of notes.
 - **Moon shadows**: moons cast round shadows on their worlds. Drag one between its world and the star to see it.

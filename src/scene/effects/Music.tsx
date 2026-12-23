@@ -130,7 +130,7 @@ function Conductor() {
         : ui.view === 'planet' && selectedId ? (n.planetId === selectedId ? 1.3 : 0.42) : 1;
       const level = 0.21 * crowd * lead * (0.35 + 0.65 * n.force) * (n.voice === 'chime' ? 0.4 : 1);
       // A crystal world lights up with its own music.
-      if (n.voice === 'crystal') ringing.strike(n.planetId, (n.beat * 23 + n.step * 7) % FACES, 0.5 * n.force);
+      if (planets.find((p) => p.id === n.planetId)?.type === 'crystal' && n.voice !== 'chime' && n.voice !== 'hum') ringing.strike(n.planetId, (n.beat * 23 + n.step * 7) % FACES, 0.5 * n.force);
       sound.play(n.voice, n.step, level, clamp(at.z > 1 ? 0 : at.x, -1, 1) * (away > 0 ? 0.7 : 0));
     }
 

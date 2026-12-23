@@ -15,12 +15,14 @@ const OWN_RINGS: RingBand = { color: null, size: 0.4 };
 
 const mix = (a: RingBand, b: RingBand): RingBand => {
   const size = a.size + b.size;
-  if (a.color === null || b.color === null) return { color: a.color ?? b.color, size };
+  const names = [...(a.names ?? []), ...(b.names ?? [])];
+  const known = names.length ? { names } : {};
+  if (a.color === null || b.color === null) return { color: a.color ?? b.color, size, ...known };
   const part = (hex: string, at: number) => parseInt(hex.slice(at, at + 2), 16);
   const color = [1, 3, 5]
     .map((at) => Math.round((part(a.color!, at) * a.size + part(b.color!, at) * b.size) / size))
     .map((v) => v.toString(16).padStart(2, '0'));
-  return { color: `#${color.join('')}`, size };
+  return { color: `#${color.join('')}`, size, ...known };
 };
 
 /** The rings a world is showing, from the inside out. */
@@ -47,11 +49,22 @@ export const ringColors = (p: Pick<Planet, 'rings' | 'ringBands'>): string[] => 
   ...new Set(ringBands(p).flatMap((b) => (b.color ? [b.color] : []))),
 ];
 
+/** What a world's rings were made from, by name where there is one. Empty if no moon went into them. */
+export function madeFrom(p: Pick<Planet, 'ringBands'>): string {
+  const moons = p.ringBands.filter((b) => b.color !== null);
+  const names = moons.flatMap((b) => b.names ?? []);
+  // Bands that have mixed hold more names than there are bands.
+  const others = Math.max(0, moons.length - names.length);
+  if (!names.length) return others === 0 ? '' : others === 1 ? 'a moon' : `${others} moons`;
+  const parts = others ? [...names, others === 1 ? 'another moon' : `${others} more moons`] : names;
+  return parts.length === 1 ? parts[0]! : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`;
+}
+
 /** Break a moon up and add it to its world's rings. */
 export function shatterMoon(p: Planet, index: number): Planet {
   if (index < 0 || index >= p.moons) return p;
-  const { color, size } = moonLook(p, index);
-  const bands = [...ringBands(p), { color, size: clamp(size, 0.01, 1) }];
+  const { color, size, name } = moonLook(p, index);
+  const bands: RingBand[] = [...ringBands(p), { color, size: clamp(size, 0.01, 1), ...(name?.trim() ? { names: [name.trim()] } : {}) }];
   while (bands.length > MAX_BANDS) bands.splice(0, 2, mix(bands[0]!, bands[1]!));
   // The others keep their looks, which would otherwise follow their place in line.
   const kept = Array.from({ length: p.moons }, (_, i) => moonLook(p, i)).filter((_, i) => i !== index);

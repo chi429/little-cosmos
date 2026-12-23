@@ -2,13 +2,14 @@ import { MISSIONS } from '../missions/catalog';
 import { createProgress, type MissionProgress } from '../missions/missionEngine';
 import { BELT_LIMITS, MAX_BELTS, createBelt } from '../simulation/belts';
 import {
-  LAND_INFO, LIMITS, MAX_MOONS, MAX_SHUFFLES, MAX_WORLDS, NATURAL_LAND, TYPE_INFO, createPlanet,
+  LAND_INFO, LIMITS, MAX_MOONS, MAX_NAME, MAX_SHUFFLES, MAX_WORLDS, NATURAL_LAND, TYPE_INFO, createPlanet,
 } from '../simulation/planetFactory';
+import { NOTES_PER_LAP, TUNE_RANGE, VOICES } from '../simulation/music';
 import { MAX_BANDS } from '../simulation/rings';
 import { STAR_INFO, createStar, resizeStar, type Star, type StarType } from '../simulation/stars';
 import { STARTER_TYPES, type MissionSnapshot } from '../store/missionStore';
 import { SPEEDS, type UniverseSnapshot } from '../store/universeStore';
-import type { AsteroidBelt, LandKind, Landscape, MoonLook, Planet, PlanetType, RingBand } from '../types/planet';
+import type { AsteroidBelt, LandKind, Landscape, MoonLook, Planet, PlanetType, RingBand, Voice } from '../types/planet';
 import { clamp } from '../utils/math';
 
 export const SAVE_FORMAT = 'little-cosmos';
@@ -39,13 +40,25 @@ const strings = (v: unknown) =>
   Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string'))].slice(0, 100) : [];
 
 const isHex = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
+/** A name to go with something, or nothing at all if it hasn't got one. */
+const named = (v: unknown) => (typeof v === 'string' && v.trim() ? { name: v.trim().slice(0, MAX_NAME) } : {});
 const moonLooks = (v: unknown): (MoonLook | null)[] =>
   (Array.isArray(v) ? v.slice(0, MAX_MOONS) : []).map((m) =>
-    isObj(m) && isHex(m.color) ? { size: num(m.size, 0.16, LIMITS.moonSize), color: m.color } : null);
+    isObj(m) && isHex(m.color) ? { size: num(m.size, 0.16, LIMITS.moonSize), color: m.color, ...named(m.name) } : null);
 
+const bandNames = (v: unknown) => {
+  const names = (Array.isArray(v) ? v : []).flatMap((n) => named(n).name ?? []).slice(0, 100);
+  return names.length ? { names } : {};
+};
 const ringBands = (v: unknown): RingBand[] =>
   (Array.isArray(v) ? v.slice(0, MAX_BANDS) : []).flatMap((b) =>
-    isObj(b) && (b.color === null || isHex(b.color)) ? [{ color: b.color, size: num(b.size, 0.16, [0.01, 10]) }] : []);
+    isObj(b) && (b.color === null || isHex(b.color)) ? [{ color: b.color, size: num(b.size, 0.16, [0.01, 10]), ...bandNames(b.names) }] : []);
+
+const INSTRUMENTS = new Set<unknown>(Object.values(VOICES));
+/** All eight notes or none: half a tune would leave a world playing silence. */
+const tune = (v: unknown): number[] | null =>
+  Array.isArray(v) && v.length === NOTES_PER_LAP && v.every((n) => typeof n === 'number' && Number.isFinite(n))
+    ? v.map((n: number) => Math.round(clamp(n, ...TUNE_RANGE))) : null;
 
 const landscape = (v: unknown): Landscape => {
   if (!isObj(v)) return NATURAL_LAND;
@@ -72,7 +85,7 @@ function parsePlanet(raw: unknown, index: number): Planet {
   const water = num(raw.water, d.water, unit);
   return {
     id: text(raw.id, d.id, 40),
-    name: text(raw.name, `World ${index + 1}`, 24),
+    name: text(raw.name, `World ${index + 1}`, MAX_NAME),
     type: d.type,
     radius: num(raw.radius, d.radius, LIMITS.radius),
     distance: num(raw.distance, d.distance, LIMITS.distance),
@@ -91,6 +104,8 @@ function parsePlanet(raw: unknown, index: number): Planet {
     ringBands: ringBands(raw.ringBands),
     moons: Math.round(num(raw.moons, 0, [0, MAX_MOONS])),
     moonLooks: moonLooks(raw.moonLooks),
+    voice: INSTRUMENTS.has(raw.voice) ? (raw.voice as Voice) : null,
+    tune: tune(raw.tune),
     life: num(raw.life, 0, unit),
     lifeSeeded: bool(raw.lifeSeeded, false),
     lights: num(raw.lights, 0, unit),
@@ -109,7 +124,7 @@ function parseBelts(raw: unknown, taken: Set<string>): AsteroidBelt[] {
     const id = text(b.id, d.id, 40);
     belts.push({
       id: taken.has(id) ? d.id : id,
-      name: text(b.name, d.name, 24),
+      name: text(b.name, d.name, MAX_NAME),
       distance: num(b.distance, d.distance, LIMITS.distance),
       width: num(b.width, d.width, BELT_LIMITS.width),
       density: num(b.density, d.density, BELT_LIMITS.density),

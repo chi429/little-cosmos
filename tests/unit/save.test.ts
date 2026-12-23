@@ -191,6 +191,30 @@ describe('saves', () => {
     expect(load(Array(40).fill(null))).toHaveLength(MAX_MOONS);
   });
 
+  it('keeps moon names and chosen music, and repairs them if they are damaged', async () => {
+    useUniverse.getState().updatePlanet('maris', {
+      moons: 2, moonLooks: [{ size: 0.2, color: '#ffffff', name: 'Pip' }, { size: 0.2, color: '#ffffff', name: 'Coco' }], voice: 'horn', tune: [0, 1, 2, 3, 4, 5, -1, 0],
+    });
+    useUniverse.getState().shatterMoon('maris', 0);
+    const made = useUniverse.getState().planets.find((p) => p.id === 'maris')!;
+    const { json } = exportJson();
+    await resetUniverse('empty');
+    await importJson(json);
+    expect(useUniverse.getState().planets.find((p) => p.id === 'maris')).toEqual(made);
+
+    const load = (patch: object) => {
+      const raw = JSON.parse(json);
+      return parseSave({ ...raw, universe: { ...raw.universe, planets: [{ ...made, ...patch }] } }).universe.planets[0]!;
+    };
+    const look = { size: 0.2, color: '#ffffff' };
+    expect(load({ moonLooks: [{ ...look, name: 7 }, { ...look, name: '  ' }, { ...look, name: ` ${'x'.repeat(60)}` }] }).moonLooks)
+      .toEqual([look, look, { ...look, name: 'x'.repeat(24) }]);
+    expect(load({ ringBands: [{ ...look, names: 'Pip' }, { ...look, names: [3, 'Coco', ''] }] }).ringBands).toEqual([look, { ...look, names: ['Coco'] }]);
+    for (const bad of [undefined, 'kazoo', 'hum', 4, {}]) expect(load({ voice: bad }).voice).toBeNull();
+    for (const bad of [undefined, 'cheese', [], [0, 1, 2], Array(8).fill('a'), Array(8).fill(null)]) expect(load({ tune: bad }).tune).toBeNull();
+    expect(load({ tune: [99, -99, 1.4, 0, 0, 0, 0, 0] }).tune).toEqual([5, -1, 1, 0, 0, 0, 0, 0]);
+  });
+
   it('clamps out-of-range numbers', () => {
     const s = captureSave();
     const p = { ...s.universe.planets[0]!, radius: 999, moons: 50, color: 'url(x)', distance: NaN };

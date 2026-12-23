@@ -13,6 +13,7 @@ import { PETALS, loom, partnerOf, settle, type Weave } from '../simulation/harmo
 import { hearts } from '../simulation/hearts';
 import { MAX_PLANETS, TRIO } from '../simulation/planetFactory';
 import { moonMotion, type Break, type Point } from '../simulation/moons';
+import { ACCENTS, stepOf, voiceOf } from '../simulation/music';
 import { ringBands, ringEdges } from '../simulation/rings';
 import { runtime, type Body } from '../simulation/runtime';
 import { FIRST_LIGHT, canAddWater, canSeedLife, canThickenAir } from '../simulation/terraforming';
@@ -205,6 +206,12 @@ export function playMusic(on = !useSettings.getState().music) {
   if (!on) return;
   sound.unlock();
   if (useUniverse.getState().paused) useUniverse.getState().togglePaused();
+}
+
+/** Plays one note of a world's tune straight away, whether or not the worlds are playing. */
+export function tryNote(id: string, beat: number) {
+  const p = planet(id);
+  if (p) sound.play(voiceOf(p), stepOf(p, beat), 0.1 + 0.18 * ACCENTS[beat]!, 0, true);
 }
 
 /** The step a mission is on, if one is being played. */

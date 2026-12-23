@@ -150,9 +150,11 @@ function HelpDialog() {
     ['Add a belt', 'Rocks circle the star between your worlds, and make way for any world that comes close.'],
     ['Bring it to life', 'Find a mild orbit, add water, then seed life. Too cold? Thicker air holds in warmth.'],
     ['Stay for the night', 'Once life has settled everywhere, lights come on in the dark. See a world’s night side from its settings, and draw on the glowing sea.'],
+    ['Name the moons', 'Pick a moon in a world’s settings and type a name. If it ever breaks up, its rings remember it.'],
     ['Cast shadows', 'Drag a moon between its world and the star, and its shadow falls on the world.'],
     ['Meet the visitors', 'Every few minutes something passes through. When you hear bells, tap the glint to go and see. If you miss one, it will be back.'],
     ['Hear the orbits', 'Turn on the music and every world plays as it goes round. When two of them keep time, light strung between them draws a pattern.'],
+    ['Make your own music', 'Open Music in a world’s settings to give it an instrument, then draw its tune with a finger.'],
     ['Take pictures', 'Tap the camera to clear the view. Every picture is saved to your device, and a small copy goes in the album in Discoveries.'],
     ['Shortcuts', 'Space pauses, O shows orbits, H shows the habitable zone, S compares real sizes, M plays the music, C takes out the camera, R resets the view.'],
   ];

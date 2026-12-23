@@ -1,6 +1,6 @@
 # Development plan
 
-Written 23 December 2026. Chapters 0, 1, 2 and 3 are built. The rest is still a proposal.
+Written 23 December 2026. Chapters 0, 1, 2 and 3 are built, and so are moon names and music for each world, added afterwards. The rest is still a proposal.
 
 ## The idea
 
@@ -115,6 +115,7 @@ These come from the game's own orbit sizes, using round orbits. Venus and Earth 
 - At most four patterns show at once. Any more and none can be made out.
 - Each face of a Crystal world has its own note, on the same scale (`simulation/crystal.ts`).
 - Music has its own switch, starts switched off, and follows the existing volume.
+- **Added later: music for each world.** A player can choose a world's instrument and draw its eight notes (`components/game/MusicControls.tsx`). The tune is kept as steps from the world's home note, so distance still decides how high it sits, and everything stays on the shared scale. A distant world with music of its own plays that instead of humming, one note every 11 seconds, because a whole lap could take hours.
 
 ## Chapter 4: The Red Giant
 

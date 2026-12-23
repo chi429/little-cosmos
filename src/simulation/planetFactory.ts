@@ -128,6 +128,8 @@ const BASE: Planet = {
   ringBands: [],
   moons: 0,
   moonLooks: [],
+  voice: null,
+  tune: null,
   life: 0,
   lifeSeeded: false,
   lights: 0,
@@ -246,6 +248,10 @@ export const moonLook = (p: Planet, i: number): MoonLook =>
     size: Math.min(0.34 / p.radius, 0.13 + seeded(p.seed, 40 + i) * 0.09),
     color: MOON_COLORS[Math.floor(seeded(p.seed, 50 + i) * MOON_COLORS.length)]!,
   };
+
+export const MAX_NAME = 24;
+/** What a moon is called: the player's name for it, or its place in line. */
+export const moonName = (p: Pick<Planet, 'moonLooks'>, i: number) => p.moonLooks[i]?.name?.trim() || `Moon ${i + 1}`;
 
 export const restyleMoon = (p: Planet, i: number, patch: Partial<MoonLook>): Planet['moonLooks'] =>
   Array.from({ length: Math.max(p.moonLooks.length, i + 1) }, (_, k) =>

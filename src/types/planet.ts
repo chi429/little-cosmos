@@ -3,10 +3,15 @@ export type PlanetType =
   | 'dwarf' | 'hot-jupiter' | 'super-saturn' | 'ice-giant'
   | 'bloom' | 'aurora' | 'pearl' | 'lantern' | 'crystal';
 
+/** What a world plays on as it goes round. */
+export type Voice = 'wood' | 'bell' | 'harp' | 'glass' | 'horn' | 'crystal';
+
 export interface MoonLook {
   /** Radius as a fraction of the world it circles. */
   size: number;
   color: string;
+  /** Given by the player. Without one it goes by its place in line. */
+  name?: string;
 }
 
 /** A stretch of a world's rings, left by one broken moon. */
@@ -15,6 +20,8 @@ export interface RingBand {
   color: string | null;
   /** Radius of the moon it came from, as a fraction of the world's; bigger moons leave more. */
   size: number;
+  /** What the moons that went into it were called, if they had names. */
+  names?: string[];
 }
 
 export type LandKind = 'natural' | 'mountains' | 'canyons' | 'craters' | 'volcanoes' | 'dunes' | 'islands';
@@ -64,6 +71,10 @@ export interface Planet {
   moons: number;
   /** Moons the player has restyled, oldest first; null keeps the natural look. */
   moonLooks: (MoonLook | null)[];
+  /** Instrument the player gave it; null keeps the one its kind plays. */
+  voice: Voice | null;
+  /** The eight notes of a lap, in steps from its home note, if the player drew them; null keeps the tune it formed with. */
+  tune: number[] | null;
   /** Spread of living things, 0–1. */
   life: number;
   lifeSeeded: boolean;

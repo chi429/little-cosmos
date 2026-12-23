@@ -6,13 +6,13 @@ import {
   ENVIRONMENT_COPY, LIFE_MIN_C, environmentNote, environmentState, habitabilityScore, habitableZone, surfaceTemperature,
 } from '../../simulation/habitability';
 import {
-  DISTANCE_SCALE, LIMITS, MAX_MOONS, MOON_SCALE, NEAR_SCALE, SIZE_SCALE, TYPE_INFO, compareSize, familiarSizes, hasGround, isGiant, moonLook, radiusKm,
+  DISTANCE_SCALE, LIMITS, MAX_MOONS, MAX_NAME, MOON_SCALE, NEAR_SCALE, SIZE_SCALE, TYPE_INFO, compareSize, familiarSizes, hasGround, isGiant, moonLook, moonName, radiusKm,
   restyleMoon, sceneRadius, tiltDegrees,
 } from '../../simulation/planetFactory';
 import { partnerWanted } from '../../missions/catalog';
 import { partnerOf } from '../../simulation/harmony';
 import { moonMotion } from '../../simulation/moons';
-import { ringBands, ringEdges } from '../../simulation/rings';
+import { madeFrom, ringBands, ringEdges } from '../../simulation/rings';
 import { FIRST_LIGHT, MAX_WATER_FOR_LIGHTS, canAddWater, canSeedLife, canThickenAir, supportsLife } from '../../simulation/terraforming';
 import { useMissions } from '../../store/missionStore';
 import { useSettings } from '../../store/settingsStore';
@@ -25,6 +25,7 @@ import { PlanetPortrait } from '../ui/PlanetPortrait';
 import { Slider, trackPosition } from '../ui/Slider';
 import { Toggle } from '../ui/Toggle';
 import { LandscapeControls } from './LandscapeControls';
+import { MusicControls } from './MusicControls';
 
 const STATE_COLOR: Record<EnvironmentState, string> = {
   'too-hot': 'text-hot', 'too-cold': 'text-cold', frozen: 'text-cold', barren: 'text-soft',
@@ -104,7 +105,7 @@ export function NameField({ id, name: current, label, onRename }: { id: string; 
     <input
       aria-label={label}
       value={draft}
-      maxLength={24}
+      maxLength={MAX_NAME}
       onChange={(e) => setDraft(e.target.value)}
       onBlur={commit}
       onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
@@ -278,22 +279,41 @@ function WorldSize({ planet }: { planet: Planet }) {
 function Rings({ planet }: { planet: Planet }) {
   const update = useUniverse((s) => s.updatePlanet);
   const bands = ringBands(planet);
-  const moons = planet.ringBands.filter((b) => b.color !== null).length;
+  const from = madeFrom(planet);
   const edges = ringEdges(bands);
   const stripes = bands.map((b, i) => `${b.color ?? planet.color} ${(edges[i - 1] ?? 0) * 100}% ${edges[i]! * 100}%`);
   return (
     <div>
       <Toggle label="Rings" checked={planet.rings} onChange={(rings) => update(planet.id, { rings })} />
-      {planet.rings && moons > 0 && (
+      {planet.rings && from && (
         <div className="pb-1">
           <div aria-hidden="true" className="h-2 rounded-full" style={{ background: `linear-gradient(90deg, ${stripes.join(', ')})` }} />
           <div className="flex items-center justify-between gap-2 text-sm">
-            <span className="text-soft" data-testid="ring-note">Made from {moons === 1 ? 'a moon' : `${moons} moons`}</span>
-            <Button tone="quiet" className="-mr-3 px-3 text-sm text-soft" onClick={() => update(planet.id, { ringBands: [] })}>Use plain rings</Button>
+            <span className="min-w-0 text-soft wrap-break-word" data-testid="ring-note">Made from {from}</span>
+            <Button tone="quiet" className="-mr-3 shrink-0 px-3 text-sm text-soft" onClick={() => update(planet.id, { ringBands: [] })}>Use plain rings</Button>
           </div>
         </div>
       )}
     </div>
+  );
+}
+
+/** Moons start without a name of their own, so this one may be left empty. The label beside the moon follows every letter. */
+function MoonName({ planet, moon }: { planet: Planet; moon: number }) {
+  const update = useUniverse((s) => s.updatePlanet);
+  const name = planet.moonLooks[moon]?.name ?? '';
+  const rename = (to: string) => update(planet.id, { moonLooks: restyleMoon(planet, moon, { name: to || undefined }) });
+  return (
+    <label className="block">
+      <span className="text-soft">Name</span>
+      <input
+        aria-label={`Moon ${moon + 1} name`} placeholder={`Moon ${moon + 1}`} value={name} maxLength={MAX_NAME} autoComplete="off" enterKeyHint="done"
+        onChange={(e) => rename(e.target.value)}
+        onBlur={() => { if (name !== name.trim()) rename(name.trim()); }}
+        onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+        className="mt-1 h-11 w-full min-w-0 rounded-lg border border-line bg-ink px-3 font-display text-xl leading-none placeholder:text-soft/60 hover:border-soft/50 focus:border-star focus:outline-none"
+      />
+    </label>
   );
 }
 
@@ -331,21 +351,22 @@ function Moons({ planet, guide }: { planet: Planet; guide: boolean }) {
           {Array.from({ length: planet.moons }, (_, i) => {
             const m = moonLook(planet, i);
             return (
-              <button key={i} type="button" aria-label={`Moon ${i + 1}`} aria-pressed={open === i} onClick={() => choose(i)}
+              <button key={i} type="button" aria-label={moonName(planet, i)} title={moonName(planet, i)} aria-pressed={open === i} onClick={() => choose(i)}
                 className={`grid size-12 place-items-center rounded-xl transition-colors ${open === i ? 'bg-raised-2' : 'hover:bg-raised'}`}>
                 <span className="rounded-full shadow-[inset_-4px_-4px_7px_rgb(4_6_12/0.6)]" style={{ width: 10 + m.size * 90, height: 10 + m.size * 90, background: m.color }} />
               </button>
             );
           })}
-          {!look && <span className="ml-1 text-sm text-soft">Pick a moon to change it.</span>}
+          {!look && <span className="ml-1 text-sm text-soft">Pick a moon to name or change it.</span>}
         </div>
       )}
       {look && open !== null && (
         <div className="mt-2 flex flex-col gap-2 rounded-xl bg-raised p-3">
-          <Slider label={`Moon ${open + 1} size`} value={look.size} range={LIMITS.moonSize} scale={MOON_SCALE}
+          <MoonName planet={planet} moon={open} />
+          <Slider label={`${moonName(planet, open)} size`} value={look.size} range={LIMITS.moonSize} scale={MOON_SCALE}
             display={kmAcross(look.size * radiusKm(planet.radius))}
             onChange={(size) => set({ moonLooks: restyleMoon(planet, open, { size }) })} />
-          <ColourField legend={`Moon ${open + 1} colour`} prefix="Moon colour" colors={MOON_SWATCHES} value={look.color}
+          <ColourField legend={`${moonName(planet, open)} colour`} prefix="Moon colour" colors={MOON_SWATCHES} value={look.color}
             onChange={(color) => set({ moonLooks: restyleMoon(planet, open, { color }) })} />
           {falling === open
             ? <Button icon={<Undo2 size={17} />} className="bg-raised-2 enabled:hover:bg-line" onClick={() => moonMotion.release()}>Let it go</Button>
@@ -460,7 +481,9 @@ export function PlanetControls({ planet }: { planet: Planet }) {
 
       {solid && <LandscapeControls planet={planet} />}
 
-      <details className="group border-t border-line pt-2">
+      <MusicControls planet={planet} />
+
+      <details className="group -mt-4 border-t border-line pt-2">
         <summary className="flex min-h-11 list-none items-center justify-between font-display text-lg">
           Air and motion <Plus size={17} className="text-soft transition-transform group-open:rotate-45" />
         </summary>

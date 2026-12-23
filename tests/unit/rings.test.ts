@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MoonMotion, reachOf } from '../../src/simulation/moons';
-import { createOona, createPlanet, moonLook, moonPosition } from '../../src/simulation/planetFactory';
-import { BREAK_REACH, MAX_BANDS, ringBands, ringColors, ringEdges, ringFill, shatterMoon } from '../../src/simulation/rings';
+import { createOona, createPlanet, moonLook, moonName, moonPosition, restyleMoon } from '../../src/simulation/planetFactory';
+import { BREAK_REACH, MAX_BANDS, madeFrom, ringBands, ringColors, ringEdges, ringFill, shatterMoon } from '../../src/simulation/rings';
 import { SPECTACLE_SECONDS, WRECK_SECONDS, spread, wrecks, type Wreck } from '../../src/simulation/wreck';
 import type { Planet } from '../../src/types/planet';
 
@@ -54,6 +54,47 @@ describe('rings made from moons', () => {
     const p = oona();
     expect(shatterMoon(p, 3)).toBe(p);
     expect(shatterMoon(p, -1)).toBe(p);
+  });
+});
+
+describe('moons with names', () => {
+  const name = (p: Planet, i: number, to: string): Planet => ({ ...p, moonLooks: restyleMoon(p, i, { name: to }) });
+
+  it('go by their place in line until they are given one', () => {
+    const p = name(createPlanet('gas', { moons: 3 }), 1, 'Pip');
+    expect([0, 1, 2].map((i) => moonName(p, i))).toEqual(['Moon 1', 'Pip', 'Moon 3']);
+    expect(moonName(name(p, 1, '  '), 1)).toBe('Moon 2');
+    expect(moonLook(p, 1)).toMatchObject(moonLook(createPlanet('gas', { ...p, moonLooks: [] }), 1));
+  });
+
+  it('keep them when another moon breaks, and when one is taken away and put back', () => {
+    const p = name(name(createPlanet('gas', { moons: 3 }), 1, 'Pip'), 2, 'Coco');
+    const after = shatterMoon(p, 0);
+    expect([0, 1].map((i) => moonName(after, i))).toEqual(['Pip', 'Coco']);
+    const fewer: Planet = { ...p, moons: 2 };
+    expect(moonName({ ...fewer, moonLooks: fewer.moonLooks }, 2)).toBe('Coco');
+  });
+
+  it('are remembered by the rings they turn into', () => {
+    const bare = createPlanet('ice', { moons: 4 });
+    expect(madeFrom(bare)).toBe('');
+    expect(madeFrom(shatterMoon(bare, 0))).toBe('a moon');
+    expect(madeFrom(shatterMoon(shatterMoon(bare, 0), 0))).toBe('2 moons');
+    let p = shatterMoon(name(name(bare, 0, 'Pip'), 1, 'Coco'), 0);
+    expect(madeFrom(p)).toBe('Pip');
+    p = shatterMoon(p, 0);
+    expect(madeFrom(p)).toBe('Pip and Coco');
+    p = shatterMoon(p, 0);
+    expect(madeFrom(p)).toBe('Pip, Coco and another moon');
+    expect(madeFrom(shatterMoon(p, 0))).toBe('Pip, Coco and 2 more moons');
+  });
+
+  it('are not lost when the oldest bands mix', () => {
+    const names = Array.from({ length: 10 }, (_, i) => `M${i}`);
+    let p = names.reduce((q, n, i) => name(q, i, n), createPlanet('gas', { rings: false, moons: 10 }));
+    while (p.moons) p = shatterMoon(p, 0);
+    expect(p.ringBands).toHaveLength(MAX_BANDS);
+    expect(madeFrom(p)).toBe(`${names.slice(0, 9).join(', ')} and M9`);
   });
 });
 
