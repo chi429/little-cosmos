@@ -165,7 +165,7 @@ void main(){
   float heat=vein*beat*smoothstep(-.12,.4,fbm(q*1.1+11.,3)+.05);
   c+=(vec3(1.,.42,.16)*heat*.62+vec3(.85,.20,.08)*pow(max(crack,0.),14.)*.10*beat)*(1.-day*.85);
   // A last breath of air, frozen thin.
-  float rim=pow(1.-max(dot(N,V),0.),3.2);
+  float rim=pow(1.-clamp(dot(N,V),0.,1.),3.2);
   c+=vec3(.30,.52,.95)*rim*(.10+.75*smoothstep(-.35,.5,dot(N,L)));
   gl_FragColor=vec4(c*uShine,1.);
   ${OUTPUT}

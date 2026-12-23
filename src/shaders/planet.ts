@@ -267,7 +267,7 @@ void main(){
   // ---- air
   vec3 air=mix(vec3(.30,.55,1.),vec3(1.,.48,.22),hot);
   air=mix(air,vec3(.62,.86,1.),uIce*.6);air=mix(air,vec3(.78,.60,1.),uBloom*.45);air=mix(air,vec3(.42,.95,.78),uAurora*.45);
-  float fres=pow(1.-max(dot(N,V),0.),3.2);
+  float fres=pow(1.-clamp(dot(N,V),0.,1.),3.2);
   lit=mix(lit,air*glowDay*1.15,clamp(fres*uAtmos*1.15,0.,.85));
   float dusk=exp(-pow(nlG/.16,2.));
   lit+=vec3(.75,.26,.09)*dusk*uAtmos*.022;
@@ -309,7 +309,7 @@ void main(){
   col=mix(col,calm,uMethane);
 
   // ---- pearl giants: a thin film of cloud that splits the light, like the inside of a shell
-  float mu=max(dot(N,V),0.);
+  float mu=clamp(dot(N,V),0.,1.);
   float film=mu*1.25+band*.34+m.r*.30+m.g*.16+d.y*.45;
   vec3 nacre=.5+.5*cos(6.2831853*(film+vec3(0.,.36,.70)));
   vec3 shell=mix(uColor,mix(uColor,nacre,.62)*1.12,.72)*(.80+.26*band);
@@ -446,7 +446,7 @@ void main(){
   vec3 col=vTint*mix(.42,1.05,smoothstep(.3,.7,m.r))*(1.+m.b*.9);
   vec3 lit=col*uSun*(max(dot(n,L),0.)*2.*eclipse+.012);
   // Light from its world, for when a hand has to find it in the dark.
-  lit+=col*vec3(.62,.72,1.)*uNeeded*(.10+.34*pow(1.-max(dot(n,normalize(cameraPosition-vWorld)),0.),2.));
+  lit+=col*vec3(.62,.72,1.)*uNeeded*(.10+.34*pow(1.-clamp(dot(n,normalize(cameraPosition-vWorld)),0.,1.),2.));
   // Under strain it cracks, and the cracks open onto a molten heart.
   if(vStrain>.004){
     float w=.012+.085*vStrain*vStrain;

@@ -115,3 +115,38 @@ test('the S key and reset camera work, and removing every world ends the compari
   await expect(page.getByRole('button', { name: 'Compare real sizes' })).toBeDisabled();
   clean();
 });
+
+test.describe('a wide, sharp screen', () => {
+  test.use({ viewport: { width: 1720, height: 900 }, deviceScaleFactor: 2 });
+  // One broken pixel on the star is enough for bloom to spread a black box over half the view.
+  // It comes and goes with the angle, so this looks several times, from nearer and further away.
+  test('no black box covers the line-up', async ({ page }) => {
+    const clean = watchErrors(page);
+    await enter(page, 'free');
+    await page.getByRole('button', { name: 'Compare real sizes' }).click();
+    await page.waitForTimeout(3000); // until the star has slid in from the side
+    const blackShare = async () => {
+      const png = await page.screenshot({ scale: 'css' });
+      return page.evaluate(async (data) => {
+        const image = new Image();
+        image.src = `data:image/png;base64,${data}`;
+        await image.decode();
+        const c = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height }).getContext('2d')!;
+        c.drawImage(image, 0, 0);
+        const pixels = new Uint32Array(c.getImageData(0, 0, image.width, image.height).data.buffer);
+        return pixels.reduce((n, v) => n + (v === 0xff000000 ? 1 : 0), 0) / pixels.length;
+      }, png.toString('base64'));
+    };
+    const shares: number[] = [];
+    await page.mouse.move(860, 420);
+    for (const turn of [0, 240, 240, 240, -900, -400]) {
+      if (turn) await page.mouse.wheel(0, turn);
+      for (let i = 0; i < 3; i++) {
+        await page.waitForTimeout(200);
+        shares.push(await blackShare());
+      }
+    }
+    expect(Math.max(...shares)).toBeLessThan(0.05);
+    clean();
+  });
+});

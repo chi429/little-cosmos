@@ -21,7 +21,8 @@ void main(){
   float heat=.42+.34*cells*cells+.16*fine+.55*big;
   float spot=smoothstep(.30,.52,fbm(d*1.7+w*.5-t*.5+30.,3));
   heat-=spot*uSpots;
-  float mu=max(dot(normalize(vN),normalize(vV)),0.);
+  // Rounding can take this past 1, and a power of less than nothing is a broken pixel that bloom spreads into a black box.
+  float mu=clamp(dot(normalize(vN),normalize(vV)),0.,1.);
   vec3 c=mix(cool,mid,smoothstep(.12,.55,heat));
   c=mix(c,hot,smoothstep(.5,1.05,heat));
   c*=mix(.62,1.12,pow(mu,.6));
