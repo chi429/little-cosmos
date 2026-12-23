@@ -6,7 +6,7 @@ import {
 } from '../simulation/planetFactory';
 import { NOTES_PER_LAP, TUNE_RANGE, VOICES } from '../simulation/music';
 import { MAX_BANDS } from '../simulation/rings';
-import { STAR_INFO, createStar, resizeStar, type Star, type StarType } from '../simulation/stars';
+import { STAR_INFO, createStar, heatStar, resizeStar, type Star, type StarType } from '../simulation/stars';
 import { STARTER_TYPES, type MissionSnapshot } from '../store/missionStore';
 import { SPEEDS, type UniverseSnapshot } from '../store/universeStore';
 import type { AsteroidBelt, LandKind, Landscape, MoonLook, Planet, PlanetType, RingBand, Voice } from '../types/planet';
@@ -73,7 +73,8 @@ const landscape = (v: unknown): Landscape => {
 function parseStar(v: unknown): Star {
   const s = isObj(v) ? v : {};
   const star = createStar(typeof s.type === 'string' && Object.hasOwn(STAR_INFO, s.type) ? (s.type as StarType) : 'yellow');
-  return resizeStar(star, num(s.size, star.size, [0, Infinity]));
+  const sized = resizeStar(star, num(s.size, star.size, [0, Infinity]));
+  return typeof s.warmth === 'number' && Number.isFinite(s.warmth) ? heatStar(sized, s.warmth) : sized;
 }
 
 function parsePlanet(raw: unknown, index: number): Planet {

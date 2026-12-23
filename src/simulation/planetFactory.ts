@@ -1,5 +1,5 @@
 import type { LandKind, Landscape, MoonLook, Planet, PlanetType } from '../types/planet';
-import { alongLog, clamp, logScale, seeded, uid } from '../utils/math';
+import { alongLog, clamp, logScale, seeded, uid, type Scale } from '../utils/math';
 import { auToScene, orbitOrientation, pointOnOrbit, solveKepler } from './orbitalPhysics';
 
 export const MAX_PLANETS = 12;
@@ -9,7 +9,8 @@ export const MAX_MOONS = 10;
 
 export const LIMITS = {
   radius: [0.18, 3.6],
-  distance: [0.4, 250],
+  /** Out to where a star like ours can only just hold on to anything. */
+  distance: [0.4, 100_000],
   eccentricity: [0, 0.6],
   orbitSpeed: [0.25, 3],
   rotationSpeed: [0, 1.2],
@@ -23,10 +24,21 @@ export const LIMITS = {
 } as const satisfies Record<string, readonly [number, number]>;
 
 /** The inner worlds, where a small move matters most, get over half of a distance slider. */
-export const DISTANCE_SCALE = logScale([[LIMITS.distance[0], 0], [5, 0.6], [LIMITS.distance[1], 1]], 420);
+export const DISTANCE_SCALE = logScale([[LIMITS.distance[0], 0], [5, 0.535], [250, 0.82], [LIMITS.distance[1], 1]], 470);
 
 /** The part of it that A Stable Solar System takes place in, with room for a finger to be exact. */
 export const NEAR_SCALE = logScale([[0.5, 0], [3.2, 1]], 150);
+
+/**
+ * The part a mission takes place in when a hot star has pushed it a long way out.
+ * There, the usual scale would leave a goal too narrow for a finger. Null when the usual one will do.
+ */
+export function missionScale(warmth: number): Scale | null {
+  if (warmth < 3.4) return null;
+  const [nearest, furthest] = [warmth * 0.4, Math.min(warmth * 6, LIMITS.distance[1])];
+  // Each step has to look different once it is rounded, or the arrow keys would stick.
+  return logScale([[nearest, 0], [furthest, 1]], Math.min(150, Math.floor(Math.log(furthest / nearest) / 0.0102)));
+}
 
 export const SIZE_SCALE = logScale([[LIMITS.radius[0], 0], [LIMITS.radius[1], 1]], 300);
 export const MOON_SCALE = logScale([[LIMITS.moonSize[0], 0], [LIMITS.moonSize[1], 1]], 150);
@@ -335,10 +347,11 @@ export function findOpenDistance(type: PlanetType, existing: readonly Planet[], 
   let best = home;
   let bestScore = -Infinity;
   const nearest = LIMITS.distance[0] / warmth;
-  const range = TYPE_RANGE[type] ?? [nearest, Math.min(12, LIMITS.distance[1] / warmth)];
-  const lo = Math.max(range[0], nearest);
-  // Dim stars leave little room this close in; always keep a sliver to choose from.
-  const hi = Math.max(range[1], lo + 0.25);
+  const furthest = LIMITS.distance[1] / warmth;
+  const range = TYPE_RANGE[type] ?? [nearest, 12];
+  // The dimmest stars leave little room close in and the hottest little far out; always keep a sliver to choose from.
+  const lo = Math.max(Math.min(range[0], furthest - 0.25), nearest);
+  const hi = Math.min(Math.max(range[1], lo + 0.25), furthest);
   for (let d = lo; d <= hi; d += 0.05) {
     const score = Math.min(gap(d), 0.35) * 3 - Math.abs(d - home) * 0.6;
     if (score > bestScore) {

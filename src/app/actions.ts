@@ -25,6 +25,7 @@ import { createStar, type StarType } from '../simulation/stars';
 import { visitors, type VisitorKind } from '../simulation/visitors';
 import { wrecks } from '../simulation/wreck';
 import type { PlanetType } from '../types/planet';
+import type { Scale } from '../utils/math';
 
 const planet = (id: string | null) => useUniverse.getState().planets.find((p) => p.id === id);
 const isFull = () => {
@@ -224,11 +225,11 @@ function missionStep() {
 }
 
 /** Moves a world nearer or further out. With the music on, it is caught gently wherever it would keep time with a neighbour. */
-export function moveWorld(id: string, distance: number, dragged: boolean) {
+export function moveWorld(id: string, distance: number, dragged: boolean, scale?: Scale) {
   const { mode, planets, updatePlanet } = useUniverse.getState();
   const wanted = partnerWanted(mode, useMissions.getState().progress, id);
   const listening = useSettings.getState().music || !!wanted;
-  updatePlanet(id, { distance: listening ? settle(planets, id, distance, dragged, wanted) : distance });
+  updatePlanet(id, { distance: listening ? settle(planets, id, distance, dragged, wanted, scale) : distance });
   if (!listening || !partnerOf(useUniverse.getState().planets, id) || partnerOf(planets, id)) return;
   sound.inStep();
   navigator.vibrate?.(14);

@@ -1,15 +1,16 @@
 import { ArrowDownToDot, Droplets, Eclipse, Minus, Moon, Orbit, Plus, Ruler, Sprout, Sun, Trash2, Undo2, Wind, ZoomIn } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { addWaterTo, castShadow, moveWorld, removeWorld, seedLifeOn, sendMoonIn, showNight, thickenAirOn, toggleSizes } from '../../app/actions';
 import { useMissionStep } from '../../hooks/useMissionStep';
 import {
   ENVIRONMENT_COPY, LIFE_MIN_C, environmentNote, environmentState, habitabilityScore, habitableZone, surfaceTemperature,
 } from '../../simulation/habitability';
 import {
-  DISTANCE_SCALE, LIMITS, MAX_MOONS, MAX_NAME, MOON_SCALE, NEAR_SCALE, SIZE_SCALE, TYPE_INFO, compareSize, familiarSizes, hasGround, isGiant, moonLook, moonName, radiusKm,
+  DISTANCE_SCALE, LIMITS, MAX_MOONS, MAX_NAME, MOON_SCALE, NEAR_SCALE, SIZE_SCALE, TYPE_INFO, compareSize, familiarSizes, hasGround, isGiant, missionScale, moonLook, moonName, radiusKm,
   restyleMoon, sceneRadius, tiltDegrees,
 } from '../../simulation/planetFactory';
 import { partnerWanted } from '../../missions/catalog';
+import { farNote } from '../../simulation/farAway';
 import { partnerOf } from '../../simulation/harmony';
 import { moonMotion } from '../../simulation/moons';
 import { madeFrom, ringBands, ringEdges } from '../../simulation/rings';
@@ -398,6 +399,12 @@ export function DeleteButton({ id, name, label, onDelete }: { id: string; name: 
 }
 
 /** Says which world this one keeps time with, for anyone listening. */
+/** Puts a very long distance into words. */
+export function FarNote({ distance }: { distance: number }) {
+  const note = farNote(distance);
+  return note && <p className="settle text-sm text-soft" data-testid="far-note">{note}</p>;
+}
+
 function InStep({ planet, guided }: { planet: Planet; guided: boolean }) {
   const planets = useUniverse((s) => s.planets);
   const music = useSettings((s) => s.music);
@@ -410,7 +417,7 @@ export function PlanetControls({ planet }: { planet: Planet }) {
   const update = useUniverse((s) => s.updatePlanet);
   const view = useUi((s) => s.view);
   const setView = useUi((s) => s.setView);
-  const { highlight, planetId, target } = useMissionStep();
+  const { def, status, highlight, planetId, target } = useMissionStep();
   const guided = planetId === planet.id ? highlight : null;
   const tuning = useOrbitTuning();
   const tilting = useTiltTuning();
@@ -426,7 +433,11 @@ export function PlanetControls({ planet }: { planet: Planet }) {
   const solid = hasGround(planet.type);
   const warmth = useWarmth();
   const mode = useUniverse((s) => s.mode);
-  const near = useMissions((s) => !!partnerWanted(mode, s.progress, planet.id)) ? NEAR_SCALE : DISTANCE_SCALE;
+  const paired = useMissions((s) => !!partnerWanted(mode, s.progress, planet.id));
+  // Kept for the whole mission, as a slider must not change its scale under a finger.
+  const aiming = mode === 'discovery' && status === 'active' && planetId === planet.id && def.steps.some((s) => s.highlight === 'distance');
+  const far = useMemo(() => (aiming ? missionScale(warmth) : null), [aiming, warmth]);
+  const near = paired ? NEAR_SCALE : far ?? DISTANCE_SCALE;
 
   return (
     <div ref={root} className="flex flex-col gap-6">
@@ -449,9 +460,10 @@ export function PlanetControls({ planet }: { planet: Planet }) {
           <Slider
             label="Orbital distance" value={planet.distance} range={LIMITS.distance} scale={near} display={`${formatAu(planet.distance)} AU`}
             track={climateTrack(planet.atmosphere, warmth, near)} guide={guided === 'distance'} target={guided === 'distance' ? target : undefined}
-            onChange={(distance, dragged) => moveWorld(planet.id, distance, dragged)} onAdjustStart={tuning.start} onAdjustEnd={tuning.end}
+            onChange={(distance, dragged) => moveWorld(planet.id, distance, dragged, near)} onAdjustStart={tuning.start} onAdjustEnd={tuning.end}
           />
           <InStep planet={planet} guided={guided === 'distance'} />
+          <FarNote distance={planet.distance} />
           <Slider
             label="Eccentricity" value={planet.eccentricity} range={LIMITS.eccentricity}
             display={planet.eccentricity < 0.02 ? 'Circular' : planet.eccentricity.toFixed(2)}

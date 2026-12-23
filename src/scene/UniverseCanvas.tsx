@@ -23,6 +23,7 @@ import { SelectionMarker } from './effects/SelectionMarker';
 import { Visitors } from './effects/Visitors';
 import { Wreck } from './effects/Wreck';
 import { HabitableZone, MissionGoal } from './orbits/HabitableZone';
+import { ZoneGrip } from './orbits/ZoneGrip';
 import { Orbit } from './orbits/Orbit';
 import { EclipseHandling } from './planets/EclipseHandling';
 import { MoonHandling } from './planets/MoonHandling';
@@ -97,7 +98,7 @@ export function UniverseCanvas({ onLost }: { onLost: () => void }) {
       style={{ position: 'absolute', inset: 0 }}
       dpr={Math.max(0.85, ceiling * (0.6 + 0.4 * factor))}
       frameloop={visible ? 'always' : 'never'}
-      camera={{ fov: FOV, near: 0.1, far: 5200, position: [-38, 58, 92] }}
+      camera={{ fov: FOV, near: 0.1, far: 7600, position: [-38, 58, 92] }}
       gl={{ antialias: low, powerPreference: 'high-performance', toneMapping: THREE.ACESFilmicToneMapping }}
       onCreated={({ gl }) => {
         gl.setClearColor('#04060c');
@@ -126,6 +127,7 @@ export function UniverseCanvas({ onLost }: { onLost: () => void }) {
       <SelectionMarker />
       <Bursts />
       <LabelProjector />
+      <ZoneGrip />
       <PortraitRenderer />
       {!low && <PostEffects />}
       <Exposure />

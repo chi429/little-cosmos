@@ -1,11 +1,14 @@
+import { Undo2 } from 'lucide-react';
 import { useId } from 'react';
 import { changeStar } from '../../app/actions';
 import { habitableZone } from '../../simulation/habitability';
 import {
-  STAR_INFO, canResize, createStar, resizeStar, starRadius, starWarmth, type Star, type StarType,
+  STAR_INFO, WARMTH_LIMITS, WARMTH_SCALE, brightnessFor, canResize, createStar, heatStar, resizeStar, restStar, starRadius, starWarmth, type Star, type StarType,
 } from '../../simulation/stars';
+import { useUi } from '../../store/uiStore';
 import { useUniverse } from '../../store/universeStore';
 import { formatAu, logScale } from '../../utils/math';
+import { Button } from '../ui/Button';
 import { Slider } from '../ui/Slider';
 
 /** A star in its own colour, drawn larger or smaller to match the real one. */
@@ -53,7 +56,10 @@ export function StarHeading({ star }: { star: Star }) {
 export function StarControls({ star }: { star: Star }) {
   const setStar = useUniverse((s) => s.setStar);
   const info = STAR_INFO[star.type];
-  const zone = habitableZone(undefined, starWarmth(star));
+  const warmth = starWarmth(star);
+  const zone = habitableZone(undefined, warmth);
+  // Step back from the star to see where the zone goes.
+  const stepBack = () => { if (useUi.getState().view !== 'system') useUi.getState().setView('system'); };
   const swallowed = SWALLOWS.find(([, reach]) => star.size > reach)?.[0];
   const [least, typical, most] = info.size;
   return (
@@ -75,7 +81,18 @@ export function StarControls({ star }: { star: Star }) {
         {canResize(star.type)
           ? <Slider label="Star size" value={star.size} range={[least, most]} scale={logScale([[least, 0], [typical, 0.5], [most, 1]], 200)} display={starWidth(star)} onChange={(size) => setStar(resizeStar(star, size))} />
           : <p className="text-sm text-soft">Pulsars are all about this small.</p>}
-        <p data-testid="warm-zone">Its warm zone runs from {formatAu(zone.inner)} to {formatAu(zone.outer)} AU.</p>
+        <div>
+          <Slider label="Warm zone" value={warmth} range={WARMTH_LIMITS} scale={WARMTH_SCALE} display={`${formatAu(zone.inner)} to ${formatAu(zone.outer)} AU`}
+            onChange={(to) => setStar(heatStar(star, to))} onAdjustStart={stepBack} />
+          <p data-testid="warm-zone" className="text-sm text-soft">
+            {star.warmth === undefined
+              ? 'Life can settle between these distances. Move the zone and the star’s heat changes to match.'
+              : `For its warm zone to be here, a star needs ${brightnessFor(warmth)}.`}
+          </p>
+          {star.warmth !== undefined && (
+            <Button tone="quiet" className="-ml-3 px-3 text-sm text-soft" icon={<Undo2 size={16} />} onClick={() => setStar(restStar(star))}>Back to its own heat</Button>
+          )}
+        </div>
         <p className="text-sm text-soft">A new star changes the climate of every world. Move them in or out to keep them mild.</p>
       </section>
     </div>

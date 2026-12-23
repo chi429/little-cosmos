@@ -4,10 +4,10 @@ import { FRONTIER } from '../../src/missions/frozenFrontier';
 import { currentStepIndex } from '../../src/missions/missionEngine';
 import { surfaceTemperature } from '../../src/simulation/habitability';
 import { ringColors } from '../../src/simulation/rings';
-import { DISTANCE_SCALE, createEira, createNaia, createNova, createOona, createPlanet } from '../../src/simulation/planetFactory';
+import { DISTANCE_SCALE, missionScale, createEira, createNaia, createNova, createOona, createPlanet } from '../../src/simulation/planetFactory';
 import { FIRST_LIGHT, canSeedLife } from '../../src/simulation/terraforming';
 import { initialMissions, useMissions } from '../../src/store/missionStore';
-import { STAR_INFO, createStar, type StarType } from '../../src/simulation/stars';
+import { STAR_INFO, createStar, type Star, type StarType } from '../../src/simulation/stars';
 import { currentWarmth, initialUniverse, useUniverse } from '../../src/store/universeStore';
 import type { Planet } from '../../src/types/planet';
 
@@ -172,9 +172,11 @@ describe('The Frozen Frontier', () => {
   });
 });
 
-describe.each(Object.keys(STAR_INFO) as StarType[])('both missions under a %s', (type) => {
-  it.each(STAR_INFO[type].size)('can be finished at %d times the size of the Sun', (size) => {
-    u().setStar({ ...createStar(type), size });
+const NATURAL = (Object.keys(STAR_INFO) as StarType[]).flatMap((type) => STAR_INFO[type].size.map((size): Star => ({ type, size })));
+const MOVED = [0.35, 3.3, 3.5, 40, 1000, 60_000].map((warmth): Star => ({ ...createStar('yellow'), warmth }));
+describe('both missions', () => {
+  it.each([...NATURAL, ...MOVED])('can be finished under $type, size $size, warmth $warmth', (star) => {
+    u().setStar(star);
     const warmth = currentWarmth();
     const begin = (id: string) => {
       m().start(id);
@@ -199,7 +201,9 @@ describe.each(Object.keys(STAR_INFO) as StarType[])('both missions under a %s', 
     const ctx = { planets: u().planets, selectedId: eira, progress: m().progress, warmth };
     const [near, far] = steps.find((s) => s.id === 'orbit')!.target!(ctx);
     // The goal is somewhere the slider can reach, and wide enough to hit.
-    const hits = Array.from({ length: DISTANCE_SCALE.steps + 1 }, (_, i) => DISTANCE_SCALE.fromStep(i)).filter((d) => d >= near && d <= far);
+    const scale = missionScale(warmth) ?? DISTANCE_SCALE;
+    const hits = Array.from({ length: scale.steps + 1 }, (_, i) => scale.fromStep(i)).filter((d) => d >= near && d <= far);
+    expect(u().planets.find((p) => p.id === eira)!.distance).toBeGreaterThan(far); // she starts too far out
     expect(hits.length).toBeGreaterThan(3);
     u().updatePlanet(eira, { distance: hits[Math.floor(hits.length / 2)]!, eccentricity: 0.05 });
     evaluate();

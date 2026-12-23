@@ -6,6 +6,7 @@ import { MissionComplete } from '../components/game/MissionComplete';
 import { PlanetLabels } from '../components/game/PlanetLabels';
 import { Viewfinder } from '../components/game/Viewfinder';
 import { VisitorGlint } from '../components/game/Visitors';
+import { ZoneHandle } from '../components/game/ZoneHandle';
 import { UniverseCanvas } from '../scene/UniverseCanvas';
 import { useUi } from '../store/uiStore';
 import { Notice } from './ErrorBoundary';
@@ -25,6 +26,7 @@ export function App({ returning }: { returning: boolean }) {
     <div className="relative h-full overflow-hidden">
       <UniverseCanvas onLost={() => setLost(true)} />
       {!cinematic && <PlanetLabels />}
+      {!cinematic && <ZoneHandle />}
       {!cinematic && <Hud />}
       {!cinematic && <VisitorGlint />}
       {photo && <Viewfinder />}

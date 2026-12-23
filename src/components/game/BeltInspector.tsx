@@ -5,7 +5,7 @@ import { useUniverse } from '../../store/universeStore';
 import type { AsteroidBelt } from '../../types/planet';
 import { formatAu, seeded } from '../../utils/math';
 import { Slider } from '../ui/Slider';
-import { ColourField, DeleteButton, NameField } from './PlanetInspector';
+import { ColourField, DeleteButton, FarNote, NameField } from './PlanetInspector';
 
 const SWATCHES = ['#a8957f', '#b98a62', '#7f8894', '#c9b48a', '#8a6a60', '#a9c3cc'];
 
@@ -51,6 +51,7 @@ export function BeltControls({ belt }: { belt: AsteroidBelt }) {
       <p className="text-sm text-soft">Rock left over from when the worlds formed. Any world that comes close sweeps a gap in it.</p>
       <section aria-label="Belt" className="flex flex-col gap-2">
         <Slider label="Belt distance" value={belt.distance} range={LIMITS.distance} scale={DISTANCE_SCALE} display={`${formatAu(belt.distance)} AU`} onChange={(distance) => set({ distance })} />
+        <FarNote distance={belt.distance} />
         <Slider label="Belt width" value={belt.width} range={BELT_LIMITS.width} display={beltSpan(belt)} onChange={(width) => set({ width })} />
         <Slider label="Rocks" value={belt.density} range={BELT_LIMITS.density} display={belt.density < 0.25 ? 'Sparse' : belt.density < 0.7 ? 'Scattered' : 'Crowded'} onChange={(density) => set({ density })} />
         <ColourField legend="Rock colour" prefix="Rock colour" colors={SWATCHES} value={belt.color} onChange={(color) => set({ color })} />

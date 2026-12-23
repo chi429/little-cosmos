@@ -20,8 +20,8 @@ for (const [label, viewport] of [['desktop', { width: 1280, height: 800 }], ['ph
       const clean = watchErrors(page);
       await enter(page, 'free');
       await chooseStar(page);
-      const zone = page.getByTestId('warm-zone');
-      const before = await zone.textContent();
+      const zone = page.getByRole('slider', { name: 'Warm zone' });
+      const before = await zone.getAttribute('aria-valuetext');
       for (const { label: kind } of Object.values(STAR_INFO)) {
         const button = page.getByRole('region', { name: 'Kind of star' }).getByRole('button', { name: kind });
         await button.click();
@@ -34,7 +34,7 @@ for (const [label, viewport] of [['desktop', { width: 1280, height: 800 }], ['ph
       await page.getByRole('region', { name: 'Kind of star' }).getByRole('button', { name: 'Red giant' }).click();
       await slide(page, 'Star size', 200);
       await expect(page.getByText('it would swallow Mars')).toBeVisible();
-      expect(await zone.textContent()).not.toBe(before);
+      expect(await zone.getAttribute('aria-valuetext')).not.toBe(before);
       await shot(page, 'star-red-giant-largest');
       await page.getByRole('button', { name: 'Close inspector' }).click();
       await shot(page, 'red-giant-system', 4000);
@@ -69,7 +69,7 @@ for (const [label, viewport] of [['desktop', { width: 1280, height: 800 }], ['ph
       clean();
     });
 
-    test('squash a world, match real sizes and send one to 250 AU', async ({ page }) => {
+    test('squash a world, match real sizes and send one to the edge', async ({ page }) => {
       const clean = watchErrors(page);
       await enter(page, 'free');
       await pick(page, 'Solace');
@@ -86,8 +86,8 @@ for (const [label, viewport] of [['desktop', { width: 1280, height: 800 }], ['ph
       await shot(page, 'flat-ice');
       await page.getByRole('button', { name: 'As big as Pluto' }).click();
       await expect(page.getByTestId('size-note')).toHaveText('About as big as Pluto.');
-      await slideDistance(page, 250);
-      await expect(page.getByText('250 AU', { exact: true })).toBeVisible();
+      await slideDistance(page, 100_000);
+      await expect(page.getByText('100,000 AU', { exact: true })).toBeVisible();
       await noOverflow(page);
       await shot(page, 'far', 5000);
 
@@ -96,7 +96,7 @@ for (const [label, viewport] of [['desktop', { width: 1280, height: 800 }], ['ph
       await page.reload();
       await page.getByRole('button', { name: /^Return to/ }).click();
       await pick(page, 'Lumi');
-      await expect(page.getByText('250 AU', { exact: true })).toBeVisible();
+      await expect(page.getByText('100,000 AU', { exact: true })).toBeVisible();
       await expect(page.getByText('60%', { exact: true })).toBeVisible();
       clean();
     });

@@ -113,7 +113,7 @@ describe('saves', () => {
     const load = (belts: unknown) => parseSave({ ...s, universe: { ...s.universe, belts } }).universe.belts;
     expect(load('cheese')).toEqual([]);
     const [a, b] = load([null, { id: 'maris', distance: 999, width: -1, density: 'lots', color: 'url(x)' }, { id: 'ok', name: 'Mine' }]);
-    expect(a).toMatchObject({ distance: 250, width: 0.06 });
+    expect(a).toMatchObject({ distance: 999, width: 0.06 });
     expect(a!.id).not.toBe('maris'); // ids are shared with worlds
     expect(a!.color).toMatch(/^#/);
     expect(b).toMatchObject({ id: 'ok', name: 'Mine' });
@@ -122,14 +122,24 @@ describe('saves', () => {
 
   it('keeps the star, landscapes, flattening and the furthest orbits', async () => {
     const u = useUniverse.getState();
-    u.setStar({ type: 'red-giant', size: 300 });
-    u.updatePlanet('lumi', { distance: 250, radius: 3.6, flattening: 0.35, land: { kind: 'canyons', height: 1.6, detail: 0.7, shuffle: 512 } });
+    u.setStar({ type: 'red-giant', size: 300, warmth: 41_000 });
+    u.updatePlanet('lumi', { distance: 100_000, radius: 3.6, flattening: 0.35, land: { kind: 'canyons', height: 1.6, detail: 0.7, shuffle: 512 } });
     const before = captureSave();
     await resetUniverse('initial');
     expect(useUniverse.getState().star).toEqual(createStar('yellow'));
     await importJson(JSON.stringify(before));
     expect({ ...captureSave(), savedAt: '' }).toEqual({ ...before, savedAt: '' });
-    expect(useUniverse.getState().star).toEqual({ type: 'red-giant', size: 300 });
+    expect(useUniverse.getState().star).toEqual({ type: 'red-giant', size: 300, warmth: 41_000 });
+  });
+
+  it('leaves a star at its own heat unless it was given another, and repairs a damaged one', () => {
+    const s = captureSave();
+    const load = (star: unknown) => parseSave({ ...s, universe: { ...s.universe, star } }).universe.star;
+    expect(load({ type: 'orange', size: 0.75 })).toEqual(createStar('orange'));
+    expect(load({ type: 'orange', size: 0.75, warmth: 'toasty' })).toEqual(createStar('orange'));
+    expect(load({ type: 'orange', size: 0.75, warmth: null })).not.toHaveProperty('warmth');
+    expect(load({ type: 'orange', size: 0.75, warmth: 1e12 }).warmth).toBe(60_000);
+    expect(load({ type: 'orange', size: 0.75, warmth: -4 }).warmth).toBe(0.35);
   });
 
   it('opens saves from before stars and landscapes just as they were, and repairs damaged ones', () => {

@@ -1,6 +1,6 @@
 # Development plan
 
-Written 23 December 2026. Chapters 0, 1, 2 and 3 are built, and so are moon names and music for each world, added afterwards. The rest is still a proposal.
+Written 23 December 2026. Chapters 0, 1, 2 and 3 are built, and so are moon names, music for each world, much longer orbits and a warm zone that can be moved, added afterwards. The rest is still a proposal.
 
 ## The idea
 
@@ -116,6 +116,16 @@ These come from the game's own orbit sizes, using round orbits. Venus and Earth 
 - Each face of a Crystal world has its own note, on the same scale (`simulation/crystal.ts`).
 - Music has its own switch, starts switched off, and follows the existing volume.
 - **Added later: music for each world.** A player can choose a world's instrument and draw its eight notes (`components/game/MusicControls.tsx`). The tune is kept as steps from the world's home note, so distance still decides how high it sits, and everything stays on the shared scale. A distant world with music of its own plays that instead of humming, one note every 11 seconds, because a whole lap could take hours.
+
+## Added later: the edge of the star's pull
+
+A child asked for endless distance, because a limit felt wrong, and for a warm zone that could be moved to match.
+
+- **Orbits go out to 100,000 AU, not for ever.** Real stars do have a limit: about that far out, the pull of other stars wins. So the slider ends where a world would drift away, and says so (`simulation/farAway.ts`). Nothing about older orbits changed on screen, as the squeeze past 4.6 AU already had room for it.
+- **Moving the warm zone changes the star's heat.** A zone that moved by itself would break the one rule the climate follows. A star now carries an optional `warmth` (`simulation/stars.ts`), and everything that asked how warm the star was gets the answer from there. The star's panel says how bright a real one would have to be.
+- The handle is part of the page rather than the scene, so holding it never turns the view (`scene/orbits/ZoneGrip.tsx`). The camera stays still until it is let go, then makes room.
+- The furthest the zone goes is set by The Frozen Frontier: its goal, just past the warm zone, still has to fit inside the edge.
+- That far out, a mission's goal would be under two pixels wide on a phone's distance slider. The slider zooms in on the mission's part of space, as it does in A Stable Solar System.
 
 ## Chapter 4: The Red Giant
 

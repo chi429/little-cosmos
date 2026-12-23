@@ -17,7 +17,7 @@ import { auToScene } from '../simulation/orbitalPhysics';
 import { STAR_INFO, orbitRoom, orbitSize } from '../simulation/stars';
 import { useMissions } from '../store/missionStore';
 import { useUi, type Insets } from '../store/uiStore';
-import { useUniverse, type UniverseState } from '../store/universeStore';
+import { useUniverse, zoneOf, type UniverseState } from '../store/universeStore';
 import { clamp, damp, easeInOutCubic, lerp } from '../utils/math';
 
 const FOV = 38;
@@ -30,8 +30,8 @@ const STAR_SPAN = Math.max(...Object.values(STAR_INFO).map((s) => s.radius[2])) 
 /** How far from straight up the whole system is seen: higher over a star at its real size, to see worlds pass behind it. */
 const OVERVIEW_POLAR = { usual: 1.1, real: 0.78 };
 
-/** As far back as the camera goes: enough to see a stretched orbit at 250 AU. */
-const MAX_DISTANCE = 460;
+/** As far back as the camera goes: enough to see a round orbit at the edge of the star's pull, even on a tall phone. */
+const MAX_DISTANCE = 900;
 
 const NOTHING_COVERED: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
 /** The player has asked their device for less motion. */
@@ -73,13 +73,15 @@ interface Move {
   riding: boolean;
 }
 
-/** How far the outermost world or belt gets from the star. */
-const systemReach = ({ planets, belts, star }: Pick<UniverseState, 'planets' | 'belts' | 'star'>, real: boolean) => {
+/** How far the outermost world or belt gets from the star, or the warm zone if that is being looked at. */
+const systemReach = (s: UniverseState, real: boolean) => {
+  const { planets, belts, star } = s;
   const room = orbitRoom(star, real);
   return Math.max(
     auToScene(2.2, room),
     ...planets.map((p) => orbitSize(p, star, real) * (1 + p.eccentricity) + p.radius * (p.type === 'super-saturn' && p.rings ? ringOuter(p.type) : 1)),
     ...belts.map((b) => beltEdges(b, room)[1]),
+    s.showHabitableZone || s.starSelected ? auToScene(zoneOf(s).outer, room) : 0,
   );
 };
 
@@ -261,7 +263,12 @@ export function CameraRig() {
   const spectacle = useUi((s) => s.spectacle);
   // Coarse, so the overview only reframes when the system has clearly grown or shrunk.
   const realSizes = useUi((s) => s.realSizes);
-  const reach = useUniverse((s) => Math.round(systemReach(s, realSizes) / 2));
+  const extent = useUniverse((s) => Math.round(systemReach(s, realSizes) / 2));
+  // Nor while the warm zone is held, or it would slide out from under the finger.
+  const holdingZone = useUi((s) => s.holdingZone);
+  const settledExtent = useRef(extent);
+  if (!holdingZone) settledExtent.current = extent;
+  const reach = settledExtent.current;
 
   useEffect(() => {
     if (!hearts.current) hearts.framing = false; // being sent somewhere else

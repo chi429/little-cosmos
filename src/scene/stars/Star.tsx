@@ -7,9 +7,10 @@ import {
 } from '../../shaders/space';
 import { runtime } from '../../simulation/runtime';
 import { STAR_ID, standAt, trueStarRadius } from '../../simulation/sizes';
+import { ownWarmth, starWarmth } from '../../simulation/stars';
 import { useIsLowQuality } from '../../store/settingsStore';
 import { useUniverse } from '../../store/universeStore';
-import { damp, lerp, smoothstep } from '../../utils/math';
+import { clamp, damp, lerp, smoothstep } from '../../utils/math';
 import { quad, sharedUniforms, sphereHigh, sphereLow } from '../shared';
 import { STAR_LOOKS } from './looks';
 
@@ -49,9 +50,12 @@ export function Star() {
   }, []);
   useEffect(() => () => { surface.dispose(); corona.dispose(); beam.dispose(); }, [surface, corona, beam]);
   const goal = useMemo(() => new THREE.Color(), []);
+  /** How much harder it burns than it would by itself, in powers of ten. */
+  const fierce = useRef(0);
 
   useFrame(({ camera, size }, dt) => {
-    const { type } = useUniverse.getState().star;
+    const { star } = useUniverse.getState();
+    const { type } = star;
     const look = STAR_LOOKS[type];
     const k = 1 - Math.exp(-3 * dt);
     // At its real size it fills so much of the view that its glow would wash out everything, itself included.
@@ -66,9 +70,10 @@ export function Star() {
     const r = Math.max(runtime.starRadius, perPixel * 2.4 * runtime.real);
     u.uStar.value = r;
     // Small stars keep a halo wide enough to notice from afar.
-    u.uSize.value = r * 17 + Math.max(0, 1.6 - r) * 9;
+    fierce.current = damp(fierce.current, clamp(Math.log10(starWarmth(star) / ownWarmth(star)), -2, 4.5), 3, dt);
+    u.uSize.value = (r * 17 + Math.max(0, 1.6 - r) * 9) * (1 + Math.max(0, fierce.current) * 0.12);
     // Without bloom, the corona carries the glow alone.
-    u.uStrength.value = (low ? 1.25 : 0.85) * lerp(1, 0.7, runtime.real);
+    u.uStrength.value = (low ? 1.25 : 0.85) * lerp(1, 0.7, runtime.real) * (1 + fierce.current * (fierce.current > 0 ? 0.2 : 0.25));
     body.current?.scale.setScalar(r);
     if (beams.current) {
       beams.current.visible = u.uBeam.value > 0.01;

@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { habitableZone } from '../simulation/habitability';
 import { addWater, seedLife, stepEnvironment, thickenAir } from '../simulation/terraforming';
 import {
   MAX_PLANETS, MAX_WORLDS, convertPlanet, createPlanet, findOpenDistance, findOpenPhase, initialPlanets, suggestName,
@@ -192,3 +193,6 @@ export const useSelectedBelt = () =>
 /** How far the star's heat reaches compared with a yellow star's; climate rules need it. */
 export const useWarmth = () => useUniverse(warmthOf);
 export const currentWarmth = () => warmthOf(useUniverse.getState());
+/** The warm zone as the scene shows it. It depends on a world's air, so it is the zone for the one being looked at. */
+export const zoneOf = (s: Pick<UniverseState, 'star' | 'planets' | 'selectedId'>) =>
+  habitableZone(s.planets.find((p) => p.id === s.selectedId)?.atmosphere, warmthOf(s));

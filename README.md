@@ -13,9 +13,10 @@ A relaxing 3D sandbox where you build a miniature solar system and bring its wor
   Then comes *The Ring Maker*: pull Oona's moons in until they break, and give her rings in their colours. Finishing unlocks the Pearl giant.
   Next comes *Ocean of Life*: raise Naia's sea until only islands are left, bring it to life, and wait for the first light. Finishing unlocks the Lantern world. Then *A World with Two Moons*: give Mira a second moon, line both up with the star, and photograph two shadows at once. Finishing gives you comets to flick across the sky.
   Last so far is *A Stable Solar System*: bring Pip, Lyra and Bo into time with each other, and watch the light between them draw two hearts. Finishing unlocks the Crystal world.
-- **Free Play** has no goals. Keep up to twelve worlds, from 0.4 to 250 AU out, and change anything about them.
+- **Free Play** has no goals. Keep up to twelve worlds, from 0.4 AU out to 100,000, where a star's pull gives out, and change anything about them.
 - **Thirteen kinds of world**: rocky worlds, ocean worlds, ice worlds, dwarf planets, gas giants, ice giants, hot Jupiters and Super Saturns, plus Bloom worlds, Aurora worlds, Pearl giants, Lantern worlds and Crystal worlds to unlock.
 - **Eight kinds of star**: yellow, orange and white stars, red dwarfs, blue giants, red giants, white dwarfs and pulsars, each in its real range of sizes. A brighter star pushes the warm zone outwards.
+- **A warm zone you can move**: drag its handle anywhere from right beside the star to the edge of its pull, and the star heats up or cools down to match. The star's panel says how bright a real one would have to be.
 - **Real sizes**: set a world anywhere from smaller than Ceres to twice as wide as Jupiter, or match a real one with a tap. Flatten it from a ball to a disc.
 - **Size comparison**: tap the ruler and every world flies out of its orbit to line up at its true size, beside the edge of the star. Change a size and watch it grow next to the others. Tap *In orbit* and they go round the star at those sizes: the star swells, and most worlds shrink to points of light until you visit them.
 - **Landscapes**: cover a solid world in mountains, canyons, craters, volcanoes, dunes or islands, then set how high and how fine the land is, or shuffle it.
@@ -38,6 +39,7 @@ A relaxing 3D sandbox where you build a miniature solar system and bring its wor
 | Look around | Drag | One finger |
 | Zoom | Scroll | Pinch |
 | Visit a world | Click it, or pick it from the list | Tap it, or pick it from the list |
+| Move the warm zone | Show it with the sun button, then drag its handle | The same, with one finger |
 | Move a moon | Visit its world, then drag the moon | The same, with one finger |
 | Draw on a night sea | Move the mouse over the dark water | Drag a finger across it |
 | Ring a Crystal world | Click or drag across it | Tap it, or drag a finger across |
@@ -53,7 +55,7 @@ Shortcuts: `Space` pauses, `O` shows orbits, `H` shows the habitable zone, `S` c
 4. **Life** spreads from the shores while conditions hold, and fades if they don't.
 5. **Lights** follow once life has settled everywhere, as long as some land stays above the sea.
 
-Orbits are guided ellipses that follow Kepler's third law. Worlds don't pull on each other. Orbits past 4.6 AU are drawn closer together than they are, so a world far beyond Pluto still fits on screen. Sizes are shown in real kilometres, but giants and stars in orbit are usually drawn smaller than life; the size comparison draws everything to one scale. In orbit at real sizes, distances are still squeezed, and the largest stars are cut down to fit; the banner says by how much. Temperature and habitability are simplified game rules, not scientific predictions.
+Orbits are guided ellipses that follow Kepler's third law. Worlds don't pull on each other. Orbits past 4.6 AU are drawn closer together than they are, so a world at 100,000 AU still fits on screen. Sizes are shown in real kilometres, but giants and stars in orbit are usually drawn smaller than life; the size comparison draws everything to one scale. In orbit at real sizes, distances are still squeezed, and the largest stars are cut down to fit; the banner says by how much. Temperature and habitability are simplified game rules, not scientific predictions.
 
 ![Life spreading on Nova](docs/screenshots/desktop-life.jpg)
 ![Worlds lined up at their real sizes](docs/screenshots/desktop-sizes.jpg)

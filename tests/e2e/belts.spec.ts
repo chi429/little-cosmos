@@ -1,4 +1,6 @@
 import { expect, test } from '@playwright/test';
+import { DISTANCE_SCALE } from '../../src/simulation/planetFactory';
+import { formatAu } from '../../src/utils/math';
 import { enter, locate, noOverflow, pick, slide, slideDistance, watchErrors } from './helpers';
 
 const SHOTS = process.env.SHOTS;
@@ -66,7 +68,9 @@ for (const [label, viewport] of [['desktop', { width: 1280, height: 800 }], ['ph
         await page.screenshot({ path: `${SHOTS}/moons-${label}.png`, scale: 'css' });
       }
       await slideDistance(page, 30);
-      await expect(page.getByText('30.0 AU')).toBeVisible();
+      const stop = DISTANCE_SCALE.fromStep(DISTANCE_SCALE.toStep(30)); // the slider's nearest to it
+      expect(Math.abs(stop - 30)).toBeLessThan(0.5);
+      await expect(page.getByText(`${formatAu(stop)} AU`, { exact: true })).toBeVisible();
       if (SHOTS) {
         await page.waitForTimeout(5000);
         await page.screenshot({ path: `${SHOTS}/far-${label}.png`, scale: 'css' });

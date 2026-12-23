@@ -1,6 +1,6 @@
 /** The kinds and sizes of star a system can have, and how each one changes the space around it. */
 import type { Planet } from '../types/planet';
-import { alongLog, clamp } from '../utils/math';
+import { alongLog, clamp, logScale } from '../utils/math';
 import { auToScene } from './orbitalPhysics';
 import { realStarRadius, trueRadius } from './sizes';
 
@@ -12,6 +12,8 @@ export interface Star {
   type: StarType;
   /** Radius compared with the Sun's. */
   size: number;
+  /** How far out its heat reaches, if the player has moved the warm zone. Left out, it is whatever suits its kind and size. */
+  warmth?: number;
 }
 
 /** Smallest, typical and largest. */
@@ -82,7 +84,26 @@ const bySize = ({ type, size }: Star, values: Spread) =>
 
 export const starRadius = (star: Star) => bySize(star, STAR_INFO[star.type].radius);
 /** Larger stars of a kind shine more, so their warmth reaches further. */
-export const starWarmth = (star: Star) => bySize(star, STAR_INFO[star.type].warmth);
+export const ownWarmth = (star: Star) => bySize(star, STAR_INFO[star.type].warmth);
+export const starWarmth = (star: Star) => star.warmth ?? ownWarmth(star);
+
+/** How far the warm zone can be moved. At its furthest, thick air can still make a world mild right at the edge of the star's pull. */
+export const WARMTH_LIMITS = [0.35, 60_000] as const;
+export const WARMTH_SCALE = logScale([[WARMTH_LIMITS[0], 0], [10, 0.5], [WARMTH_LIMITS[1], 1]], 500);
+/** Heats a star up or cools it down, which carries the warm zone out or in. */
+export const heatStar = (star: Star, warmth: number): Star => ({ ...star, warmth: Number(clamp(warmth, ...WARMTH_LIMITS).toPrecision(3)) });
+/** Back to the heat that suits its kind and size. */
+export const restStar = ({ type, size }: Star): Star => ({ type, size });
+
+/** How brightly a real star would have to shine for its warm zone to be there. Light spreads out, so twice as far takes four times as much. */
+export function brightnessFor(warmth: number): string {
+  const suns = warmth * warmth;
+  if (suns < 0.95) return `${Number((suns * 100).toPrecision(2))}% of our Sun’s light`;
+  if (suns < 1.05) return 'the light of our Sun';
+  const n = Number(suns.toPrecision(2));
+  if (n < 1e6) return `the light of ${n.toLocaleString('en')} Suns`;
+  return n < 1e9 ? `the light of ${n / 1e6} million Suns` : `the light of ${n / 1e9} billion Suns`;
+}
 
 /**
  * How far every orbit is pushed out, in scene units, so none dips into a star larger than ours.

@@ -51,8 +51,8 @@ export function logScale(knots: readonly (readonly [number, number])[], steps: n
     },
   };
 }
-/** A distance without needless decimals: 1.22, 30.5, 250. */
-export const formatAu = (au: number) => au.toFixed(au < 10 ? 2 : au < 100 ? 1 : 0);
+/** A distance without needless decimals: 1.22, 30.5, 250, 41,300. */
+export const formatAu = (au: number) => (au < 1000 ? au.toFixed(au < 10 ? 2 : au < 100 ? 1 : 0) : Number(au.toPrecision(3)).toLocaleString('en'));
 /** Deterministic 0–1 value from a seed and a channel. */
 export const seeded = (seed: number, channel: number) => {
   const x = Math.sin(seed * 127.1 + channel * 311.7) * 43758.5453;

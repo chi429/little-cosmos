@@ -27,6 +27,13 @@ export const auToScene = (au: number, room = 0) =>
   5 + room + Math.min(au, FAR_AU) * SCENE_PER_AU +
   (au > FAR_AU ? FAR_SPREAD * Math.log(1 + ((au - FAR_AU) * SCENE_PER_AU) / FAR_SPREAD) : 0);
 
+/** The other way round: how many AU out a place in the scene stands for. */
+export const sceneToAu = (at: number, room = 0) => {
+  const out = Math.max(0, at - 5 - room);
+  const near = FAR_AU * SCENE_PER_AU;
+  return out <= near ? out / SCENE_PER_AU : FAR_AU + (FAR_SPREAD / SCENE_PER_AU) * (Math.exp((out - near) / FAR_SPREAD) - 1);
+};
+
 /** Kepler's third law: P² ∝ a³. */
 export const orbitalPeriod = (distance: number, speed = 1) =>
   (BASE_PERIOD * Math.pow(distance, 1.5)) / speed;

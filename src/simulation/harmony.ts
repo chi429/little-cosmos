@@ -6,7 +6,7 @@ import type { Planet } from '../types/planet';
 import { orbitalPeriod } from './orbitalPhysics';
 import { DISTANCE_SCALE, LIMITS, NEAR_SCALE } from './planetFactory';
 import type { Body } from './runtime';
-import { clamp, damp } from '../utils/math';
+import { clamp, damp, type Scale } from '../utils/math';
 
 const TAU = Math.PI * 2;
 
@@ -82,10 +82,11 @@ export function partnerOf(planets: readonly Planet[], id: string): { other: Plan
  * it is near one, or where it was put. Under a finger the catch is wide; one
  * step at a time, only the step nearest to a fit lands on it, so nothing sticks.
  * A mission's own `wanted` partner catches from further off, and nothing else
- * does. The slider is on its finer scale then.
+ * does. `scale` is the slider's, which is a finer one during some missions.
  */
 export function settle(
   planets: readonly Planet[], id: string, distance: number, dragged: boolean, wanted?: { id: string; side: 'inside' | 'outside' },
+  scale: Scale = wanted ? NEAR_SCALE : DISTANCE_SCALE,
 ): number {
   const p = planets.find((q) => q.id === id);
   if (!p) return distance;
@@ -93,7 +94,6 @@ export function settle(
   const others = planets.filter((q) => q.id !== id);
   const inner = others.filter((q) => lap(q) < here).sort((a, b) => lap(b) - lap(a))[0];
   const outer = others.filter((q) => lap(q) >= here).sort((a, b) => lap(a) - lap(b))[0];
-  const scale = wanted ? NEAR_SCALE : DISTANCE_SCALE;
   const step = scale.toStep(distance);
   let best = distance;
   let nearest = Infinity;
