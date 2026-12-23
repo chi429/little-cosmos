@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 import { SIZE_SCALE } from '../../src/simulation/planetFactory';
-import { enter, locate, pick, slide, slideDistance, watchErrors } from './helpers';
+import { enter, locate, noOverflow, pick, slide, slideDistance, watchErrors } from './helpers';
 
 test.use({ viewport: { width: 1280, height: 800 } });
 
@@ -183,6 +183,29 @@ test('autosave brings the universe back after a reload', async ({ page }) => {
   await expect(page.getByRole('textbox', { name: 'Universe name' })).toHaveValue('Second Visit');
 });
 
+for (const [device, viewport] of [['desktop', { width: 1280, height: 800 }], ['narrow phone', { width: 320, height: 568 }]] as const) {
+  test(`${device} › the title screen always offers the mode a game was not left in`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    const title = page.getByRole('main');
+    const mission = page.getByRole('region', { name: 'Mission' });
+    await enter(page, 'free');
+    await expect(mission).toHaveCount(0);
+    await page.waitForTimeout(1500); // for the autosave
+    await page.reload();
+    await expect(title.getByRole('button', { name: /^Return to/ })).toBeVisible();
+    await expect(title.getByRole('button', { name: 'Free Play' })).toHaveCount(0);
+    await noOverflow(page);
+    await title.getByRole('button', { name: 'Discovery' }).click();
+    await expect(mission.getByRole('button', { name: 'Begin mission' })).toBeVisible();
+    await page.waitForTimeout(1500);
+    await page.reload();
+    await expect(title.getByRole('button', { name: 'Discovery' })).toHaveCount(0);
+    await title.getByRole('button', { name: 'Free Play' }).click();
+    await expect(page.getByRole('navigation', { name: 'Planets' })).toBeVisible();
+    await expect(mission).toHaveCount(0);
+  });
+}
+
 test('progress survives the browser closing without warning', async ({ page, browser }) => {
   await enter(page, 'discovery');
   const mission = page.getByRole('region', { name: 'Mission' });
@@ -207,7 +230,7 @@ test('a second tab left on the title screen never overwrites progress', async ({
   await enter(page, 'free');
   const idle = await context.newPage();
   await idle.goto('/');
-  await expect(idle.getByRole('button', { name: 'Free Play' })).toBeVisible();
+  await expect(idle.getByRole('button', { name: /^(Return to|Bring a world)/ })).toBeVisible();
   await page.bringToFront();
   await page.getByRole('textbox', { name: 'Universe name' }).fill('Newer Sky');
   await page.getByRole('textbox', { name: 'Universe name' }).press('Enter');

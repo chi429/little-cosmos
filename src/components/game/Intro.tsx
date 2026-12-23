@@ -9,6 +9,7 @@ export function Intro({ returning }: { returning: boolean }) {
   const close = useUi((s) => s.close);
   useInsets(0, 0, innerWidth < innerHeight ? 260 : 170, 0);
   const name = useUniverse((s) => s.name);
+  const mode = useUniverse((s) => s.mode);
   const enter = (then?: () => void) => { sound.unlock(); close(); then?.(); };
   return (
     <main className="absolute inset-0 z-20 flex flex-col justify-end bg-gradient-to-t from-void via-void/45 via-35% to-transparent to-70% px-6 pt-6 pb-[max(28px,env(safe-area-inset-bottom))] sm:px-14 sm:pb-14">
@@ -26,7 +27,12 @@ export function Intro({ returning }: { returning: boolean }) {
           ) : (
             <Button tone="primary" className="min-h-12 px-6" onClick={() => enter(() => useUniverse.getState().setMode('discovery'))}>Bring a world to life</Button>
           )}
-          <Button className="min-h-12 px-6" onClick={() => enter(() => useUniverse.getState().setMode('free'))}>Free Play</Button>
+          {/* Going back carries on in the mode it was left in, so the second way in is always the other one. */}
+          {returning && mode === 'free' ? (
+            <Button className="min-h-12 px-6" onClick={() => enter(() => useUniverse.getState().setMode('discovery'))}>Discovery</Button>
+          ) : (
+            <Button className="min-h-12 px-6" onClick={() => enter(() => useUniverse.getState().setMode('free'))}>Free Play</Button>
+          )}
         </div>
       </div>
     </main>
