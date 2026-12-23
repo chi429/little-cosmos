@@ -190,7 +190,7 @@ function LandscapeHud() {
 
 export function Hud() {
   const layout = useLayout();
-  const aside = useUi((s) => s.spectacle || s.photo);
+  const aside = useUi((s) => s.spectacle || s.photo || s.sculpting);
   const comparing = useUi((s) => s.view === 'sizes');
   return (
     <div className={`pointer-events-none absolute inset-0 transition-opacity ${aside ? 'opacity-0 duration-300' : 'duration-700'}`} data-layout={layout} inert={aside}>

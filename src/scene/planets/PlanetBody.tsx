@@ -10,11 +10,13 @@ import { grounds, type Ground } from '../../simulation/ground';
 import { landSeed, ringOuter } from '../../simulation/planetFactory';
 import { MAX_BANDS } from '../../simulation/rings';
 import { runtime } from '../../simulation/runtime';
+import { sculpting } from '../../simulation/sculpt';
 import { wrecks } from '../../simulation/wreck';
 import { useIsLowQuality } from '../../store/settingsStore';
-import { currentWarmth } from '../../store/universeStore';
-import type { Planet } from '../../types/planet';
-import { clamp, easeOutBack, smoothstep } from '../../utils/math';
+import { useUi } from '../../store/uiStore';
+import { currentWarmth, useUniverse } from '../../store/universeStore';
+import type { Planet, Stroke } from '../../types/planet';
+import { clamp, damp, easeOutBack, smoothstep } from '../../utils/math';
 import { Atmosphere } from '../atmosphere/Atmosphere';
 import { bakeCubemap } from '../bakeCubemap';
 import { PORTRAIT_LAYER, quad, sphereFine, sphereHigh, sphereLow } from '../shared';
@@ -23,10 +25,12 @@ import { subjects } from './portraits';
 import { createGround } from './survey';
 import { createSurfaceMaterial, createSurfaceUniforms, castShadows, easeAppearance, familyOf, shiftBands, showWreck } from './appearance';
 import { gemGeometry } from './gem';
+import { Handmade } from './handmade';
 
 const ringGeometry = new THREE.RingGeometry(1.42, ringOuter('gas'), 160, 1);
 const wideRingGeometry = new THREE.RingGeometry(1.42, ringOuter('super-saturn'), 220, 1);
 const hitMaterial = new THREE.MeshBasicMaterial({ visible: false });
+const UNTOUCHED: readonly Stroke[] = [];
 const toPortraitLayer = (o: THREE.Object3D | null) => o?.layers.enable(PORTRAIT_LAYER);
 
 export const PlanetBody = memo(function PlanetBody({ planet, order }: { planet: Planet; order: number }) {
@@ -108,6 +112,31 @@ export const PlanetBody = memo(function PlanetBody({ planet, order }: { planet: 
     baked.current?.dispose();
     baked.current = null;
   }, []);
+  /** Land shaped by hand has a map of its own, made when there is first something to put in it. */
+  const handmade = useRef<Handmade | null>(null);
+  useEffect(() => () => {
+    handmade.current?.dispose();
+    handmade.current = null;
+  }, [gl, low, family]);
+  const shape = (dt: number) => {
+    if (family !== 'solid') return;
+    const strokes = latest.current.land.shaped ?? UNTOUCHED;
+    const here = useUi.getState().sculpting && useUniverse.getState().selectedId === id;
+    const { over, reach, lamp } = sculpting;
+    uniforms.uLamp.value.set(lamp.x, lamp.y, lamp.z, damp(uniforms.uLamp.value.w, here ? 1 : 0, 4, dt));
+    if (here && over) uniforms.uTool.value.set(over.x, over.y, over.z, reach);
+    else uniforms.uTool.value.w = 0;
+    if (!strokes.length && !handmade.current) return;
+    handmade.current ??= new Handmade(gl, low ? 256 : 512);
+    if (handmade.current.update(strokes, dt, here, here && sculpting.drawing)) {
+      ground.current = null;
+      firstLights.places.delete(id);
+    }
+    if (!here) handmade.current.rest();
+    const { texture } = handmade.current;
+    uniforms.uHand.value = texture;
+    uniforms.uShaped.value = texture ? 1 : 0;
+  };
   useEffect(() => {
     if (family !== 'solid') return;
     grounds.set(id, () => (ground.current ??= createGround(gl, uniforms)));
@@ -138,9 +167,10 @@ export const PlanetBody = memo(function PlanetBody({ planet, order }: { planet: 
       bands.current = ringBands;
     }
     easeAppearance(uniforms, latest.current, dt, currentWarmth(), shown.current);
+    shape(Math.min(dt, 0.05));
     spin.current.scale.y = uniforms.uFlat.value;
     // Raised land needs a finer ball to stand out from.
-    const raised = uniforms.uLift.value > 0.001 && family === 'solid';
+    const raised = (uniforms.uLift.value > 0.001 || uniforms.uShaped.value > 0) && family === 'solid';
     spin.current.geometry = gem ?? (low ? (raised ? sphereHigh : sphereLow) : raised ? sphereFine : sphereHigh);
     if (gem) ringing.light(id, facesOf(seed), material.uniforms.uLit!.value);
     uniforms.uCenter.value.set(b.x, b.y, b.z);

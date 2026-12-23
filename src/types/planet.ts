@@ -26,6 +26,17 @@ export interface RingBand {
 
 export type LandKind = 'natural' | 'mountains' | 'canyons' | 'craters' | 'volcanoes' | 'dunes' | 'islands';
 
+export type SculptTool = 'mountain' | 'volcano' | 'crater' | 'dig' | 'smooth';
+
+/** One touch of a sculpting tool, or everywhere it went in one go. */
+export interface Stroke {
+  tool: SculptTool;
+  /** How far it reaches, in radians round the world. */
+  size: number;
+  /** Where it went, as directions from the world's centre in its own turning space: x, y, z, x, y, z… */
+  path: readonly number[];
+}
+
 /** The lie of the land on a solid world. */
 export interface Landscape {
   kind: LandKind;
@@ -35,6 +46,8 @@ export interface Landscape {
   detail: number;
   /** How many times the player has asked for a new arrangement. */
   shuffle: number;
+  /** What the player has shaped by hand, oldest first. It lies on top, whatever the rest of the land does. */
+  shaped?: readonly Stroke[];
 }
 
 export interface Planet {

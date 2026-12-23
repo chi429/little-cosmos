@@ -19,12 +19,15 @@ import type { Planet } from '../types/planet';
 /** Often enough that closing the browser at any moment loses next to nothing. */
 const AUTOSAVE_MS = 1000;
 
+/** Something has the whole screen, so announcements wait. */
+const busy = (ui: { spectacle: boolean; photo: boolean; sculpting: boolean }) => ui.spectacle || ui.photo || ui.sculpting;
+
 /** Watches the universe and reacts: mission progress, rewards, autosave, keys. */
 export function useGameDirector() {
   useEffect(() => {
     const check = () => {
       // Let a big moment finish before announcing what it earned.
-      if (useUi.getState().spectacle || useUi.getState().photo) return;
+      if (busy(useUi.getState())) return;
       const { planets, selectedId, mode } = useUniverse.getState();
       const { completedMission, achievements } = useMissions
         .getState()
@@ -53,7 +56,7 @@ export function useGameDirector() {
       const ui = useUi.getState();
       const { selectedId } = useUniverse.getState();
       const here = lit.find((p) => p.id === selectedId);
-      const free = !ui.spectacle && !ui.photo && !ui.dialog && !ui.tuningOrbit && !ui.tuningTilt && ui.moon === null && !moonMotion.pulling && !wrecks.current;
+      const free = !busy(ui) && !ui.dialog && !ui.tuningOrbit && !ui.tuningTilt && ui.moon === null && !moonMotion.pulling && !wrecks.current;
       if (here && ui.view === 'planet' && free) showFirstLights(here.id);
       else if (!here && !ui.spectacle && ui.dialog !== 'intro') ui.toast(`First lights on ${lit[0]!.name}`, 'Visit it to watch them come on.');
     };
@@ -62,7 +65,7 @@ export function useGameDirector() {
       check();
     });
     const b = useMissions.subscribe((s, p) => { if (s.progress !== p.progress) check(); });
-    const c = useUi.subscribe((s, p) => { if ((p.spectacle || p.photo) && !s.spectacle && !s.photo) check(); });
+    const c = useUi.subscribe((s, p) => { if (busy(p) && !busy(s)) check(); });
     return () => { a(); b(); c(); };
   }, []);
 

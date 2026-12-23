@@ -12,14 +12,17 @@ const material = new THREE.ShaderMaterial({
   vertexShader: 'varying vec2 vAt;void main(){vAt=uv;gl_Position=vec4(position.xy*2.,0.,1.);}',
   fragmentShader: /* glsl */ `
     precision highp float;
-    varying vec2 vAt;uniform samplerCube uMap;
+    varying vec2 vAt;uniform samplerCube uMap,uHand;uniform float uShaped,uOnlyHand;
     void main(){
       float lat=(vAt.y-.5)*3.14159265,a=vAt.x*6.2831853;
-      vec4 m=clamp(textureLod(uMap,vec3(cos(lat)*cos(a),sin(lat),cos(lat)*sin(a)),0.),0.,1.);
-      float h=m.r*255.;
+      vec3 d=vec3(cos(lat)*cos(a),sin(lat),cos(lat)*sin(a));
+      vec4 hand=uShaped>.5?textureLod(uHand,d,0.):vec4(0.);
+      vec4 m=clamp(textureLod(uMap,d,0.),0.,1.);
+      m.r=mix(m.r,textureLod(uMap,d,4.5).r,hand.g);
+      float h=(uOnlyHand>.5?clamp(.5+hand.r*.4,0.,1.):clamp(m.r,0.,1.))*255.;
       gl_FragColor=vec4(floor(h)/255.,fract(h),m.g,m.a);
     }`,
-  uniforms: { uMap: { value: null } },
+  uniforms: { uMap: { value: null }, uHand: { value: null }, uShaped: { value: 0 }, uOnlyHand: { value: 0 } },
   depthTest: false,
   depthWrite: false,
 });
@@ -29,10 +32,13 @@ const scene = new THREE.Scene().add(sheet);
 const camera = new THREE.Camera();
 
 /** Reads a world's terrain back from the graphics card. This takes a moment, so ask once per terrain. */
-function survey(gl: THREE.WebGLRenderer, map: THREE.CubeTexture): Uint8Array {
+function survey(gl: THREE.WebGLRenderer, u: SurfaceUniforms, onlyHand = false): Uint8Array {
   const target = new THREE.WebGLRenderTarget(WIDE, HIGH, { depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
   const before = gl.getRenderTarget();
-  material.uniforms.uMap!.value = map;
+  material.uniforms.uMap!.value = u.uMap.value;
+  material.uniforms.uHand!.value = u.uHand.value;
+  material.uniforms.uShaped!.value = u.uShaped.value;
+  material.uniforms.uOnlyHand!.value = onlyHand ? 1 : 0;
   gl.setRenderTarget(target);
   gl.render(scene, camera);
   const data = new Uint8Array(WIDE * HIGH * 4);
@@ -49,7 +55,9 @@ const turned = (p: Point, a: number): Point => ({
 /** The same rules for sea, ice and cloud as the surface shader, but only as exact as choosing a spot needs. */
 export function createGround(gl: THREE.WebGLRenderer, u: SurfaceUniforms): Ground | null {
   if (!u.uMap.value) return null;
-  const data = survey(gl, u.uMap.value);
+  const data = survey(gl, u);
+  /** Height the player has added, which stays the same however tall the rest of the land is. */
+  const added = u.uShaped.value > 0.5 ? survey(gl, u, true) : null;
   const texel = (p: Point) => {
     const y = clamp(Math.floor((Math.asin(clamp(p.y, -1, 1)) / Math.PI + 0.5) * HIGH), 0, HIGH - 1);
     const around = Math.atan2(p.z, p.x) / (Math.PI * 2);
@@ -61,7 +69,7 @@ export function createGround(gl: THREE.WebGLRenderer, u: SurfaceUniforms): Groun
     const rough = data[i + 2]! / 255;
     const tall = u.uHeight.value;
     const dry = u.uSea.value < -0.5;
-    const raw = 0.5 + (height - 0.5) * tall;
+    const raw = 0.5 + (height - 0.5) * tall + (added ? ((added[i]! + added[i + 1]! / 255) / 255 - 0.5) / 0.4 : 0);
     const above = dry ? raw : raw - (0.5 + (u.uSea.value - 0.5) * tall);
     const temp = u.uTemp.value;
     let line = 0.88 + (temp - 20) * 0.0165;

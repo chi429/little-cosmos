@@ -127,6 +127,17 @@ A child asked for endless distance, because a limit felt wrong, and for a warm z
 - The furthest the zone goes is set by The Frozen Frontier: its goal, just past the warm zone, still has to fit inside the edge.
 - That far out, a mission's goal would be under two pixels wide on a phone's distance slider. The slider zooms in on the mission's part of space, as it does in A Stable Solar System.
 
+## Added later: land shaped by hand
+
+The same child asked to sculpt the ground.
+
+- **What is made by hand lies on top of the land, in a map of its own** (`shaders/sculpt.ts`, `scene/planets/handmade.ts`). Changing the kind of land, its height or its shuffle never moves or wipes it, and a world nobody has shaped costs nothing extra.
+- **Saves keep the strokes, not the picture:** which tool, how wide, and where it went (`Landscape.shaped`). A full world is 12 to 35 KB, and it is drawn again when opened. Undo takes the last stroke away, even one from another day.
+- Strokes that have finished rising are settled into the map, so only the newest is drawn each frame.
+- **Five tools and three sizes, no sliders.** They take the place of the panels while they are out, as the camera does. Time all but stops, clouds part, and a lamp follows the player round so there is no dark side to work on.
+- One finger on the world draws. On the sky, or with two fingers, it turns the view.
+- The sea level does not move to make up for digging or building: dig below it and water flows in.
+
 ## Chapter 4: The Red Giant
 
 **What the player sees**

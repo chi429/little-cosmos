@@ -15,6 +15,7 @@ import { MAX_PLANETS, TRIO } from '../simulation/planetFactory';
 import { moonMotion, type Break, type Point } from '../simulation/moons';
 import { ACCENTS, stepOf, voiceOf } from '../simulation/music';
 import { ringBands, ringEdges } from '../simulation/rings';
+import { tip } from '../simulation/sculpt';
 import { runtime, type Body } from '../simulation/runtime';
 import { FIRST_LIGHT, canAddWater, canSeedLife, canThickenAir } from '../simulation/terraforming';
 import { useMissions } from '../store/missionStore';
@@ -177,7 +178,7 @@ export function castShadow(id: string, moon: number, look = false) {
 /** Two shadows on one world at once: everything else steps aside, and the camera comes round to face them. */
 export function showEclipse(id: string) {
   const ui = useUi.getState();
-  if (ui.spectacle || ui.dialog || ui.photo) return;
+  if (ui.spectacle || ui.dialog || ui.photo || ui.sculpting) return;
   // Shadows that were nearly over the edge come back, to have their moment in full view.
   const b = runtime.bodies.get(id);
   if (b) for (const s of shadowsOn(b, moonMotion.of(id))) if (isLate(s)) intoBeam(id, s.moon);
@@ -343,6 +344,22 @@ function turned(p: Point, b: Body, into: 'own' | 'scene'): Point {
   const lean = (q: Point, a: number) => ({ x: q.x, y: Math.cos(a) * q.y - Math.sin(a) * q.z, z: Math.sin(a) * q.y + Math.cos(a) * q.z });
   const roll = (q: Point, a: number) => ({ x: Math.cos(a) * q.x - Math.sin(a) * q.y, y: Math.sin(a) * q.x + Math.cos(a) * q.y, z: q.z });
   return into === 'scene' ? lean(roll(spin(p, b.spin), b.roll), b.lean) : spin(roll(lean(p, -b.lean), -b.roll), -b.spin);
+}
+
+/** Puts the sculpting tools away. The world turns so that the last thing made on it is there to see, in daylight. */
+export function finishSculpting() {
+  const { selectedId, planets } = useUniverse.getState();
+  const last = planets.find((p) => p.id === selectedId)?.land.shaped?.at(-1);
+  const b = selectedId ? runtime.bodies.get(selectedId) : undefined;
+  if (last && b) {
+    const { x, z } = tip(last);
+    // Between the middle of the day side and where the camera stands.
+    const away = Math.atan2(-b.x, -b.z) + 0.5 - Math.atan2(x, z) - b.spin;
+    const turn = Math.atan2(Math.sin(away), Math.cos(away));
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) b.spin += turn;
+    else b.swing = turn;
+  }
+  useUi.getState().setSculpting(false);
 }
 
 /** Finds a world's lanterns somewhere to stand, on a dark coast to this side of the star, or to either. */

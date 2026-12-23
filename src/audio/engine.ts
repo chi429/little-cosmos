@@ -4,6 +4,7 @@
  */
 import { hertz } from '../simulation/music';
 import { useSettings } from '../store/settingsStore';
+import type { SculptTool } from '../types/planet';
 import { pluck, type Instrument } from './voices';
 
 class SoundEngine {
@@ -332,6 +333,20 @@ class SoundEngine {
     this.rippled = now;
     const scale = [392, 440, 523.3, 587.3, 659.3, 784, 880, 1046.5, 1174.7, 1318.5];
     this.tone(scale[Math.max(0, Math.min(9, Math.round((north * 0.5 + 0.5) * 9)))]!, 0, 1.9, 0.026);
+  }
+
+  private sculpted = 0;
+  /** Land moving under a finger: a low note and a rumble, different for each tool. */
+  sculpt(tool: SculptTool) {
+    const now = this.ctx?.currentTime ?? 0;
+    if (now - this.sculpted < 0.13) return;
+    this.sculpted = now;
+    const [note, from, to, seconds, level] = {
+      mountain: [130.8, 90, 330, 0.7, 0.16], volcano: [98, 70, 520, 1.1, 0.2], crater: [65.4, 700, 60, 0.8, 0.24],
+      dig: [174.6, 420, 110, 0.5, 0.12], smooth: [392, 1500, 600, 0.45, 0.03],
+    }[tool] as [number, number, number, number, number];
+    this.rush(from, to, seconds, level);
+    this.tone(note * (1 + Math.floor(Math.random() * 3) * 0.125), 0, seconds * 1.6, tool === 'smooth' ? 0.02 : 0.06, 'triangle');
   }
 
   select() {

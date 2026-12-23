@@ -20,6 +20,7 @@ A relaxing 3D sandbox where you build a miniature solar system and bring its wor
 - **Real sizes**: set a world anywhere from smaller than Ceres to twice as wide as Jupiter, or match a real one with a tap. Flatten it from a ball to a disc.
 - **Size comparison**: tap the ruler and every world flies out of its orbit to line up at its true size, beside the edge of the star. Change a size and watch it grow next to the others. Tap *In orbit* and they go round the star at those sizes: the star swells, and most worlds shrink to points of light until you visit them.
 - **Landscapes**: cover a solid world in mountains, canyons, craters, volcanoes, dunes or islands, then set how high and how fine the land is, or shuffle it.
+- **Sculpting**: shape a solid world by hand. Draw mountain ranges, raise volcanoes, leave craters, dig out seas and smooth it all down again. What you make stays put whatever the rest of the land does.
 - **Moons**: give a world up to ten, then pick a name, size and colour for each. Up close, the names follow the moons round.
 - **Rings from moons**: drag a moon inside the glowing line and it breaks up. The pieces wind into a band of rings in that moon's colour, and the rings remember its name.
 - **Night lights**: once life has settled everywhere, lanterns come on along a dark coast, then spread inland and join up. If the climate turns bad they go out again.

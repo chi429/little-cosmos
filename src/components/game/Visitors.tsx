@@ -11,7 +11,7 @@ const FOLLOW = { comet: 'Follow the comet', meteors: 'Watch the shooting stars',
 /** A twinkle beside whatever is passing through, or at the edge of the screen nearest to it. Tap it to go and see. */
 export function VisitorGlint() {
   const visitor = useUi((s) => s.visitor);
-  const busy = useUi((s) => s.view === 'visitor' || s.view === 'sizes' || s.spectacle || s.photo || s.throwing || s.dialog !== null);
+  const busy = useUi((s) => s.view === 'visitor' || s.view === 'sizes' || s.spectacle || s.photo || s.sculpting || s.throwing || s.dialog !== null);
   const watching = useUi((s) => s.view === 'planet' && s.night);
   const selectedId = useUniverse((s) => s.selectedId);
   if (!visitor || busy || (visitor.kind === 'meteors' && watching && selectedId === visitor.planetId)) return null;

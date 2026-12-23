@@ -12,7 +12,7 @@ export function PlanetLabels() {
   const show = useSettings((s) => s.showLabels);
   const star = useUniverse((s) => s.star);
   const starSelected = useUniverse((s) => s.starSelected);
-  const aside = useUi((s) => s.spectacle || s.photo);
+  const aside = useUi((s) => s.spectacle || s.photo || s.sculpting);
   const comparing = useUi((s) => s.view === 'sizes');
   const moon = useUi((s) => s.moon);
   // Up close, a world's own name is in its panel, and there is room for those of its moons.

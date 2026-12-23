@@ -31,6 +31,7 @@ import { Moons } from './planets/Moons';
 import { CrystalHandling } from './planets/CrystalHandling';
 import { NightHandling } from './planets/NightHandling';
 import { PlanetBody } from './planets/PlanetBody';
+import { SculptHandling } from './planets/SculptHandling';
 import { PortraitRenderer } from './planets/PortraitRenderer';
 import { sharedUniforms } from './shared';
 import { Sky } from './stars/Sky';
@@ -39,8 +40,8 @@ import { Star } from './stars/Star';
 /** Climate runs at 10 Hz; that is plenty and keeps React quiet. */
 const CLIMATE_STEP = 0.1;
 
-/** Time all but stands still while a picture is being framed. */
-const PHOTO_PACE = 0.15;
+/** Time all but stands still while a picture is being framed, or land is being shaped. */
+const CAREFUL_PACE = 0.15;
 
 function Clock() {
   const dpr = useThree((s) => s.viewport.dpr);
@@ -52,8 +53,8 @@ function Clock() {
     const real = Math.min(raw, 0.1);
     const { planets, paused, speed, star, tick } = useUniverse.getState();
     const lighting = firstLights.current?.planetId;
-    const { photo, view, realSizes } = useUi.getState();
-    const pace = lighting ? firstLights.slow(planets.find((p) => p.id === lighting), speed) : eclipses.slow(photo ? Math.min(speed, PHOTO_PACE) : speed, real);
+    const { photo, sculpting, view, realSizes } = useUi.getState();
+    const pace = lighting ? firstLights.slow(planets.find((p) => p.id === lighting), speed) : eclipses.slow(photo || sculpting ? Math.min(speed, CAREFUL_PACE) : speed, real);
     const dt = paused ? 0 : real * pace;
     sharedUniforms.uTime.value += real * (paused ? 0.15 : 1);
     if (hearts.advance(real)) endHearts();
@@ -113,6 +114,7 @@ export function UniverseCanvas({ onLost }: { onLost: () => void }) {
       <Sky />
       <Star />
       <Worlds />
+      <SculptHandling />
       <MoonHandling />
       <EclipseHandling />
       <CometHandling />

@@ -60,6 +60,11 @@ function lightsShown(p: Planet) {
 export const createSurfaceUniforms = (p: Planet, warmth: number) => ({
   ...sharedUniforms,
   uMap: { value: null as THREE.CubeTexture | null },
+  /** What the player has shaped by hand, if anything. */
+  uHand: { value: null as THREE.CubeTexture | null },
+  uShaped: { value: 0 },
+  uLamp: { value: new THREE.Vector4(0, 1, 0, 0) },
+  uTool: { value: new THREE.Vector4() },
   uSeed: { value: p.seed % 997 },
   uColor: { value: new THREE.Color(p.color) },
   uCenter: { value: new THREE.Vector3() },

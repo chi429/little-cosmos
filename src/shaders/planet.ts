@@ -16,7 +16,12 @@ vec3 rounded(vec3 v){return v+uPole*dot(v,uPole)*(1./uFlat-1.);}
 const TERRAIN = /* glsl */ `
 uniform float uHeight,uSea;
 #define SEA (uSea<-.5?-1.:.5+(uSea-.5)*uHeight)
-float rawHeight(vec4 m,float craterAmt){return .5+(m.r-.5)*uHeight+m.b*craterAmt;}
+/** What the player has shaped by hand, which lies on top; see sculpt.ts. */
+uniform samplerCube uHand;uniform float uShaped;
+#define HAND(d,lod) (uShaped>.5?textureLod(uHand,d,lod):vec4(0.))
+/** The land as it formed, worn down to its broad shape where it has been smoothed. */
+float formed(vec4 m,vec4 hand,vec3 d){return hand.g>.004?mix(m.r,textureLod(uMap,d,4.5).r,hand.g):m.r;}
+float rawHeight(float ground,vec4 m,vec4 hand,float craterAmt){return .5+(ground-.5)*uHeight+m.b*craterAmt*(1.-hand.g)+hand.r;}
 `;
 
 /** Shadows of a world's moons on its face and its rings. Needs uRadius. */
@@ -55,7 +60,13 @@ uniform samplerCube uMap;uniform float uLift;
 ${FLATTEN}${TERRAIN}
 void main(){
   vObj=position;
-  float lift=uLift>.0005?uLift*(max(rawHeight(textureLod(uMap,position,3.),0.),SEA)-.5):0.;
+  float lift=0.;
+  if(uLift>.0005||uShaped>.5){
+    vec4 m=textureLod(uMap,position,3.);vec4 hand=HAND(position,1.5);
+    float h=max(rawHeight(formed(m,hand,position),m,hand,0.),SEA);
+    // What was shaped by hand stands out even where the rest of the land does not.
+    lift=uLift*(h-.5)+max(.1-uLift,0.)*(h-max(rawHeight(m.r,m,vec4(0.),0.),SEA));
+  }
   vec4 w=modelMatrix*vec4(position*(1.+lift),1.);
   vWorld=w.xyz;vNormalW=normalize(TO_WORLD(normal));
   gl_Position=projectionMatrix*viewMatrix*w;
@@ -91,20 +102,31 @@ ${COMMON}
 uniform float uDwarf,uHeart;
 uniform float uWater,uLife,uBloom,uIce,uAurora;
 uniform float uPeaks,uStrata,uVents,uSand,uLift;
+/** A lamp to work by: which way it shines from, and how bright it is, 0-1. */
+uniform vec4 uLamp;
+/** The sculpting tool: where it is over the world, and how far it reaches. */
+uniform vec4 uTool;
 uniform mat4 modelMatrix;
 ${FLATTEN}${TERRAIN}${NOISE}${NIGHT}
 float craterAmt;float sea;
-float heightAt(vec3 d){return max(rawHeight(textureCube(uMap,d),craterAmt),sea);}
+float heightAt(vec3 d,float lod){
+  vec4 m=textureCube(uMap,d);vec4 hand=HAND(d,lod);
+  return max(rawHeight(formed(m,hand,d),m,hand,craterAmt),sea);
+}
 
 void main(){
   vec3 d=normalize(vObj);
   vec3 L=normalize(-vWorld);vec3 V=normalize(cameraPosition-vWorld);vec3 N=normalize(vNormalW);
+  if(uLamp.w>.001)L=normalize(mix(L,uLamp.xyz,uLamp.w)+vec3(0.,.01,0.));
   vec4 m=textureCube(uMap,d);
+  float px=length(fwidth(d));
+  float lod=max(0.,log2(px*float(textureSize(uHand,0).x)*.64));
+  vec4 hand=HAND(d,lod);
   float wet=smoothstep(0.,.35,uWater);
   // On volcanic worlds that channel holds lava instead.
   craterAmt=mix(.52,.03,wet)*(1.-.45*uAtmos)*min(uHeight,1.5)*(1.-.92*uVents);
   sea=SEA;
-  float raw=rawHeight(m,craterAmt);
+  float raw=rawHeight(formed(m,hand,d),m,hand,craterAmt);
   float h=max(raw,sea);
 
   // Dwarf planets carry one great heart of frost, which melts if they warm up.
@@ -115,13 +137,12 @@ void main(){
     *uDwarf*smoothstep(5.,-55.,uTemp)*(1.-wet);
 
   // Close-up grain, faded out before it can alias.
-  float px=length(fwidth(d));
   float grain=snoise(d*46.+uSeed)*smoothstep(.02,.004,px)+.6*snoise(d*110.)*smoothstep(.008,.0018,px);
 
   vec3 T=normalize(cross(abs(d.y)>.98?vec3(1.,0.,0.):vec3(0.,1.,0.),d));vec3 B=cross(d,T);
   float e=max(.0042,px);
-  vec2 g=vec2(heightAt(normalize(d+T*e))-h,heightAt(normalize(d+B*e))-h)/e;
-  float shaped=clamp(uLift*14.,0.,1.);
+  vec2 g=vec2(heightAt(normalize(d+T*e),lod)-h,heightAt(normalize(d+B*e),lod)-h)/e;
+  float shaped=max(clamp(uLift*14.,0.,1.),smoothstep(.01,.10,abs(hand.r)));
   float relief=mix(mix(.2,.075,wet),mix(.24,.17,wet),shaped)*(1.-.5*uDwarf*(1.-shaped))*(1.-.85*heart);
   vec3 nO=normalize(d-(T*g.x+B*g.y)*relief);
   vec3 n=normalize(TO_WORLD(nO));
@@ -134,14 +155,15 @@ void main(){
   land=mix(land,high,smoothstep(.54,.82,rel));
   land=mix(land,land*vec3(1.22,.92,.72),smoothstep(.45,.8,m.g)*.75);
   land*=mix(.72,1.18,smoothstep(.2,.8,m.g))*(1.+.13*grain);
-  land*=1.+m.b*craterAmt*1.8;
+  land*=1.+m.b*craterAmt*1.8*(1.-hand.g);
+  land*=1.+min(hand.a,0.)*.34;
 
   // ---- what each kind of land is made of
   float layer=.5+.5*sin(raw*105.+m.g*6.);
   land=mix(land,land*mix(vec3(.58,.46,.42),vec3(1.34,1.10,.92),layer),uStrata*smoothstep(.60,.52,raw)*.85);
   vec3 sand=mix(uColor*vec3(.62,.55,.52),mix(uColor,vec3(1.,.88,.68),.38),smoothstep(.36,.66,rel));
   land=mix(land,sand*(1.+.05*grain),uSand*.85);
-  land=mix(land,land*vec3(.40,.35,.37),uVents*smoothstep(.46,.72,raw)*.75);
+  land=mix(land,land*vec3(.40,.35,.37),max(uVents*smoothstep(.46,.72,raw)*(1.-hand.g),smoothstep(0.,.22,hand.b))*.75);
 
   // ---- dwarf planets: rusty highlands around the pale heart
   land=mix(land,land*vec3(.50,.32,.27),smoothstep(.42,.66,m.g)*uDwarf*.9);
@@ -165,7 +187,7 @@ void main(){
   vec3 green=mix(forest,petals,uBloom*patchy);
   green=mix(green,mix(vec3(.018,.075,.105),vec3(.10,.27,.34),smoothstep(.3,.72,m.g+grain*.07)),uLantern*.85);
   land=mix(land,green,veg*.94);
-  float cap=uPeaks*smoothstep(.66,.78,raw+(m.g-.5)*.16)*smoothstep(32.,8.,uTemp);
+  float cap=max(uPeaks,hand.a)*smoothstep(.66,.78,raw+(m.g-.5)*.16)*smoothstep(32.,8.,uTemp);
   land=mix(land,vec3(.84,.88,.93),cap*.92);
 
   // ---- sea
@@ -179,7 +201,7 @@ void main(){
   land=mix(land,mix(uColor,vec3(.86,.76,.56),.65),beach*.55*(1.-hot));
   vec3 col=mix(land,water,isSea);
   // Vents glow whatever the weather, but not from under the sea.
-  float vent=uVents*smoothstep(.30,.85,-m.b)*(1.-isSea);
+  float vent=max(uVents*smoothstep(.30,.85,-m.b)*(1.-hand.g),smoothstep(.30,.85,hand.b))*(1.-isSea);
   lava+=mix(vec3(1.3,.14,.02),vec3(3.6,1.15,.20),vent)*vent*(.78+.22*sin(uTime*.7+m.g*26.));
 
   // ---- ice
@@ -209,6 +231,8 @@ void main(){
   cloud*=.55+.45*smoothstep(.1,.7,cloud);
   float cs=textureCube(uMap,rotY(normalize(d+LO*.03),drift)).a;
   float cloudShade=smoothstep(th,th+.34,cs*.86+c2*.17)*cover;
+  // Clouds part for someone at work on the land.
+  cloud*=1.-.88*uLamp.w;cloudShade*=1.-uLamp.w;
 
   // ---- light
   float nl=dot(n,L);float nlG=dot(N,L);
@@ -216,11 +240,11 @@ void main(){
   float day=max(0.,nl)*smoothstep(-soft*.4,soft,nlG);
   float glowDay=smoothstep(-soft,soft*1.6,nlG);
   float shade=ringShadow(L)*moonShadow(vWorld,L);
-  vec3 lit=col*(SUN*day*1.85*shade*(1.-.55*cloudShade)+vec3(.010,.014,.024)*(1.+uAtmos));
+  vec3 lit=col*(SUN*day*1.85*shade*(1.-.55*cloudShade)+vec3(.010,.014,.024)*(1.+uAtmos)+.10*uLamp.w);
   vec3 H=normalize(L+V);
   vec3 nSea=normalize(N+(snoise(d*70.+uTime*.05)*.012)*T);
   float spec=pow(max(dot(nSea,H),0.),160.)*.85+pow(max(dot(nSea,H),0.),22.)*.12;
-  lit+=SUN*spec*isSea*(1.-ice)*day*shade*(1.-cloud);
+  lit+=SUN*spec*isSea*(1.-ice)*day*shade*(1.-cloud)*(1.-.85*uLamp.w);
   float cl=smoothstep(-soft,.75,nlG+(c1-cs)*.55);
   vec3 cloudCol=mix(vec3(.90,.62,.45),vec3(1.),smoothstep(0.,.35,nlG))*SUN*cl*1.28*shade+vec3(.006,.009,.016);
   lit=mix(lit,cloudCol,cloud*.93);
@@ -272,6 +296,11 @@ void main(){
   float dusk=exp(-pow(nlG/.16,2.));
   lit+=vec3(.75,.26,.09)*dusk*uAtmos*.022;
 
+  if(uTool.w>.001){
+    float away=length(d-uTool.xyz);float line=max(px*1.6,uTool.w*.028);
+    float mark=smoothstep(line,line*.35,abs(away-uTool.w));
+    lit=mix(lit,vec3(1.,.86,.55)*1.1,mark*.85)+vec3(.05,.042,.026)*smoothstep(uTool.w,uTool.w*.9,away);
+  }
   gl_FragColor=vec4(lit,1.);
   ${OUTPUT}
 }

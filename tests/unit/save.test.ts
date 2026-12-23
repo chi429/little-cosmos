@@ -6,9 +6,11 @@ import {
 import { parseSave } from '../../src/persistence/schema';
 import { MAX_BELTS } from '../../src/simulation/belts';
 import { LIMITS, MAX_MOONS, NATURAL_LAND } from '../../src/simulation/planetFactory';
+import { MAX_PATH, MAX_POINTS, pointsIn } from '../../src/simulation/sculpt';
 import { STARTER_TYPES, initialMissions, useMissions } from '../../src/store/missionStore';
 import { createStar } from '../../src/simulation/stars';
 import { initialUniverse, useUniverse } from '../../src/store/universeStore';
+import type { Stroke } from '../../src/types/planet';
 
 class MemoryAdapter implements PersistenceAdapter {
   data = new Map<Slot, string>();
@@ -140,6 +142,31 @@ describe('saves', () => {
     expect(load({ type: 'orange', size: 0.75, warmth: null })).not.toHaveProperty('warmth');
     expect(load({ type: 'orange', size: 0.75, warmth: 1e12 }).warmth).toBe(60_000);
     expect(load({ type: 'orange', size: 0.75, warmth: -4 }).warmth).toBe(0.35);
+  });
+
+  it('keeps land shaped by hand, and leaves out strokes that make no sense', async () => {
+    const u = useUniverse.getState();
+    const land = useUniverse.getState().planets.find((p) => p.id === 'maris')!.land;
+    const shaped: Stroke[] = [{ tool: 'mountain', size: 0.24, path: [1, 0, 0, 0.98, 0.2, 0] }, { tool: 'crater', size: 0.42, path: [0, 0.6, -0.8] }];
+    u.updatePlanet('maris', { land: { ...land, shaped } });
+    await saveTo('manual');
+    useUniverse.getState().replace(initialUniverse());
+    await restore('manual');
+    expect(useUniverse.getState().planets.find((p) => p.id === 'maris')!.land).toEqual({ ...land, shaped });
+
+    const s = captureSave();
+    const load = (strokes: unknown) => {
+      const p = { ...s.universe.planets[0]!, land: { ...NATURAL_LAND, shaped: strokes } };
+      return parseSave(JSON.parse(JSON.stringify({ ...s, universe: { ...s.universe, planets: [p] } }))).universe.planets[0]!.land.shaped;
+    };
+    expect(load('cheese')).toBeUndefined();
+    expect(load([])).toBeUndefined();
+    expect(load([{ tool: 'toString', size: 0.2, path: [1, 0, 0] }, null, { tool: 'dig', size: 0.2 }, { tool: 'dig', size: 0.2, path: [0, 0, 0] }])).toBeUndefined();
+    expect(load([{ tool: 'dig', size: 99, path: [1, 0, 0, 'x', 0, 1, 0, 1, 0, 1] }])).toEqual([{ tool: 'dig', size: 0.6, path: [1, 0, 0, 0, 1, 0] }]);
+    // Never more than a world has room for.
+    const many = load(Array.from({ length: 900 }, () => ({ tool: 'dig', size: 0.2, path: Array.from({ length: 300 }, (_, i) => (i % 3 ? 0 : 1)) })))!;
+    expect(pointsIn(many)).toBe(MAX_POINTS);
+    expect(Math.max(...many.map((x) => x.path.length / 3))).toBe(MAX_PATH);
   });
 
   it('opens saves from before stars and landscapes just as they were, and repairs damaged ones', () => {

@@ -1,5 +1,5 @@
-import { Dices } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { Dices, Hand, RotateCcw } from 'lucide-react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { LAND_INFO, LIMITS, MAX_SHUFFLES } from '../../simulation/planetFactory';
 import { useUi } from '../../store/uiStore';
 import { useUniverse } from '../../store/universeStore';
@@ -22,6 +22,20 @@ const moveInClose = () => {
   const ui = useUi.getState();
   if (ui.view !== 'planet') ui.setView('planet');
 };
+
+/** Taking away everything made by hand can't be undone, so it asks first. */
+function PutBack({ id, onConfirm }: { id: string; onConfirm: () => void }) {
+  const [asking, setAsking] = useState(false);
+  useEffect(() => setAsking(false), [id]);
+  if (!asking) return <Button tone="quiet" className="-ml-4 self-start text-sm text-soft" icon={<RotateCcw size={16} />} onClick={() => setAsking(true)}>Remove what I shaped</Button>;
+  return (
+    <div className="flex items-center gap-2">
+      <span className="mr-auto text-sm text-soft">Remove it all?</span>
+      <Button tone="quiet" className="px-3" onClick={() => setAsking(false)}>Keep</Button>
+      <Button tone="danger" className="px-3" onClick={onConfirm}>Remove</Button>
+    </div>
+  );
+}
 
 export function LandscapeControls({ planet }: { planet: Planet }) {
   const update = useUniverse((s) => s.updatePlanet);
@@ -50,6 +64,10 @@ export function LandscapeControls({ planet }: { planet: Planet }) {
       <div className="flex flex-col gap-2">
         <Slider label="Land height" value={land.height} range={LIMITS.landHeight} step={0.05} display={land.height < 0.05 ? 'Flat' : `${Math.round(land.height * 100)}%`} onChange={(height) => set({ height })} />
         <Slider label="Land detail" value={land.detail} range={LIMITS.landDetail} step={0.05} display={land.detail < 0.8 ? 'Broad' : land.detail < 1.35 ? 'Balanced' : 'Fine'} onChange={(detail) => set({ detail })} />
+      </div>
+      <div className="mt-3 flex flex-col gap-1">
+        <Button icon={<Hand size={18} />} onClick={() => useUi.getState().setSculpting(true)}>Shape it by hand</Button>
+        {!!land.shaped?.length && <PutBack id={planet.id} onConfirm={() => set({ shaped: undefined })} />}
       </div>
     </section>
   );

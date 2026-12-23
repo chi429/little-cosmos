@@ -23,6 +23,8 @@ export interface Body {
   /** How far round it went in the last frame, in radians. */
   turned: number;
   spin: number;
+  /** How much further it is being turned to bring a place on it into view. */
+  swing: number;
   /** Smoothed scene values, so edits glide rather than jump. */
   semiMajor: number;
   /** Its orbit as usual, and with everything at its real size. */
@@ -83,7 +85,7 @@ export class SimulationRuntime {
       let b = this.bodies.get(p.id);
       if (!b) {
         b = {
-          id: p.id, x: 0, y: 0, z: 0, orbit: { x: 0, z: 0 }, spot: null, phase: p.phase, turned: 0, spin: 0, anomaly: 0,
+          id: p.id, x: 0, y: 0, z: 0, orbit: { x: 0, z: 0 }, spot: null, phase: p.phase, turned: 0, spin: 0, swing: 0, anomaly: 0,
           semiMajor: 0, usual: orbitSize(p, star), wide: orbitSize(p, star, true), eccentricity: p.eccentricity,
           size: p.radius, radius: p.radius, ...tilt, omega: orbitOrientation(p.seed),
         };
@@ -99,7 +101,9 @@ export class SimulationRuntime {
       b.roll = damp(b.roll, tilt.roll, 7, realDt);
       b.turned = led?.get(p.id) ?? phaseStep(dt, p);
       b.phase = (b.phase + b.turned) % (Math.PI * 2);
-      b.spin += dt * p.rotationSpeed;
+      const swung = Math.abs(b.swing) < 0.002 ? b.swing : b.swing * (1 - Math.exp(-3 * realDt));
+      b.swing -= swung;
+      b.spin += dt * p.rotationSpeed + swung;
       b.anomaly = solveKepler(b.phase, b.eccentricity);
       pointOnOrbit(b.semiMajor, b.eccentricity, b.omega, b.anomaly, b.orbit);
       b.x = b.orbit.x;

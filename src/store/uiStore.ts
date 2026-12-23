@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { Visitor } from '../simulation/visitors';
+import type { SculptTool } from '../types/planet';
 
 export type Dialog =
   | 'intro' | 'save' | 'load' | 'settings' | 'help' | 'collection' | 'add-planet' | 'complete' | null;
@@ -48,6 +49,11 @@ interface UiState {
   spectacle: boolean;
   /** The camera is out: only its own controls show, and rewards wait here too. */
   photo: boolean;
+  /** The selected world's land is being shaped by hand: the tools take the place of everything else. */
+  sculpting: boolean;
+  tool: SculptTool;
+  /** Which of the brush sizes is in use. */
+  brush: number;
   /** Dragging sends a comet instead of turning the view. */
   throwing: boolean;
   /** What is passing through the system, if anything is. */
@@ -70,6 +76,10 @@ interface UiState {
   setSpectacle: (on: boolean) => void;
   /** Also ends any big moment, so the camera can take over from it without the panels showing in between. */
   setPhoto: (on: boolean) => void;
+  /** Moves in close to begin with, and comes back round to the day side afterwards. */
+  setSculpting: (on: boolean) => void;
+  setTool: (tool: SculptTool) => void;
+  setBrush: (brush: number) => void;
   setThrowing: (on: boolean) => void;
   setVisitor: (visitor: UiState['visitor']) => void;
   setInsets: (insets: Insets) => void;
@@ -95,6 +105,9 @@ export const useUi = create<UiState>()((set) => ({
   falling: null,
   spectacle: false,
   photo: false,
+  sculpting: false,
+  tool: 'mountain',
+  brush: 1,
   throwing: false,
   visitor: null,
   insets: { top: 0, right: 0, bottom: 0, left: 0 },
@@ -103,8 +116,8 @@ export const useUi = create<UiState>()((set) => ({
   open: (dialog) => set({ dialog }),
   close: () => set({ dialog: null }),
   setSheet: (sheet) => set({ sheet }),
-  setView: (view) => set((s) => ({ view, night: false, throwing: false, viewNonce: s.viewNonce + 1 })),
-  setNight: (night) => set((s) => ({ view: 'planet', night, throwing: false, viewNonce: s.viewNonce + 1 })),
+  setView: (view) => set((s) => ({ view, night: false, throwing: false, sculpting: false, viewNonce: s.viewNonce + 1 })),
+  setNight: (night) => set((s) => ({ view: 'planet', night, throwing: false, sculpting: false, viewNonce: s.viewNonce + 1 })),
   setRealSizes: (realSizes) => set({ realSizes }),
   setTuningOrbit: (tuningOrbit) => set({ tuningOrbit }),
   setHoldingZone: (holdingZone) => set({ holdingZone }),
@@ -112,7 +125,10 @@ export const useUi = create<UiState>()((set) => ({
   setMoon: (moon) => set({ moon }),
   setFalling: (falling) => set({ falling }),
   setSpectacle: (spectacle) => set({ spectacle }),
-  setPhoto: (photo) => set(photo ? { photo, spectacle: false, throwing: false } : { photo }),
+  setPhoto: (photo) => set(photo ? { photo, spectacle: false, throwing: false, sculpting: false } : { photo }),
+  setSculpting: (sculpting) => set((s) => ({ view: 'planet', night: false, moon: null, throwing: false, photo: false, sculpting, viewNonce: s.viewNonce + 1 })),
+  setTool: (tool) => set({ tool }),
+  setBrush: (brush) => set({ brush }),
   setThrowing: (throwing) => set({ throwing }),
   setVisitor: (visitor) => set({ visitor }),
   setInsets: (insets) =>

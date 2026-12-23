@@ -4,6 +4,7 @@ import { Hud } from '../components/game/Hud';
 import { Intro } from '../components/game/Intro';
 import { MissionComplete } from '../components/game/MissionComplete';
 import { PlanetLabels } from '../components/game/PlanetLabels';
+import { Sculptor } from '../components/game/Sculptor';
 import { Viewfinder } from '../components/game/Viewfinder';
 import { VisitorGlint } from '../components/game/Visitors';
 import { ZoneHandle } from '../components/game/ZoneHandle';
@@ -16,6 +17,7 @@ export function App({ returning }: { returning: boolean }) {
   useGameDirector();
   const dialog = useUi((s) => s.dialog);
   const photo = useUi((s) => s.photo);
+  const sculpting = useUi((s) => s.sculpting);
   const [lost, setLost] = useState(false);
   const cinematic = dialog === 'intro' || dialog === 'complete';
 
@@ -30,6 +32,7 @@ export function App({ returning }: { returning: boolean }) {
       {!cinematic && <Hud />}
       {!cinematic && <VisitorGlint />}
       {photo && <Viewfinder />}
+      {sculpting && <Sculptor />}
       {dialog === 'intro' && <Intro returning={returning} />}
       {dialog === 'complete' && <MissionComplete />}
       <Dialogs />

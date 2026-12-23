@@ -4,12 +4,13 @@ import { BELT_LIMITS, MAX_BELTS, createBelt } from '../simulation/belts';
 import {
   LAND_INFO, LIMITS, MAX_MOONS, MAX_NAME, MAX_SHUFFLES, MAX_WORLDS, NATURAL_LAND, TYPE_INFO, createPlanet,
 } from '../simulation/planetFactory';
+import { BRUSH_LIMITS, MAX_PATH, MAX_POINTS, TOOLS } from '../simulation/sculpt';
 import { NOTES_PER_LAP, TUNE_RANGE, VOICES } from '../simulation/music';
 import { MAX_BANDS } from '../simulation/rings';
 import { STAR_INFO, createStar, heatStar, resizeStar, type Star, type StarType } from '../simulation/stars';
 import { STARTER_TYPES, type MissionSnapshot } from '../store/missionStore';
 import { SPEEDS, type UniverseSnapshot } from '../store/universeStore';
-import type { AsteroidBelt, LandKind, Landscape, MoonLook, Planet, PlanetType, RingBand, Voice } from '../types/planet';
+import type { AsteroidBelt, LandKind, Landscape, MoonLook, Planet, PlanetType, RingBand, SculptTool, Stroke, Voice } from '../types/planet';
 import { clamp } from '../utils/math';
 
 export const SAVE_FORMAT = 'little-cosmos';
@@ -60,6 +61,26 @@ const tune = (v: unknown): number[] | null =>
   Array.isArray(v) && v.length === NOTES_PER_LAP && v.every((n) => typeof n === 'number' && Number.isFinite(n))
     ? v.map((n: number) => Math.round(clamp(n, ...TUNE_RANGE))) : null;
 
+/** Strokes that make no sense are left out, and the rest of the land stays as it was shaped. */
+const strokes = (v: unknown): { shaped?: Stroke[] } => {
+  const shaped: Stroke[] = [];
+  let room = MAX_POINTS;
+  for (const s of Array.isArray(v) ? v.slice(0, MAX_POINTS) : []) {
+    if (!isObj(s) || typeof s.tool !== 'string' || !Object.hasOwn(TOOLS, s.tool) || !Array.isArray(s.path)) continue;
+    const path: number[] = [];
+    for (let i = 0; i + 2 < Math.min(s.path.length, MAX_PATH * 3) && room > 0; i += 3) {
+      const at = s.path.slice(i, i + 3) as unknown[];
+      if (!at.every((n): n is number => typeof n === 'number' && Number.isFinite(n))) continue;
+      const long = Math.hypot(...at);
+      if (long < 0.5 || long > 2) continue; // a direction is always about 1 long
+      path.push(...at);
+      room--;
+    }
+    if (path.length) shaped.push({ tool: s.tool as SculptTool, size: num(s.size, 0.24, BRUSH_LIMITS), path });
+  }
+  return shaped.length ? { shaped } : {};
+};
+
 const landscape = (v: unknown): Landscape => {
   if (!isObj(v)) return NATURAL_LAND;
   return {
@@ -67,6 +88,7 @@ const landscape = (v: unknown): Landscape => {
     height: num(v.height, NATURAL_LAND.height, LIMITS.landHeight),
     detail: num(v.detail, NATURAL_LAND.detail, LIMITS.landDetail),
     shuffle: Math.round(num(v.shuffle, 0, [0, MAX_SHUFFLES])),
+    ...strokes(v.shaped),
   };
 };
 

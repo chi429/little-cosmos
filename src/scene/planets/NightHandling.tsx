@@ -12,6 +12,7 @@ import { FIRST_LIGHT } from '../../simulation/terraforming';
 import { wrecks } from '../../simulation/wreck';
 import { useUi } from '../../store/uiStore';
 import { useUniverse } from '../../store/universeStore';
+import { intoWorld, ontoLand, placeUnder } from './touch';
 
 /** Seconds a world has to be watched, with nothing else going on, before a moment it saved up plays. */
 const SETTLE = 0.9;
@@ -20,7 +21,7 @@ const SETTLE = 0.9;
 function watched() {
   const ui = useUi.getState();
   const { selectedId, planets } = useUniverse.getState();
-  if (ui.view !== 'planet' || ui.spectacle || ui.photo || ui.dialog || !selectedId) return null;
+  if (ui.view !== 'planet' || ui.spectacle || ui.photo || ui.sculpting || ui.dialog || !selectedId) return null;
   const planet = planets.find((p) => p.id === selectedId);
   const body = runtime.bodies.get(selectedId);
   return planet && body && planet.life > 0 ? { planet, body } : null;
@@ -33,7 +34,7 @@ export function NightHandling() {
   const settled = useRef(0);
   const coast = useRef({ checked: 0, tried: '' });
   const scratch = useMemo(
-    () => ({ ray: new THREE.Raycaster(), ndc: new THREE.Vector2(), o: new THREE.Vector3(), d: new THREE.Vector3(), q: new THREE.Quaternion(), e: new THREE.Euler(), sun: new THREE.Vector3() }),
+    () => ({ o: new THREE.Vector3(), sun: new THREE.Vector3() }),
     [],
   );
 
@@ -102,27 +103,13 @@ export function NightHandling() {
 
     const p = pointer.current;
     if (!now || !p || moonMotion.pulling) return seaGlow.lift();
-    const { ray, ndc, o, d, q, e, sun } = scratch;
+    const { o, sun } = scratch;
     const { planet, body: b } = now;
-    const box = gl.domElement.getBoundingClientRect();
-    ndc.set(((p.x - box.left) / box.width) * 2 - 1, -((p.y - box.top) / box.height) * 2 + 1);
-    ray.setFromCamera(ndc, camera);
-    // Into the world's own space, where even a flattened world is a ball of size 1.
-    q.setFromEuler(e.set(b.lean, 0, b.roll)).invert();
-    const flat = 1 - planet.flattening;
-    o.copy(ray.ray.origin).sub(sun.set(b.x, b.y, b.z)).divideScalar(b.radius).applyQuaternion(q);
-    d.copy(ray.ray.direction).applyQuaternion(q);
-    o.y /= flat;
-    d.y /= flat;
-    const a = d.dot(d);
-    const half = o.dot(d);
-    const inside = half * half - a * (o.dot(o) - 1);
-    if (inside < 0) return seaGlow.lift();
-    o.addScaledVector(d, (-half - Math.sqrt(inside)) / a).normalize();
+    if (!placeUnder(b, planet.flattening, p.x, p.y, camera, gl.domElement, o)) return seaGlow.lift();
     // By day the glow is far too faint to see.
-    sun.set(-b.x, 0, -b.z).normalize().applyQuaternion(q);
+    intoWorld(b, sun.set(-b.x, 0, -b.z).normalize());
     const dark = o.dot(sun) < -0.04;
-    o.applyAxisAngle(THREE.Object3D.DEFAULT_UP, -b.spin);
+    ontoLand(b, o);
     const spot = dark ? grounds.get(planet.id)?.()?.(o) : null;
     if (!spot || spot.above > 0.004 || spot.icy) return seaGlow.lift();
     const drawn = seaGlow.stir(planet.id, o);

@@ -147,6 +147,7 @@ function HelpDialog() {
     ['Shape it', 'Every change shows straight away, even while time is paused. Tilt a world, squash it, raise mountains on it, or send it out to the very edge of the star’s pull.'],
     ['Compare real sizes', 'Tap the ruler to line your worlds up side by side at their true sizes, next to the star. Tap In orbit to see them go round it at those sizes. The cross puts everything back.'],
     ['Change the star', 'Tap the star to swap it for a red dwarf, a blue giant or even a pulsar. Hotter stars push the warm zone outwards.'],
+    ['Shape the land', 'On a solid world, choose Shape it by hand under Landscape. Tap or draw to raise mountains and volcanoes, leave craters or dig seas. Drag the sky, or use two fingers, to turn the world.'],
     ['Move the warm zone', 'Show it with the sun button, then drag its handle in or out. The star heats up or cools down to match. The star’s settings have a slider for it too.'],
     ['Add a belt', 'Rocks circle the star between your worlds, and make way for any world that comes close.'],
     ['Bring it to life', 'Find a mild orbit, add water, then seed life. Too cold? Thicker air holds in warmth.'],

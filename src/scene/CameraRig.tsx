@@ -161,7 +161,7 @@ export function CameraRig() {
   const start = (seconds: number) => {
     const c = controls.current;
     if (!c) return;
-    const { view, night, moon, spectacle, photo, realSizes } = useUi.getState();
+    const { view, night, moon, spectacle, photo, realSizes, sculpting } = useUi.getState();
     const lighting = spectacle && firstLights.current !== null;
     const crossing = (spectacle && eclipses.current !== null) || (photo && eclipses.lined);
     const shaded = (eclipses.lined && eclipses.lingering) || (eclipses.placed.helped && !eclipses.placed.shown && eclipses.placed.ago < 0.5);
@@ -200,7 +200,7 @@ export function CameraRig() {
       // Fill most of the space the interface leaves, whatever its shape.
       const i = covered();
       const free = Math.max(130, Math.min(size.width - i.left - i.right, size.height - i.top - i.bottom));
-      let span = lighting ? 0.86 : crossing ? ECLIPSE_VIEW.span : planet?.rings ? 2.15 * ringScale(planet) : 1.16;
+      let span = lighting ? 0.86 : crossing ? ECLIPSE_VIEW.span : sculpting ? 0.98 : planet?.rings ? 2.15 * ringScale(planet) : 1.16;
       if (planet && moon !== null && moon < planet.moons)
         span = Math.max(span, moonOrbit(planet, moon) + moonLook(planet, moon).size);
       // Every moon has to be in reach of a hand.
