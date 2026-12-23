@@ -7,14 +7,16 @@ export const sharedUniforms = {
   uEncode: { value: 0 },
   /** 1 when drawing straight to the screen, where blending is not linear. */
   uDirect: { value: 0 },
+  /** Tint of the star's light on the worlds; white under a yellow star. */
+  uSun: { value: new THREE.Color(1, 1, 1) },
   /** Device pixels per CSS pixel. */
   uPixel: { value: 1 },
 };
 
 /** Scene layer for things that belong in a world's portrait. */
 export const PORTRAIT_LAYER = 1;
-export const STAR_RADIUS = 2.15;
 
+export const sphereFine = new THREE.SphereGeometry(1, 320, 200);
 export const sphereHigh = new THREE.SphereGeometry(1, 128, 96);
 export const sphereLow = new THREE.SphereGeometry(1, 56, 40);
 export const quad = new THREE.PlaneGeometry(1, 1);

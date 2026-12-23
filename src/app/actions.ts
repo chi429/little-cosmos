@@ -8,7 +8,8 @@ import { runtime } from '../simulation/runtime';
 import { canAddWater, canSeedLife, canThickenAir } from '../simulation/terraforming';
 import { useMissions } from '../store/missionStore';
 import { useUi } from '../store/uiStore';
-import { useUniverse } from '../store/universeStore';
+import { currentWarmth, useUniverse } from '../store/universeStore';
+import { createStar, type StarType } from '../simulation/stars';
 import type { PlanetType } from '../types/planet';
 
 const planet = (id: string | null) => useUniverse.getState().planets.find((p) => p.id === id);
@@ -46,6 +47,13 @@ export function removeAsteroidBelt(id: string) {
   sound.remove();
 }
 
+export function changeStar(type: StarType) {
+  const u = useUniverse.getState();
+  if (u.star.type === type) return;
+  u.setStar(createStar(type));
+  sound.create();
+}
+
 export function closeInspector() {
   useUniverse.getState().select(null);
   useUi.getState().setView('system');
@@ -53,7 +61,7 @@ export function closeInspector() {
 
 export function addWaterTo(id: string) {
   const p = planet(id);
-  if (!p || !canAddWater(p).ok) return;
+  if (!p || !canAddWater(p, currentWarmth()).ok) return;
   useUniverse.getState().addWater(id);
   useUi.getState().pulse({ kind: 'water', planetId: id });
   focusPlanet(id);
@@ -62,7 +70,7 @@ export function addWaterTo(id: string) {
 
 export function thickenAirOn(id: string) {
   const p = planet(id);
-  if (!p || !canThickenAir(p).ok) return;
+  if (!p || !canThickenAir(p, currentWarmth()).ok) return;
   useUniverse.getState().thickenAir(id);
   useUi.getState().pulse({ kind: 'air', planetId: id });
   focusPlanet(id);
@@ -71,7 +79,7 @@ export function thickenAirOn(id: string) {
 
 export function seedLifeOn(id: string) {
   const p = planet(id);
-  if (!p || !canSeedLife(p).ok) return;
+  if (!p || !canSeedLife(p, currentWarmth()).ok) return;
   useUniverse.getState().seedLife(id);
   useUi.getState().pulse({ kind: 'life', planetId: id });
   focusPlanet(id);
@@ -89,7 +97,7 @@ export function runMissionAction(kind: MissionAction) {
   const { missionId, planetId } = useMissions.getState().progress;
   switch (kind) {
     case 'create-world': {
-      const id = useUniverse.getState().addWorld(MISSIONS[missionId]!.createWorld());
+      const id = useUniverse.getState().addWorld(MISSIONS[missionId]!.createWorld(currentWarmth()));
       if (!id) return void isFull();
       useMissions.getState().assignPlanet(id);
       useUi.getState().pulse({ kind: 'create', planetId: id });

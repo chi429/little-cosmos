@@ -1,18 +1,21 @@
 import { Plus, Sprout } from 'lucide-react';
 import { useEffect, useRef } from 'react';
-import { focusBelt, focusPlanet } from '../../hooks/useFocusPlanet';
+import { focusBelt, focusPlanet, focusStar } from '../../hooks/useFocusPlanet';
 import { MAX_BELTS } from '../../simulation/belts';
 import { MAX_PLANETS, TYPE_INFO } from '../../simulation/planetFactory';
+import { STAR_INFO } from '../../simulation/stars';
 import { useMissionStep } from '../../hooks/useMissionStep';
 import { useUi } from '../../store/uiStore';
 import { useUniverse } from '../../store/universeStore';
 import { PlanetPortrait } from '../ui/PlanetPortrait';
 import { BeltGlyph } from './BeltInspector';
+import { StarGlyph } from './StarInspector';
 
 export function PlanetNavigator({ compact }: { compact?: boolean }) {
   const planets = useUniverse((s) => s.planets);
   const belts = useUniverse((s) => s.belts);
-  const selectedId = useUniverse((s) => s.selectedId ?? s.selectedBeltId);
+  const star = useUniverse((s) => s.star);
+  const selectedId = useUniverse((s) => (s.starSelected ? 'star' : (s.selectedId ?? s.selectedBeltId)));
   const open = useUi((s) => s.open);
   const { step, planetId, status } = useMissionStep();
   const list = useRef<HTMLUListElement>(null);
@@ -25,6 +28,21 @@ export function PlanetNavigator({ compact }: { compact?: boolean }) {
   return (
     <nav aria-label="Planets" className="flex min-w-0 items-stretch">
       <ul ref={list} className="no-bar flex min-w-0 touch-pan-x overflow-x-auto overscroll-x-contain p-1.5">
+        <li data-id="star">
+          <button
+            type="button"
+            aria-pressed={selectedId === 'star'}
+            aria-label={`Select the star, ${STAR_INFO[star.type].label}`}
+            onClick={focusStar}
+            className={`flex items-center rounded-xl transition-colors ${compact ? 'w-[70px] flex-col px-1 py-1.5' : 'gap-2 py-1 pr-3.5 pl-1.5'} ${selectedId === 'star' ? 'bg-raised-2' : 'hover:bg-raised'}`}
+          >
+            <StarGlyph star={star} className={compact ? 'size-11' : 'size-13'} />
+            <span className={compact ? 'text-[13px]' : 'text-left'}>
+              <span className={compact ? '' : 'block leading-tight'}>Star</span>
+              {!compact && <span className="block text-[13px] leading-tight whitespace-nowrap text-soft">{STAR_INFO[star.type].label}</span>}
+            </span>
+          </button>
+        </li>
         {planets.map((p) => {
           const selected = p.id === selectedId;
           const guided = status === 'active' && step?.id === 'select' && planetId === p.id;

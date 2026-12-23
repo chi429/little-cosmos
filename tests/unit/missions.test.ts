@@ -3,16 +3,17 @@ import { MISSIONS, nextMission } from '../../src/missions/catalog';
 import { FRONTIER } from '../../src/missions/frozenFrontier';
 import { currentStepIndex } from '../../src/missions/missionEngine';
 import { surfaceTemperature } from '../../src/simulation/habitability';
-import { createEira, createNova } from '../../src/simulation/planetFactory';
+import { DISTANCE_SCALE, createEira, createNova } from '../../src/simulation/planetFactory';
 import { initialMissions, useMissions } from '../../src/store/missionStore';
-import { initialUniverse, useUniverse } from '../../src/store/universeStore';
+import { STAR_INFO, createStar, type StarType } from '../../src/simulation/stars';
+import { currentWarmth, initialUniverse, useUniverse } from '../../src/store/universeStore';
 
 const u = () => useUniverse.getState();
 const m = () => useMissions.getState();
-const evaluate = () => m().evaluate(u().planets, u().selectedId, true);
+const evaluate = () => m().evaluate(u().planets, u().selectedId, true, currentWarmth());
 const step = () => {
   const def = MISSIONS[m().progress.missionId]!;
-  return def.steps[currentStepIndex(def, { planets: u().planets, selectedId: u().selectedId, progress: m().progress })]?.id;
+  return def.steps[currentStepIndex(def, { planets: u().planets, selectedId: u().selectedId, progress: m().progress, warmth: currentWarmth() })]?.id;
 };
 const wait = (seconds: number) => {
   for (let t = 0; t < seconds; t += 0.1) {
@@ -158,6 +159,47 @@ describe('The Frozen Frontier', () => {
     m().start('frozen-frontier');
     expect(m().progress.planetId).toBe(id);
     expect(step()).toBe('round');
+  });
+});
+
+describe.each(Object.keys(STAR_INFO) as StarType[])('both missions under a %s', (type) => {
+  it.each(STAR_INFO[type].size)('can be finished at %d times the size of the Sun', (size) => {
+    u().setStar({ ...createStar(type), size });
+    const warmth = currentWarmth();
+    const begin = (id: string) => {
+      m().start(id);
+      const world = u().addWorld(MISSIONS[id]!.createWorld(warmth))!;
+      m().assignPlanet(world);
+      u().select(world);
+      evaluate();
+      return world;
+    };
+    const nova = begin('first-life');
+    u().updatePlanet(nova, { distance: 1.15 * warmth });
+    evaluate();
+    expect(step()).toBe('water');
+    u().addWater(nova);
+    wait(12);
+    u().seedLife(nova);
+    wait(40);
+    expect(m().completed).toContain('first-life');
+
+    const eira = begin('frozen-frontier');
+    const { steps } = MISSIONS['frozen-frontier']!;
+    const ctx = { planets: u().planets, selectedId: eira, progress: m().progress, warmth };
+    const [near, far] = steps.find((s) => s.id === 'orbit')!.target!(ctx);
+    // The goal is somewhere the slider can reach, and wide enough to hit.
+    const hits = Array.from({ length: DISTANCE_SCALE.steps + 1 }, (_, i) => DISTANCE_SCALE.fromStep(i)).filter((d) => d >= near && d <= far);
+    expect(hits.length).toBeGreaterThan(3);
+    u().updatePlanet(eira, { distance: hits[Math.floor(hits.length / 2)]!, eccentricity: 0.05 });
+    evaluate();
+    expect(step()).toBe('thaw');
+    u().thickenAir(eira);
+    wait(17);
+    expect(step()).toBe('life');
+    u().seedLife(eira);
+    wait(40);
+    expect(m().completed).toContain('frozen-frontier');
   });
 });
 

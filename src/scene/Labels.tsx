@@ -3,7 +3,6 @@ import { useMemo } from 'react';
 import * as THREE from 'three';
 import { ringScale } from '../simulation/planetFactory';
 import { useUniverse } from '../store/universeStore';
-import { STAR_RADIUS } from './shared';
 import { runtime } from '../simulation/runtime';
 
 /** Label elements live in the page; the scene only moves them. */
@@ -15,7 +14,7 @@ export function LabelProjector() {
   useFrame(({ camera, size }) => {
     const { planets } = useUniverse.getState();
     const tan = Math.tan(((camera as THREE.PerspectiveCamera).fov * Math.PI) / 360);
-    const starPx = (STAR_RADIUS / camera.position.length() / tan) * size.height * 0.5;
+    const starPx = (runtime.starRadius / camera.position.length() / tan) * size.height * 0.5;
     star.set(0, 0, 0).project(camera);
     const sx = (star.x * 0.5 + 0.5) * size.width;
     const sy = (-star.y * 0.5 + 0.5) * size.height;

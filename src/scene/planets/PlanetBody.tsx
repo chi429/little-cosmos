@@ -3,14 +3,16 @@ import { memo, useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFocusPlanet } from '../../hooks/useFocusPlanet';
 import { RING_FRAGMENT, RING_VERTEX } from '../../shaders/planet';
-import { isGiant, ringOuter } from '../../simulation/planetFactory';
+import { CORONA_VERTEX, GLINT_FRAGMENT } from '../../shaders/space';
+import { isGiant, landSeed, ringOuter } from '../../simulation/planetFactory';
 import { runtime } from '../../simulation/runtime';
 import { useIsLowQuality } from '../../store/settingsStore';
+import { currentWarmth } from '../../store/universeStore';
 import type { Planet } from '../../types/planet';
-import { clamp, easeOutBack } from '../../utils/math';
+import { clamp, easeOutBack, smoothstep } from '../../utils/math';
 import { Atmosphere } from '../atmosphere/Atmosphere';
 import { bakeCubemap } from '../bakeCubemap';
-import { PORTRAIT_LAYER, sphereHigh, sphereLow } from '../shared';
+import { PORTRAIT_LAYER, quad, sphereFine, sphereHigh, sphereLow } from '../shared';
 import { Axis } from './Axis';
 import { subjects } from './portraits';
 import { createSurfaceMaterial, createSurfaceUniforms, easeAppearance } from './appearance';
@@ -29,6 +31,7 @@ export const PlanetBody = memo(function PlanetBody({ planet, order }: { planet: 
   const spin = useRef<THREE.Mesh>(null);
   const ring = useRef<THREE.Mesh>(null);
   const hit = useRef<THREE.Mesh>(null);
+  const glint = useRef<THREE.Mesh>(null);
   const age = useRef(-order * 0.14);
   const latest = useRef(planet);
   latest.current = planet;
@@ -37,8 +40,8 @@ export const PlanetBody = memo(function PlanetBody({ planet, order }: { planet: 
   const { id, seed } = planet;
 
   // The shader family is the only thing that needs a new material.
-  const { uniforms, material, ringMaterial } = useMemo(() => {
-    const u = createSurfaceUniforms(latest.current);
+  const { uniforms, material, ringMaterial, glintMaterial } = useMemo(() => {
+    const u = createSurfaceUniforms(latest.current, currentWarmth());
     return {
       uniforms: u,
       material: createSurfaceMaterial(latest.current, u),
@@ -50,6 +53,13 @@ export const PlanetBody = memo(function PlanetBody({ planet, order }: { planet: 
         depthWrite: false,
         side: THREE.DoubleSide,
       }),
+      glintMaterial: new THREE.ShaderMaterial({
+        vertexShader: CORONA_VERTEX,
+        fragmentShader: GLINT_FRAGMENT,
+        uniforms: { uColor: u.uColor, uSize: { value: 1 }, uGlint: { value: 0 } },
+        transparent: true,
+        depthWrite: false,
+      }),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isGas, seed]);
@@ -57,13 +67,34 @@ export const PlanetBody = memo(function PlanetBody({ planet, order }: { planet: 
   useEffect(() => () => {
     material.dispose();
     ringMaterial.dispose();
-  }, [material, ringMaterial]);
+    glintMaterial.dispose();
+  }, [material, ringMaterial, glintMaterial]);
 
+  const { kind, detail } = planet.land;
+  const terrain = landSeed(planet);
+  const baked = useRef<THREE.WebGLCubeRenderTarget | null>(null);
+  const shown = useRef(kind);
   useEffect(() => {
-    const map = bakeCubemap(gl, isGas ? 'gas' : 'solid', seed, low ? 256 : 512);
-    uniforms.uMap.value = map.texture;
-    return () => map.dispose();
-  }, [gl, isGas, seed, low, uniforms]);
+    const bake = () => {
+      const next = isGas ? bakeCubemap(gl, 'gas', seed, low ? 256 : 512)
+        : bakeCubemap(gl, 'solid', terrain, low ? 256 : 512, { kind, detail });
+      uniforms.uMap.value = next.texture;
+      baked.current?.dispose();
+      baked.current = next;
+      shown.current = kind;
+    };
+    if (!uniforms.uMap.value || !baked.current) return bake();
+    // Wait for a pause while a slider is moving, then let the new land rise into place.
+    const t = setTimeout(() => {
+      bake();
+      uniforms.uHeight.value *= 0.3;
+    }, 60);
+    return () => clearTimeout(t);
+  }, [gl, isGas, seed, terrain, kind, detail, low, uniforms]);
+  useEffect(() => () => {
+    baked.current?.dispose();
+    baked.current = null;
+  }, []);
 
   useEffect(() => {
     subjects.set(id, position.current!);
@@ -82,7 +113,11 @@ export const PlanetBody = memo(function PlanetBody({ planet, order }: { planet: 
     tilt.current.rotation.set(b.lean, 0, b.roll);
     spin.current.rotation.y = b.spin;
 
-    easeAppearance(uniforms, latest.current, dt);
+    easeAppearance(uniforms, latest.current, dt, currentWarmth(), shown.current);
+    spin.current.scale.y = uniforms.uFlat.value;
+    // Raised land needs a finer ball to stand out from.
+    const raised = uniforms.uLift.value > 0.001 && !isGas;
+    spin.current.geometry = low ? (raised ? sphereHigh : sphereLow) : raised ? sphereFine : sphereHigh;
     uniforms.uCenter.value.set(b.x, 0, b.z);
     uniforms.uRadius.value = r;
     uniforms.uPole.value.set(0, 1, 0).applyEuler(tilt.current.rotation);
@@ -94,6 +129,15 @@ export const PlanetBody = memo(function PlanetBody({ planet, order }: { planet: 
     const fov = (state.camera as THREE.PerspectiveCamera).fov;
     const perPixel = (2 * distance * Math.tan((fov * Math.PI) / 360)) / state.size.height;
     hit.current.scale.setScalar(Math.max(b.radius * 1.12, perPixel * 24));
+    // Below a few pixels, a point of light keeps them from vanishing.
+    if (glint.current) {
+      const lit = smoothstep(3.2, 1.6, r / perPixel) * clamp(age.current, 0, 1);
+      glint.current.visible = lit > 0.01;
+      // Just in front of the world, which would otherwise cover it.
+      glint.current.position.copy(state.camera.position).sub(position.current.position).setLength(r * 1.5);
+      glintMaterial.uniforms.uGlint!.value = lit;
+      glintMaterial.uniforms.uSize!.value = perPixel * 13;
+    }
   });
 
   return (
@@ -104,6 +148,7 @@ export const PlanetBody = memo(function PlanetBody({ planet, order }: { planet: 
         <Atmosphere planet={planet} surface={uniforms} />
         <Axis planetId={id} />
       </group>
+      <mesh ref={glint} geometry={quad} material={glintMaterial} visible={false} frustumCulled={false} raycast={() => null} />
       <mesh
         ref={hit}
         geometry={sphereLow}

@@ -1,6 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { LIMITS } from '../../src/simulation/planetFactory';
-import { toLogStep } from '../../src/utils/math';
+import { DISTANCE_SCALE } from '../../src/simulation/planetFactory';
 
 /** Fails the test on any page error or console error. */
 export function watchErrors(page: Page) {
@@ -24,7 +23,7 @@ export const slide = (page: Page, name: string, value: number) =>
 
 /** Distance sliders are logarithmic, so they move in steps rather than AU. */
 export const slideDistance = (page: Page, au: number, name = 'Orbital distance') =>
-  slide(page, name, toLogStep(au, LIMITS.distance));
+  slide(page, name, DISTANCE_SCALE.toStep(au));
 
 /** Where a world is on screen right now. */
 export const locate = (page: Page, name: string) =>
@@ -42,3 +41,12 @@ export async function noOverflow(page: Page) {
   expect(over).toEqual({ doc: expect.any(Number), outside: [] });
   expect(over.doc).toBeLessThanOrEqual(0);
 }
+
+/** Controls too small for a finger. The inspector's wide drag handle is checked by dragging it. */
+export const smallControls = (page: Page) =>
+  page.evaluate(() =>
+    [...document.querySelectorAll('button, select, input[type=range]')]
+      .filter((el) => (el as HTMLElement).checkVisibility({ visibilityProperty: true }))
+      .map((el) => ({ name: el.getAttribute('aria-label') ?? el.textContent ?? '', r: el.getBoundingClientRect() }))
+      .filter(({ name, r }) => !name.includes('inspector') && r.height > 0 && (r.height < 43.5 || r.width < 43.5))
+      .map(({ name, r }) => `${name} ${r.width.toFixed(0)}×${r.height.toFixed(0)}`));

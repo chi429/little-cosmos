@@ -1,13 +1,15 @@
 import { LIFE_MIN_C, isTemperate, surfaceTemperature } from '../simulation/habitability';
 import { createEira } from '../simulation/planetFactory';
 import { AIR_TARGET, canSeedLife, canThickenAir } from '../simulation/terraforming';
-import { missionPlanet, type MissionDefinition } from './missionEngine';
+import { formatAu } from '../utils/math';
+import { missionPlanet, type MissionContext, type MissionDefinition } from './missionEngine';
 
 /**
- * Just past the warm zone, in AU. Too cold for a thin sky, but close enough
- * that thick air alone can bring it above freezing.
+ * Just past the warm zone, in AU, around a yellow star. Too cold for a thin
+ * sky, but close enough that thick air alone can bring it above freezing.
  */
 export const FRONTIER = [1.45, 1.65] as const;
+const frontier = ({ warmth }: Pick<MissionContext, 'warmth'>) => [FRONTIER[0] * warmth, FRONTIER[1] * warmth] as const;
 const ROUND_ORBIT = 0.1;
 const LIFE_GOAL = 0.8;
 
@@ -40,19 +42,21 @@ export const frozenFrontier: MissionDefinition = {
     {
       id: 'orbit',
       label: 'Reach the frontier',
-      objective: `Move Eira to between ${FRONTIER[0]} and ${FRONTIER[1]} AU.`,
+      objective: (ctx) => `Move Eira to between ${frontier(ctx).map(formatAu).join(' and ')} AU.`,
       hint: (ctx) => {
         const d = missionPlanet(ctx)?.distance ?? 0;
-        if (d > FRONTIER[1]) return 'Too far out for any warmth to last. Drag orbital distance inwards.';
-        if (d < FRONTIER[0]) return 'Too close. The frontier lies just outside the warm zone.';
+        const [near, far] = frontier(ctx);
+        if (d > far) return 'Too far out for any warmth to last. Drag orbital distance inwards.';
+        if (d < near) return 'Too close. The frontier lies just outside the warm zone.';
         return 'Right on the edge.';
       },
       isComplete: (ctx) => {
         const d = missionPlanet(ctx)?.distance ?? 0;
-        return d >= FRONTIER[0] && d <= FRONTIER[1];
+        const [near, far] = frontier(ctx);
+        return d >= near && d <= far;
       },
       highlight: 'distance',
-      target: FRONTIER,
+      target: frontier,
     },
     {
       id: 'round',
@@ -61,7 +65,7 @@ export const frozenFrontier: MissionDefinition = {
       hint: () => 'A stretched orbit means long, deep winters. Bring eccentricity below 0.10.',
       isComplete: (ctx) => (missionPlanet(ctx)?.eccentricity ?? 1) <= ROUND_ORBIT,
       highlight: 'eccentricity',
-      target: [0, ROUND_ORBIT],
+      target: () => [0, ROUND_ORBIT],
     },
     {
       id: 'thaw',
@@ -70,21 +74,21 @@ export const frozenFrontier: MissionDefinition = {
       hint: (ctx) => {
         const eira = missionPlanet(ctx);
         if (!eira) return '';
-        if (eira.airTarget > eira.atmosphere) return `${Math.round(surfaceTemperature(eira))}°C and rising. The ice is starting to crack.`;
-        const air = canThickenAir(eira);
+        if (eira.airTarget > eira.atmosphere) return `${Math.round(surfaceTemperature(eira, ctx.warmth))}°C and rising. The ice is starting to crack.`;
+        const air = canThickenAir(eira, ctx.warmth);
         return air.ok ? 'Thicker air holds in warmth, like a blanket.' : air.reason;
       },
       progress: (ctx) => {
         const eira = missionPlanet(ctx);
         if (!eira || eira.airTarget <= eira.atmosphere) return 0;
         // Measured against the air it would take at this distance.
-        const cold = surfaceTemperature({ ...eira, atmosphere: 0 });
-        const full = surfaceTemperature({ ...eira, atmosphere: AIR_TARGET });
+        const cold = surfaceTemperature({ ...eira, atmosphere: 0 }, ctx.warmth);
+        const full = surfaceTemperature({ ...eira, atmosphere: AIR_TARGET }, ctx.warmth);
         return Math.min(1, eira.atmosphere / (((LIFE_MIN_C - cold) / (full - cold)) * AIR_TARGET));
       },
       isComplete: (ctx) => {
         const eira = missionPlanet(ctx);
-        return !!eira && isTemperate(surfaceTemperature(eira));
+        return !!eira && isTemperate(surfaceTemperature(eira, ctx.warmth));
       },
       action: { kind: 'thicken-air', label: 'Thicken air' },
       highlight: 'terraform',
@@ -97,7 +101,7 @@ export const frozenFrontier: MissionDefinition = {
         const eira = missionPlanet(ctx);
         if (!eira) return '';
         if (eira.lifeSeeded) return 'Life is following the meltwater. Watch the poles as it spreads.';
-        const life = canSeedLife(eira);
+        const life = canSeedLife(eira, ctx.warmth);
         return life.ok ? 'Open water at last. Something could live here.' : life.reason;
       },
       progress: (ctx) => Math.min(1, (missionPlanet(ctx)?.life ?? 0) / LIFE_GOAL),

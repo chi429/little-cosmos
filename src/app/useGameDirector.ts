@@ -7,7 +7,7 @@ import { runtime } from '../simulation/runtime';
 import { useMissions } from '../store/missionStore';
 import { useSettings } from '../store/settingsStore';
 import { useUi } from '../store/uiStore';
-import { useUniverse } from '../store/universeStore';
+import { currentWarmth, useUniverse } from '../store/universeStore';
 
 /** Often enough that closing the browser at any moment loses next to nothing. */
 const AUTOSAVE_MS = 1000;
@@ -19,7 +19,7 @@ export function useGameDirector() {
       const { planets, selectedId, mode } = useUniverse.getState();
       const { completedMission, achievements } = useMissions
         .getState()
-        .evaluate(planets, selectedId, mode === 'discovery');
+        .evaluate(planets, selectedId, mode === 'discovery', currentWarmth());
       for (const id of achievements) {
         const a = ACHIEVEMENTS.find((x) => x.id === id);
         if (a) useUi.getState().toast(a.title, a.description);

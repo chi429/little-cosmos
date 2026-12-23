@@ -7,22 +7,22 @@ vV=normalize(cameraPosition-w.xyz);gl_Position=projectionMatrix*viewMatrix*w;}
 `;
 export const STAR_FRAGMENT = /* glsl */ `
 precision highp float;
-varying vec3 vObj;varying vec3 vN;varying vec3 vV;uniform float uTime;
+varying vec3 vObj;varying vec3 vN;varying vec3 vV;uniform float uTime,uSpots,uGrain;uniform vec3 cool,mid,hot,rim;
 ${NOISE}
 void main(){
-  vec3 d=normalize(vObj);float t=uTime*.045;
+  vec3 d=normalize(vObj)*uGrain;float t=uTime*.045;
   vec3 w=vec3(fbm(d*2.+t,3),fbm(d*2.-t+9.,3),fbm(d*2.+t*.7-9.,3));
   float cells=1.-abs(snoise(d*7.+w*1.6+vec3(0.,t*2.,0.)));
   float fine=1.-abs(snoise(d*17.+w*3.-t*3.));
   float big=fbm(d*2.4+w+t,4);
   float heat=.42+.34*cells*cells+.16*fine+.55*big;
   float spot=smoothstep(.30,.52,fbm(d*1.7+w*.5-t*.5+30.,3));
-  heat-=spot*.42;
+  heat-=spot*uSpots;
   float mu=max(dot(normalize(vN),normalize(vV)),0.);
-  vec3 c=mix(vec3(1.7,.34,.03),vec3(3.6,1.45,.20),smoothstep(.12,.55,heat));
-  c=mix(c,vec3(6.2,3.7,1.15),smoothstep(.5,1.05,heat));
+  vec3 c=mix(cool,mid,smoothstep(.12,.55,heat));
+  c=mix(c,hot,smoothstep(.5,1.05,heat));
   c*=mix(.62,1.12,pow(mu,.6));
-  c+=vec3(1.5,.5,.12)*pow(1.-mu,3.5)*1.1;
+  c+=rim*pow(1.-mu,3.5)*1.1;
   gl_FragColor=vec4(c,1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -35,7 +35,7 @@ vec4 mv=viewMatrix*modelMatrix*vec4(0.,0.,0.,1.);mv.xy+=position.xy*uSize;gl_Pos
 `;
 export const CORONA_FRAGMENT = /* glsl */ `
 precision highp float;
-varying vec2 vUv;uniform float uTime,uSize,uStar,uStrength;
+varying vec2 vUv;uniform float uTime,uSize,uStar,uStrength;uniform vec3 halo,glow;
 ${NOISE}
 void main(){
   float r=length(vUv)*uSize*.5/uStar;      // in star radii
@@ -44,11 +44,46 @@ void main(){
   float rays=.5+.5*fbm(vec3(a*2.1,uTime*.035-r*.10),4);
   float wisps=.5+.5*fbm(vec3(a*5.5,uTime*.05-r*.35),4);
   float k=max(r-1.,0.);
-  float glow=exp(-k*3.4)*.95+exp(-k*.95)*.20*mix(.45,1.5,rays)+.030/(1.+k*k*.55);
-  glow+=exp(-k*4.2)*wisps*.6;
+  float light=exp(-k*3.4)*.95+exp(-k*.95)*.20*mix(.45,1.5,rays)+.030/(1.+k*k*.55);
+  light+=exp(-k*4.2)*wisps*.6;
   float fade=smoothstep(1.,.35,length(vUv));
-  vec3 c=mix(vec3(1.,.42,.12),vec3(1.,.80,.46),exp(-k*1.7));
-  gl_FragColor=vec4(c*glow*fade*uStrength,1.);
+  vec3 c=mix(halo,glow,exp(-k*1.7));
+  gl_FragColor=vec4(c*light*fade*uStrength,1.);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}
+`;
+
+/** A point of light for a world too small and far away to make out. */
+export const GLINT_FRAGMENT = /* glsl */ `
+precision highp float;varying vec2 vUv;uniform vec3 uColor;uniform float uGlint;
+void main(){
+  float d=length(vUv);
+  float light=smoothstep(.46,.26,d)+.35*pow(max(0.,1.-d),2.);
+  gl_FragColor=vec4(mix(uColor,vec3(1.),.35),light*uGlint);
+  #include <colorspace_fragment>
+}
+`;
+
+/** A pulsar's beam: a soft cone of light, brightest along its middle and fading outwards. */
+export const BEAM_VERTEX = /* glsl */ `
+varying vec3 vN;varying vec3 vV;varying float vAlong;
+void main(){
+  vAlong=position.y;
+  vec4 w=modelMatrix*vec4(position,1.);
+  // The cone is stretched, so its normals need the inverse of that stretch.
+  vec3 s=vec3(dot(modelMatrix[0].xyz,modelMatrix[0].xyz),dot(modelMatrix[1].xyz,modelMatrix[1].xyz),dot(modelMatrix[2].xyz,modelMatrix[2].xyz));
+  vN=mat3(modelMatrix)*(normal/s);vV=cameraPosition-w.xyz;
+  gl_Position=projectionMatrix*viewMatrix*w;
+}
+`;
+export const BEAM_FRAGMENT = /* glsl */ `
+precision highp float;varying vec3 vN;varying vec3 vV;varying float vAlong;
+uniform vec3 halo,glow;uniform float uBeam,uTime;
+void main(){
+  float facing=abs(dot(normalize(vN),normalize(vV)));
+  float along=exp(-vAlong*4.2)*smoothstep(1.,.55,vAlong)*(.92+.08*sin(vAlong*60.-uTime*5.));
+  gl_FragColor=vec4(mix(halo,glow,exp(-vAlong*5.))*pow(facing,2.6)*along*uBeam*.5,1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }

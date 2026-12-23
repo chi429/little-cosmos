@@ -26,43 +26,43 @@ export interface Check {
 const yes: Check = { ok: true, reason: '' };
 const no = (reason: string): Check => ({ ok: false, reason });
 
-export function canAddWater(p: Planet): Check {
+export function canAddWater(p: Planet, warmth = 1): Check {
   if (isGiant(p.type)) return no('A giant has no surface to hold an ocean.');
   if (p.water >= 0.5) return no('Oceans already cover this world.');
   if (p.waterTarget >= WATER_FILL_TARGET) return no('Oceans are already forming.');
-  const t = surfaceTemperature(p);
+  const t = surfaceTemperature(p, warmth);
   if (t > 45) return no('Too hot. Water would boil away.');
   if (t < 0) return no('Too cold. Water would freeze.');
   return yes;
 }
 
-export function canSeedLife(p: Planet): Check {
+export function canSeedLife(p: Planet, warmth = 1): Check {
   if (isGiant(p.type)) return no('A giant has no surface to live on.');
   if (p.lifeSeeded) return no('Life has already been seeded.');
   if (p.water < MIN_WATER_FOR_LIFE) return no('Life needs oceans first.');
-  if (!isTemperate(surfaceTemperature(p))) return no('Bring the temperature to 0–45°C first.');
+  if (!isTemperate(surfaceTemperature(p, warmth))) return no('Bring the temperature to 0–45°C first.');
   if (p.atmosphere < MIN_AIR_FOR_LIFE) return no('The air is too thin.');
   return yes;
 }
 
 /** Thicker air keeps more warmth, so this is how a world beyond the warm zone thaws. */
-export function canThickenAir(p: Planet): Check {
+export function canThickenAir(p: Planet, warmth = 1): Check {
   if (isGiant(p.type)) return no('A giant is all air already.');
   if (p.atmosphere >= AIR_TARGET) return no('The air is as thick as it gets. Move closer to the star for more warmth.');
   if (p.airTarget > p.atmosphere) return no('The air is already thickening.');
-  if (surfaceTemperature({ ...p, atmosphere: AIR_TARGET }) > LIFE_MAX_C)
+  if (surfaceTemperature({ ...p, atmosphere: AIR_TARGET }, warmth) > LIFE_MAX_C)
     return no('Thicker air would make this world too hot.');
   return yes;
 }
 
-export const thickenAir = (p: Planet): Planet =>
-  canThickenAir(p).ok ? { ...p, airTarget: AIR_TARGET } : p;
+export const thickenAir = (p: Planet, warmth = 1): Planet =>
+  canThickenAir(p, warmth).ok ? { ...p, airTarget: AIR_TARGET } : p;
 
-export const addWater = (p: Planet): Planet =>
-  canAddWater(p).ok ? { ...p, waterTarget: WATER_FILL_TARGET } : p;
+export const addWater = (p: Planet, warmth = 1): Planet =>
+  canAddWater(p, warmth).ok ? { ...p, waterTarget: WATER_FILL_TARGET } : p;
 
-export const seedLife = (p: Planet): Planet =>
-  canSeedLife(p).ok ? { ...p, lifeSeeded: true, life: 0.02 } : p;
+export const seedLife = (p: Planet, warmth = 1): Planet =>
+  canSeedLife(p, warmth).ok ? { ...p, lifeSeeded: true, life: 0.02 } : p;
 
 const approach = (v: number, target: number, step: number) =>
   Math.abs(target - v) <= step ? target : v + Math.sign(target - v) * step;
@@ -71,9 +71,9 @@ const approach = (v: number, target: number, step: number) =>
  * Advance one world's climate. Returns the same object when nothing changed so
  * callers can skip updates.
  */
-export function stepEnvironment(p: Planet, dt: number): Planet {
+export function stepEnvironment(p: Planet, dt: number, warmth = 1): Planet {
   if (dt <= 0) return p;
-  const temperate = isTemperate(surfaceTemperature(p));
+  const temperate = isTemperate(surfaceTemperature(p, warmth));
 
   const water = approach(p.water, p.waterTarget, dt / WATER_SECONDS);
   // Rising oceans release vapour and thicken a thin sky.

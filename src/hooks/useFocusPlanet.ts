@@ -19,4 +19,12 @@ export function focusBelt(id: string) {
   ui.setView('system');
   sound.select();
 }
+/** Select the star and move in to see its surface. */
+export function focusStar() {
+  useUniverse.getState().selectStar();
+  const ui = useUi.getState();
+  if (ui.sheet === 'collapsed') ui.setSheet('half');
+  ui.setView('star');
+  sound.select();
+}
 export const useFocusPlanet = () => useCallback(focusPlanet, []);

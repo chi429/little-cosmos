@@ -5,8 +5,9 @@ import {
 } from '../../src/persistence/saveManager';
 import { parseSave } from '../../src/persistence/schema';
 import { MAX_BELTS } from '../../src/simulation/belts';
-import { MAX_MOONS } from '../../src/simulation/planetFactory';
+import { LIMITS, MAX_MOONS, NATURAL_LAND } from '../../src/simulation/planetFactory';
 import { STARTER_TYPES, initialMissions, useMissions } from '../../src/store/missionStore';
+import { createStar } from '../../src/simulation/stars';
 import { initialUniverse, useUniverse } from '../../src/store/universeStore';
 
 class MemoryAdapter implements PersistenceAdapter {
@@ -93,11 +94,43 @@ describe('saves', () => {
     const load = (belts: unknown) => parseSave({ ...s, universe: { ...s.universe, belts } }).universe.belts;
     expect(load('cheese')).toEqual([]);
     const [a, b] = load([null, { id: 'maris', distance: 999, width: -1, density: 'lots', color: 'url(x)' }, { id: 'ok', name: 'Mine' }]);
-    expect(a).toMatchObject({ distance: 30, width: 0.06 });
+    expect(a).toMatchObject({ distance: 250, width: 0.06 });
     expect(a!.id).not.toBe('maris'); // ids are shared with worlds
     expect(a!.color).toMatch(/^#/);
     expect(b).toMatchObject({ id: 'ok', name: 'Mine' });
     expect(load(Array.from({ length: 9 }, () => ({})))).toHaveLength(MAX_BELTS);
+  });
+
+  it('keeps the star, landscapes, flattening and the furthest orbits', async () => {
+    const u = useUniverse.getState();
+    u.setStar({ type: 'red-giant', size: 300 });
+    u.updatePlanet('lumi', { distance: 250, radius: 3.6, flattening: 0.35, land: { kind: 'canyons', height: 1.6, detail: 0.7, shuffle: 512 } });
+    const before = captureSave();
+    await resetUniverse('initial');
+    expect(useUniverse.getState().star).toEqual(createStar('yellow'));
+    await importJson(JSON.stringify(before));
+    expect({ ...captureSave(), savedAt: '' }).toEqual({ ...before, savedAt: '' });
+    expect(useUniverse.getState().star).toEqual({ type: 'red-giant', size: 300 });
+  });
+
+  it('opens saves from before stars and landscapes just as they were, and repairs damaged ones', () => {
+    const s = captureSave();
+    const old = JSON.parse(JSON.stringify(s));
+    delete old.universe.star;
+    for (const p of old.universe.planets) { delete p.land; delete p.flattening; }
+    const { star, planets } = parseSave(old).universe;
+    expect(star).toEqual(createStar('yellow'));
+    expect(planets).toEqual(s.universe.planets);
+
+    const load = (star: unknown, land: unknown, flattening: unknown) => {
+      const p = { ...s.universe.planets[0]!, land, flattening };
+      const out = parseSave({ ...s, universe: { ...s.universe, star, planets: [p] } }).universe;
+      return { star: out.star, land: out.planets[0]!.land, flattening: out.planets[0]!.flattening };
+    };
+    expect(load('cheese', 'cheese', 'cheese')).toEqual({ star: createStar('yellow'), land: NATURAL_LAND, flattening: 0 });
+    expect(load({ type: 'constructor' }, { kind: 'toString' }, null)).toEqual({ star: createStar('yellow'), land: NATURAL_LAND, flattening: 0 });
+    expect(load({ type: 'red-dwarf', size: 999 }, { kind: 'dunes', height: 99, detail: -1, shuffle: 7.6 }, 5))
+      .toEqual({ star: { type: 'red-dwarf', size: 0.6 }, land: { kind: 'dunes', height: 2, detail: 0.5, shuffle: 8 }, flattening: 0.6 });
   });
 
   it('can undo a reset', async () => {
@@ -143,7 +176,7 @@ describe('saves', () => {
     const s = captureSave();
     const p = { ...s.universe.planets[0]!, radius: 999, moons: 50, color: 'url(x)', distance: NaN };
     const out = parseSave({ ...s, universe: { ...s.universe, planets: [p] } }).universe.planets[0]!;
-    expect(out.radius).toBe(2.4);
+    expect(out.radius).toBe(LIMITS.radius[1]);
     expect(out.moons).toBe(MAX_MOONS);
     expect(out.color).toMatch(/^#/);
     expect(Number.isFinite(out.distance)).toBe(true);

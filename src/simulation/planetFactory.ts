@@ -1,21 +1,63 @@
-import type { MoonLook, Planet, PlanetType } from '../types/planet';
-import { seeded, uid } from '../utils/math';
+import type { LandKind, Landscape, MoonLook, Planet, PlanetType } from '../types/planet';
+import { alongLog, clamp, logScale, seeded, uid } from '../utils/math';
 import { auToScene, orbitOrientation, pointOnOrbit, solveKepler } from './orbitalPhysics';
 
 export const MAX_PLANETS = 12;
 export const MAX_MOONS = 10;
 
 export const LIMITS = {
-  radius: [0.3, 2.4],
-  distance: [0.4, 30],
+  radius: [0.18, 3.6],
+  distance: [0.4, 250],
   eccentricity: [0, 0.6],
   orbitSpeed: [0.25, 3],
   rotationSpeed: [0, 1.2],
   tilt: [0, 180],
+  flattening: [0, 0.6],
+  landHeight: [0, 2],
+  landDetail: [0.5, 2],
   atmosphere: [0, 1],
   water: [0, 1],
-  moonSize: [0.07, 0.3],
+  moonSize: [0.03, 0.3],
 } as const satisfies Record<string, readonly [number, number]>;
+
+/** The inner worlds, where a small move matters most, get over half of a distance slider. */
+export const DISTANCE_SCALE = logScale([[LIMITS.distance[0], 0], [5, 0.6], [LIMITS.distance[1], 1]], 420);
+
+export const SIZE_SCALE = logScale([[LIMITS.radius[0], 0], [LIMITS.radius[1], 1]], 300);
+export const MOON_SCALE = logScale([[LIMITS.moonSize[0], 0], [LIMITS.moonSize[1], 1]], 150);
+
+/**
+ * Real radii, in km, for scene radii. Giants are drawn smaller than life, or
+ * Jupiter would be eleven times as wide as Earth and hide its neighbours.
+ */
+const REAL_KM = [
+  [0.18, 200], [0.3, 473], [0.42, 1188], [0.62, 2440], [0.72, 3390],
+  [1, 6371], [1.35, 24600], [1.8, 58200], [1.95, 69900], [3.6, 140000],
+] as const;
+export const radiusKm = (radius: number) => alongLog(radius, REAL_KM);
+export const sceneRadius = (km: number) => alongLog(km, REAL_KM.map(([r, k]) => [k, r] as const));
+
+interface Familiar { name: string; km: number }
+const SMALL_WORLDS: Familiar[] = [
+  { name: 'Ceres', km: 473 }, { name: 'Pluto', km: 1188 }, { name: 'our Moon', km: 1737 },
+  { name: 'Mercury', km: 2440 }, { name: 'Mars', km: 3390 }, { name: 'Earth', km: 6371 },
+];
+const GIANT_WORLDS: Familiar[] = [{ name: 'Neptune', km: 24600 }, { name: 'Saturn', km: 58200 }, { name: 'Jupiter', km: 69900 }];
+const FAMILIAR = [...SMALL_WORLDS, ...GIANT_WORLDS];
+/** Real worlds of the same sort, by radius. */
+export const familiarSizes = (type: PlanetType) => (isGiant(type) ? GIANT_WORLDS : SMALL_WORLDS);
+
+/** Puts a radius in terms of worlds the player may know. */
+export function compareSize(km: number): string {
+  const off = (w: Familiar) => Math.abs(Math.log(w.km / km));
+  const nearest = FAMILIAR.reduce((a, b) => (off(b) < off(a) ? b : a));
+  if (off(nearest) < 0.09) return `About as big as ${nearest.name}.`;
+  const smaller = FAMILIAR.findLast((w) => w.km < km);
+  const larger = FAMILIAR.find((w) => w.km > km);
+  if (!smaller) return `Smaller than ${larger!.name}.`;
+  if (!larger) return `${(km / smaller.km).toFixed(1)} times as wide as ${smaller.name}.`;
+  return `Bigger than ${smaller.name}, smaller than ${larger.name}.`;
+}
 
 export const TYPE_INFO: Record<PlanetType, { label: string; blurb: string }> = {
   rocky: { label: 'Rocky world', blurb: 'Craters, ridges and room to grow.' },
@@ -39,6 +81,20 @@ export const ringOuter = (type: PlanetType) => (type === 'super-saturn' ? 4.4 : 
 /** How much wider a world's rings are than ordinary ones, for framing it. */
 export const ringScale = (p: Pick<Planet, 'type'>) => ringOuter(p.type) / ringOuter('gas');
 
+export const LAND_INFO: Record<LandKind, { label: string; blurb: string }> = {
+  natural: { label: 'Natural', blurb: 'The land as it first formed.' },
+  mountains: { label: 'Mountains', blurb: 'Long ranges, white at the top where it is cool.' },
+  canyons: { label: 'Canyons', blurb: 'High plains split by deep, layered valleys.' },
+  craters: { label: 'Craters', blurb: 'Battered by impacts, large and small.' },
+  volcanoes: { label: 'Volcanoes', blurb: 'Tall cones with glowing lava at the top.' },
+  dunes: { label: 'Dunes', blurb: 'Sand blown into long, curving waves.' },
+  islands: { label: 'Islands', blurb: 'Scattered high ground. Add water to see it best.' },
+};
+export const NATURAL_LAND: Landscape = { kind: 'natural', height: 1, detail: 1, shuffle: 0 };
+export const MAX_SHUFFLES = 999;
+/** What the land is generated from. Shuffling it leaves the world's tilt, orbit and moons alone. */
+export const landSeed = (p: Pick<Planet, 'seed' | 'land'>) => p.seed + p.land.shuffle * 131;
+
 const BASE: Planet = {
   id: '',
   name: '',
@@ -49,7 +105,9 @@ const BASE: Planet = {
   orbitSpeed: 1,
   rotationSpeed: 0.16,
   tilt: null,
+  flattening: 0,
   color: '#a8765a',
+  land: NATURAL_LAND,
   atmosphere: 0.1,
   airTarget: 0,
   water: 0,
@@ -70,8 +128,8 @@ const TYPE_DEFAULTS: Record<PlanetType, Partial<Planet>> = {
   gas: { radius: 1.9, color: '#d9b27c', atmosphere: 0.8, rings: true, rotationSpeed: 0.3 },
   ice: { radius: 0.85, color: '#cfe4ea', atmosphere: 0.15, water: 0.3, waterTarget: 0.3 },
   dwarf: { radius: 0.42, color: '#c9a88a', atmosphere: 0.04, eccentricity: 0.16, rotationSpeed: 0.08 },
-  'hot-jupiter': { radius: 1.6, color: '#b5523a', atmosphere: 0.85, rotationSpeed: 0.2 },
-  'super-saturn': { radius: 1.25, color: '#cfa27a', atmosphere: 0.7, rings: true, moons: 2, rotationSpeed: 0.3 },
+  'hot-jupiter': { radius: 2.05, color: '#b5523a', atmosphere: 0.85, rotationSpeed: 0.2 },
+  'super-saturn': { radius: 1.5, color: '#cfa27a', atmosphere: 0.7, rings: true, moons: 2, rotationSpeed: 0.3 },
   'ice-giant': { radius: 1.35, color: '#4f8fd0', atmosphere: 0.75, rotationSpeed: 0.24 },
   bloom: {
     radius: 0.95,
@@ -210,13 +268,22 @@ export function suggestName(existing: readonly Planet[]): string {
   return free[Math.floor(Math.random() * free.length)] ?? `World ${existing.length + 1}`;
 }
 
+/** Moves a distance chosen for a yellow star to where another star gives the same warmth. */
+const underStar = (au: number, warmth: number) =>
+  Math.round(clamp(au * warmth, ...LIMITS.distance) * 100) / 100;
+
 /** Pick an orbit near the type's usual home that isn't already crowded. */
-export function findOpenDistance(type: PlanetType, existing: readonly Planet[]): number {
+export function findOpenDistance(type: PlanetType, existing: readonly Planet[], warmth = 1): number {
+  // Worked out as if the star were yellow, so every type lands in the climate that suits it.
   const home = TYPE_DISTANCE[type];
-  const gap = (d: number) => Math.min(9, ...existing.map((p) => Math.abs(p.distance - d)));
+  const gap = (d: number) => Math.min(9, ...existing.map((p) => Math.abs(p.distance / warmth - d)));
   let best = home;
   let bestScore = -Infinity;
-  const [lo, hi] = TYPE_RANGE[type] ?? LIMITS.distance;
+  const nearest = LIMITS.distance[0] / warmth;
+  const range = TYPE_RANGE[type] ?? [nearest, Math.min(12, LIMITS.distance[1] / warmth)];
+  const lo = Math.max(range[0], nearest);
+  // Dim stars leave little room this close in; always keep a sliver to choose from.
+  const hi = Math.max(range[1], lo + 0.25);
   for (let d = lo; d <= hi; d += 0.05) {
     const score = Math.min(gap(d), 0.35) * 3 - Math.abs(d - home) * 0.6;
     if (score > bestScore) {
@@ -224,14 +291,14 @@ export function findOpenDistance(type: PlanetType, existing: readonly Planet[]):
       best = d;
     }
   }
-  return Math.round(best * 100) / 100;
+  return underStar(best, warmth);
 }
 
-export const createNova = (): Planet =>
+export const createNova = (warmth = 1): Planet =>
   createPlanet('rocky', {
     name: 'Nova',
     radius: 0.92,
-    distance: 0.66,
+    distance: underStar(0.66, warmth),
     color: '#a9684c',
     atmosphere: 0.2,
     seed: 412,
@@ -258,11 +325,11 @@ export function findOpenPhase(world: Planet, existing: readonly Planet[]): numbe
 }
 
 /** The ice world of The Frozen Frontier: far out, on a badly stretched orbit. */
-export const createEira = (): Planet =>
+export const createEira = (warmth = 1): Planet =>
   createPlanet('ice', {
     name: 'Eira',
     radius: 0.92,
-    distance: 4.1,
+    distance: underStar(4.1, warmth),
     eccentricity: 0.38,
     color: '#bcd8e4',
     atmosphere: 0.08,

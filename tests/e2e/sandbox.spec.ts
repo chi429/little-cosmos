@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
+import { SIZE_SCALE } from '../../src/simulation/planetFactory';
 import { enter, locate, pick, slide, slideDistance, watchErrors } from './helpers';
 
 test.use({ viewport: { width: 1280, height: 800 } });
@@ -36,8 +37,15 @@ test('dragging turns the camera without selecting anything', async ({ page }) =>
   expect(Math.hypot(moved.x - at.x, moved.y - at.y)).toBeGreaterThan(20);
   // Dragging a slider must leave the camera alone.
   await pick(page, 'Maris');
-  await page.waitForTimeout(2200);
-  const before = await locate(page, 'Lumi');
+  await page.waitForTimeout(1000);
+  // The camera takes longer to arrive on a busy computer, so wait until the view holds still.
+  let before = await locate(page, 'Lumi');
+  await expect(async () => {
+    const last = before;
+    await page.waitForTimeout(400);
+    before = await locate(page, 'Lumi');
+    expect(before).toEqual(last);
+  }).toPass({ timeout: 15_000 });
   const box = (await page.getByRole('slider', { name: 'Size' }).boundingBox())!;
   await page.mouse.move(box.x + box.width * 0.4, box.y + box.height / 2);
   await page.mouse.down();
@@ -57,7 +65,7 @@ test('create, customise, rename and delete a world', async ({ page }) => {
   await name.fill('Bigsby');
   await name.press('Enter');
   await expect(page.getByRole('button', { name: /^Select Bigsby,/ })).toBeVisible();
-  await slide(page, 'Size', 1.2);
+  await slide(page, 'Size', SIZE_SCALE.toStep(1.2));
   await slide(page, 'Eccentricity', 0.4);
   await page.getByText('Rings', { exact: true }).click();
   await expect(page.getByRole('switch', { name: 'Rings' })).not.toBeChecked();
@@ -102,7 +110,7 @@ test('export and import keep everything; bad files are refused', async ({ page }
 
   await page.getByRole('button', { name: 'Load', exact: true }).click();
   await page.getByRole('button', { name: 'Empty sky' }).click();
-  await expect(page.getByRole('button', { name: /^Select / })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Select (?!the star)/ })).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Load', exact: true }).click();
   const input = page.getByLabel('Save file');
@@ -110,7 +118,7 @@ test('export and import keep everything; bad files are refused', async ({ page }
   await expect(page.getByRole('alert')).toContainText("doesn't look like a Little Cosmos save");
   await input.setInputFiles({ name: 'kept.json', mimeType: 'application/json', buffer: Buffer.from(json) });
   await expect(page.getByRole('textbox', { name: 'Universe name' })).toHaveValue('Kept Sky');
-  await expect(page.getByRole('button', { name: /^Select / })).toHaveCount(4);
+  await expect(page.getByRole('button', { name: /^Select (?!the star)/ })).toHaveCount(4);
   await pick(page, 'Maris');
   await expect(page.getByTestId('moon-count')).toHaveText('2');
   clean();

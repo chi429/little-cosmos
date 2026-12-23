@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { MOON_SCALE } from '../../src/simulation/planetFactory';
 import { enter, noOverflow, slide, watchErrors } from './helpers';
 
 const SHOTS = process.env.SHOTS;
@@ -39,7 +40,7 @@ for (const [label, viewport] of [['desktop', { width: 1280, height: 800 }], ['ph
       await enter(page, 'free');
       await add(page, 'Super Saturn'); // arrives with two moons
       await page.getByRole('button', { name: 'Moon 2', exact: true }).click();
-      await slide(page, 'Moon 2 size', 0.3);
+      await slide(page, 'Moon 2 size', MOON_SCALE.steps);
       const blue = page.getByRole('button', { name: 'Moon colour #6fb1d8' });
       await blue.click();
       await expect(blue).toHaveAttribute('aria-pressed', 'true');
@@ -53,7 +54,7 @@ for (const [label, viewport] of [['desktop', { width: 1280, height: 800 }], ['ph
       await page.getByRole('button', { name: 'Remove a moon' }).click();
       await page.getByRole('button', { name: 'Add a moon' }).click();
       await page.getByRole('button', { name: 'Moon 2', exact: true }).click();
-      await expect(page.getByRole('slider', { name: 'Moon 2 size' })).toHaveValue('0.3');
+      await expect(page.getByRole('slider', { name: 'Moon 2 size' })).toHaveValue(String(MOON_SCALE.steps));
       await page.getByRole('button', { name: 'Close inspector' }).click();
       await page.getByRole('button', { name: 'Add a planet' }).click();
       await settle(page);

@@ -21,12 +21,14 @@ export interface MissionContext {
   planets: readonly Planet[];
   selectedId: string | null;
   progress: MissionProgress;
+  /** The star's warmth; see surfaceTemperature. */
+  warmth: number;
 }
 
 export interface MissionStep {
   id: string;
   label: string;
-  objective: string;
+  objective: string | ((ctx: MissionContext) => string);
   hint: (ctx: MissionContext) => string;
   isComplete: (ctx: MissionContext) => boolean;
   /** 0–1 within the step, when it takes time. */
@@ -34,7 +36,7 @@ export interface MissionStep {
   action?: { kind: MissionAction; label: string };
   highlight?: ControlHighlight;
   /** The range to aim for on the highlighted slider. */
-  target?: readonly [number, number];
+  target?: (ctx: MissionContext) => readonly [number, number];
   /** Set when reached; the step then stays complete. */
   latch?: boolean;
 }
@@ -48,8 +50,8 @@ export interface MissionDefinition {
   beginLabel: string;
   /** Mission that has to be finished first. */
   requires?: string;
-  /** The world this mission is about. */
-  createWorld: () => Planet;
+  /** The world this mission is about, placed to suit the star's warmth. */
+  createWorld: (warmth: number) => Planet;
   steps: MissionStep[];
   rewards: { unlocks: PlanetType[]; discovery: string };
   completion: { title: string; body: string; after: string };

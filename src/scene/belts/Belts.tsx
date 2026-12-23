@@ -5,6 +5,7 @@ import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { focusBelt } from '../../hooks/useFocusPlanet';
 import { DUST_FRAGMENT, DUST_VERTEX, ROCK_FRAGMENT, ROCK_VERTEX } from '../../shaders/belt';
 import { beltEdges, beltSpeed, clearing } from '../../simulation/belts';
+import { orbitRoom } from '../../simulation/stars';
 import { MAX_PLANETS } from '../../simulation/planetFactory';
 import { runtime } from '../../simulation/runtime';
 import { useIsLowQuality } from '../../store/settingsStore';
@@ -56,9 +57,9 @@ const Belt = memo(function Belt({ belt }: { belt: AsteroidBelt }) {
   useEffect(() => () => geometry.dispose(), [geometry]);
 
   const { uniforms, rocks, dust } = useMemo(() => {
-    const [inner, outer] = beltEdges(latest.current);
+    const [inner, outer] = beltEdges(latest.current, orbitRoom(useUniverse.getState().star));
     const uniforms = {
-      uTime: sharedUniforms.uTime, uDirect: sharedUniforms.uDirect,
+      uTime: sharedUniforms.uTime, uDirect: sharedUniforms.uDirect, uSun: sharedUniforms.uSun,
       uInner: { value: inner }, uOuter: { value: outer }, uTurn: { value: 0 }, uPerPixel: { value: 0.001 },
       uDensity: { value: latest.current.density }, uReveal: { value: 0 }, uSelected: { value: 0 },
       uColor: { value: new THREE.Color(latest.current.color) },
@@ -79,13 +80,13 @@ const Belt = memo(function Belt({ belt }: { belt: AsteroidBelt }) {
   useFrame(({ camera, size }, dt) => {
     const b = latest.current;
     const u = uniforms;
-    const [inner, outer] = beltEdges(b);
+    const { selectedBeltId, planets, star } = useUniverse.getState();
+    const [inner, outer] = beltEdges(b, orbitRoom(star));
     u.uInner.value = damp(u.uInner.value, inner, 5, dt);
     u.uOuter.value = damp(u.uOuter.value, outer, 5, dt);
     u.uDensity.value = damp(u.uDensity.value, b.density, 5, dt);
     u.uColor.value.lerp(tint.set(b.color), 1 - Math.exp(-6 * dt));
     u.uReveal.value = Math.min(1, u.uReveal.value + Math.min(dt, 0.05) / 1.6);
-    const { selectedBeltId, planets } = useUniverse.getState();
     u.uSelected.value = damp(u.uSelected.value, selectedBeltId === b.id ? 1 : 0, 6, dt);
     u.uTurn.value = (u.uTurn.value + Math.max(0, runtime.time - clock.current) * beltSpeed(b.distance)) % WRAP;
     clock.current = runtime.time;

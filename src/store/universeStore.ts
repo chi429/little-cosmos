@@ -5,6 +5,7 @@ import {
 } from '../simulation/planetFactory';
 import { runtime } from '../simulation/runtime';
 import { MAX_BELTS, createBelt } from '../simulation/belts';
+import { DEFAULT_STAR, orbitRoom, starWarmth, type Star } from '../simulation/stars';
 import type { AsteroidBelt, GameMode, Planet, PlanetType } from '../types/planet';
 
 export const SPEEDS = [0.25, 1, 3, 8] as const;
@@ -13,11 +14,13 @@ export const DEFAULT_NAME = 'The Daydream System';
 export interface UniverseState {
   name: string;
   mode: GameMode;
+  star: Star;
   planets: Planet[];
   belts: AsteroidBelt[];
   selectedId: string | null;
-  /** At most one of selectedId and selectedBeltId is set. */
+  /** At most one of a planet, a belt and the star is selected. */
   selectedBeltId: string | null;
+  starSelected: boolean;
   paused: boolean;
   speed: number;
   showOrbits: boolean;
@@ -26,6 +29,8 @@ export interface UniverseState {
   setName: (name: string) => void;
   setMode: (mode: GameMode) => void;
   select: (id: string | null) => void;
+  selectStar: () => void;
+  setStar: (star: Star) => void;
   updatePlanet: (id: string, patch: Partial<Omit<Planet, 'id'>>) => void;
   changeType: (id: string, type: PlanetType) => void;
   /** Returns the new world's id, or null when the system is full. */
@@ -51,12 +56,13 @@ export interface UniverseState {
 
 export type UniverseSnapshot = Pick<
   UniverseState,
-  'name' | 'mode' | 'planets' | 'belts' | 'paused' | 'speed' | 'showOrbits' | 'showHabitableZone'
+  'name' | 'mode' | 'star' | 'planets' | 'belts' | 'paused' | 'speed' | 'showOrbits' | 'showHabitableZone'
 >;
 
 export const initialUniverse = (): UniverseSnapshot => ({
   name: DEFAULT_NAME,
   mode: 'discovery',
+  star: DEFAULT_STAR,
   planets: initialPlanets(),
   belts: [],
   paused: false,
@@ -72,17 +78,21 @@ export const emptyUniverse = (): UniverseSnapshot => ({
   planets: [],
 });
 
+const NOTHING = { selectedId: null, selectedBeltId: null, starSelected: false };
+const warmthOf = (s: Pick<UniverseState, 'star'>) => starWarmth(s.star);
+
 const mapOne = (planets: Planet[], id: string, fn: (p: Planet) => Planet) =>
   planets.map((p) => (p.id === id ? fn(p) : p));
 
 export const useUniverse = create<UniverseState>()((set, get) => ({
   ...initialUniverse(),
-  selectedId: null,
-  selectedBeltId: null,
+  ...NOTHING,
 
   setName: (name) => set({ name: name.slice(0, 40) }),
   setMode: (mode) => set({ mode }),
-  select: (selectedId) => set({ selectedId, selectedBeltId: null }),
+  select: (selectedId) => set({ ...NOTHING, selectedId }),
+  selectStar: () => set({ ...NOTHING, starSelected: true }),
+  setStar: (star) => set({ star }),
   updatePlanet: (id, patch) =>
     set((s) => ({ planets: mapOne(s.planets, id, (p) => ({ ...p, ...patch })) })),
   changeType: (id, type) => set((s) => ({ planets: mapOne(s.planets, id, (p) => convertPlanet(p, type)) })),
@@ -91,16 +101,16 @@ export const useUniverse = create<UniverseState>()((set, get) => ({
     if (planets.length >= MAX_PLANETS) return null;
     const planet = createPlanet(type, {
       name: suggestName(planets),
-      distance: findOpenDistance(type, planets),
+      distance: findOpenDistance(type, planets, warmthOf(get())),
     });
     planet.phase = findOpenPhase(planet, runtime.withPhases(planets));
-    set({ planets: [...planets, planet], selectedId: planet.id, selectedBeltId: null });
+    set({ ...NOTHING, planets: [...planets, planet], selectedId: planet.id });
     return planet.id;
   },
   addWorld: (world) => {
     const { planets } = get();
     if (planets.length >= MAX_PLANETS) return null;
-    set({ planets: [...planets, world], selectedId: null, selectedBeltId: null });
+    set({ ...NOTHING, planets: [...planets, world] });
     return world.id;
   },
   removePlanet: (id) =>
@@ -108,12 +118,12 @@ export const useUniverse = create<UniverseState>()((set, get) => ({
       planets: s.planets.filter((p) => p.id !== id),
       selectedId: s.selectedId === id ? null : s.selectedId,
     })),
-  selectBelt: (selectedBeltId) => set({ selectedBeltId, selectedId: null }),
+  selectBelt: (selectedBeltId) => set({ ...NOTHING, selectedBeltId }),
   addBelt: () => {
-    const { planets, belts } = get();
+    const { planets, belts, star } = get();
     if (belts.length >= MAX_BELTS) return null;
-    const belt = createBelt(planets, belts);
-    set({ belts: [...belts, belt], selectedBeltId: belt.id, selectedId: null });
+    const belt = createBelt(planets, belts, orbitRoom(star));
+    set({ ...NOTHING, belts: [...belts, belt], selectedBeltId: belt.id });
     return belt.id;
   },
   updateBelt: (id, patch) => set((s) => ({ belts: s.belts.map((b) => (b.id === id ? { ...b, ...patch } : b)) })),
@@ -122,14 +132,15 @@ export const useUniverse = create<UniverseState>()((set, get) => ({
       belts: s.belts.filter((b) => b.id !== id),
       selectedBeltId: s.selectedBeltId === id ? null : s.selectedBeltId,
     })),
-  addWater: (id) => set((s) => ({ planets: mapOne(s.planets, id, addWater) })),
-  thickenAir: (id) => set((s) => ({ planets: mapOne(s.planets, id, thickenAir) })),
-  seedLife: (id) => set((s) => ({ planets: mapOne(s.planets, id, seedLife) })),
+  addWater: (id) => set((s) => ({ planets: mapOne(s.planets, id, (p) => addWater(p, warmthOf(s))) })),
+  thickenAir: (id) => set((s) => ({ planets: mapOne(s.planets, id, (p) => thickenAir(p, warmthOf(s))) })),
+  seedLife: (id) => set((s) => ({ planets: mapOne(s.planets, id, (p) => seedLife(p, warmthOf(s))) })),
   tick: (dt) => {
     const { planets } = get();
+    const warmth = warmthOf(get());
     let changed = false;
     const next = planets.map((p) => {
-      const q = stepEnvironment(p, dt);
+      const q = stepEnvironment(p, dt, warmth);
       if (q !== p) changed = true;
       return q;
     });
@@ -141,7 +152,7 @@ export const useUniverse = create<UniverseState>()((set, get) => ({
   toggleHabitableZone: () => set((s) => ({ showHabitableZone: !s.showHabitableZone })),
   replace: (next) => {
     runtime.reset();
-    set({ ...next, selectedId: null, selectedBeltId: null });
+    set({ ...next, ...NOTHING });
   },
 }));
 
@@ -149,3 +160,6 @@ export const useSelectedPlanet = () =>
   useUniverse((s) => s.planets.find((p) => p.id === s.selectedId) ?? null);
 export const useSelectedBelt = () =>
   useUniverse((s) => s.belts.find((b) => b.id === s.selectedBeltId) ?? null);
+/** How far the star's heat reaches compared with a yellow star's; climate rules need it. */
+export const useWarmth = () => useUniverse(warmthOf);
+export const currentWarmth = () => warmthOf(useUniverse.getState());

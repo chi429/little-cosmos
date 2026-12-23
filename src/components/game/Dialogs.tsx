@@ -140,7 +140,8 @@ function HelpDialog() {
   const items: [string, string][] = [
     ['Look around', 'Drag to turn the system. Scroll or pinch to zoom.'],
     ['Visit a world', 'Tap a planet, or pick it from the list. Its settings open beside it.'],
-    ['Shape it', 'Every change shows straight away, even while time is paused. Tilt a world, give it up to ten moons, or send it as far out as Neptune.'],
+    ['Shape it', 'Every change shows straight away, even while time is paused. Tilt a world, squash it, raise mountains on it, or send it far beyond Pluto.'],
+    ['Change the star', 'Tap the star to swap it for a red dwarf, a blue giant or even a pulsar. Hotter stars push the warm zone outwards.'],
     ['Add a belt', 'Rocks circle the star between your worlds, and make way for any world that comes close.'],
     ['Bring it to life', 'Find a mild orbit, add water, then seed life. Too cold? Thicker air holds in warmth.'],
     ['Shortcuts', 'Space pauses, O shows orbits, H shows the habitable zone, R resets the camera.'],

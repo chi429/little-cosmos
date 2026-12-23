@@ -7,11 +7,17 @@ import { beltEdges } from '../simulation/belts';
 import { axialTilt, moonLook, moonOrbit, ringOuter, ringScale } from '../simulation/planetFactory';
 import { runtime } from '../simulation/runtime';
 import { auToScene } from '../simulation/orbitalPhysics';
+import { STAR_INFO, orbitRoom, orbitSize } from '../simulation/stars';
 import { useUi } from '../store/uiStore';
 import { useUniverse, type UniverseState } from '../store/universeStore';
 import { clamp, damp, easeInOutCubic } from '../utils/math';
 
 const FOV = 38;
+/** One distance for every star, so a giant looks giant and a dwarf looks tiny. */
+const STAR_SPAN = Math.max(...Object.values(STAR_INFO).map((s) => s.radius[2])) * 1.1;
+
+/** As far back as the camera goes: enough to see a stretched orbit at 250 AU. */
+const MAX_DISTANCE = 460;
 
 const up = new THREE.Vector3(0, 1, 0);
 const TAU = Math.PI * 2;
@@ -31,12 +37,14 @@ interface Move {
 }
 
 /** How far the outermost world or belt gets from the star. */
-const systemReach = ({ planets, belts }: Pick<UniverseState, 'planets' | 'belts'>) =>
-  Math.max(
-    auToScene(2.2),
-    ...planets.map((p) => auToScene(p.distance) * (1 + p.eccentricity) + p.radius * (p.type === 'super-saturn' && p.rings ? ringOuter(p.type) : 1)),
-    ...belts.map((b) => beltEdges(b)[1]),
+const systemReach = ({ planets, belts, star }: Pick<UniverseState, 'planets' | 'belts' | 'star'>) => {
+  const room = orbitRoom(star);
+  return Math.max(
+    auToScene(2.2, room),
+    ...planets.map((p) => orbitSize(p, star) * (1 + p.eccentricity) + p.radius * (p.type === 'super-saturn' && p.rings ? ringOuter(p.type) : 1)),
+    ...belts.map((b) => beltEdges(b, room)[1]),
   );
+};
 
 /** Distance at which the outermost orbit fits the clear part of the screen. */
 function systemDistance(width: number, height: number) {
@@ -48,7 +56,14 @@ function systemDistance(width: number, height: number) {
   const byWidth = reach / (tan * (w / height));
   const byHeight = (reach * 0.72) / (tan * (h / height));
   // On tall phones, let the outer orbits run off the sides rather than shrink everything.
-  return clamp(Math.max(byHeight, byWidth * (w < h ? 0.82 : 0.86)), 30, 230);
+  return clamp(Math.max(byHeight, byWidth * (w < h ? 0.82 : 0.86)), 30, MAX_DISTANCE - 40);
+}
+
+/** Close enough to watch the star's surface boil. */
+function starDistance(width: number, height: number) {
+  const { insets: i } = useUi.getState();
+  const free = Math.max(130, Math.min(width - i.left - i.right, height - i.top - i.bottom));
+  return (STAR_SPAN * height) / (free * 0.86 * Math.tan((FOV * Math.PI) / 360));
 }
 
 export function CameraRig() {
@@ -92,9 +107,9 @@ export function CameraRig() {
         span = Math.max(span, moonOrbit(planet, moon) + moonLook(planet, moon).size);
       const reach = b.radius * span;
       const fit = (reach * size.height) / (free * 0.86 * Math.tan((FOV * Math.PI) / 360));
-      to = new THREE.Spherical().setFromVector3(offset.multiplyScalar(Math.min(fit, 45)));
+      to = new THREE.Spherical().setFromVector3(offset.multiplyScalar(Math.min(fit, 70)));
     } else {
-      to = new THREE.Spherical(systemDistance(size.width, size.height), 1.1, from.theta);
+      to = new THREE.Spherical((view === 'star' ? starDistance : systemDistance)(size.width, size.height), 1.1, from.theta);
     }
     // Take the short way round.
     to.theta = from.theta + shortest(to.theta - from.theta);
@@ -117,7 +132,7 @@ export function CameraRig() {
   useEffect(() => { if (useUi.getState().view === 'planet') start(1.4); }, [moon]); // eslint-disable-line
   // Reframe the overview when the free space or the number of worlds changes.
   useEffect(() => {
-    if (useUi.getState().view === 'system') start(1.2);
+    if (useUi.getState().view !== 'planet') start(1.2);
     else if (move.current) start(1.7);
   }, [size.width, size.height, count, insets]); // eslint-disable-line
   useEffect(() => { if (useUi.getState().view === 'system') start(1.2); }, [reach]); // eslint-disable-line
@@ -168,8 +183,8 @@ export function CameraRig() {
     c.enabled = !move.current;
     c.autoRotate = cinematic;
     const b = view === 'planet' && last.current ? runtime.bodies.get(last.current.id) : undefined;
-    c.minDistance = move.current ? 0 : b ? b.radius * 2.4 : 8;
-    c.maxDistance = move.current ? Infinity : b ? 60 : 260;
+    c.minDistance = move.current ? 0 : b ? b.radius * 2.4 : Math.max(8, runtime.starRadius * 2.4);
+    c.maxDistance = move.current ? Infinity : b ? 90 : MAX_DISTANCE;
 
     // Slide the picture so the subject sits in the space the interface leaves.
     const sx = (insets.right - insets.left) / 2;

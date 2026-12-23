@@ -1,11 +1,43 @@
 import { NOISE, OUTPUT, RING } from './noise';
 
+/** uFlat is a world's height as a share of its width. Its poles lie flatter, so its normals lean towards them. */
+const FLATTEN = /* glsl */ `
+uniform float uFlat;
+#define TO_WORLD(n) (mat3(modelMatrix)*((n)/vec3(1.,uFlat*uFlat,1.)))
+`;
+/** Undoes the flattening of a world-space vector, so a squashed world can be treated as a ball again. */
+const ROUNDED = /* glsl */ `
+vec3 rounded(vec3 v){return v+uPole*dot(v,uPole)*(1./uFlat-1.);}
+`;
+
+/** Terrain as the player has set it. Scaling heights scales the sea with them, so coastlines stay put. */
+const TERRAIN = /* glsl */ `
+uniform float uHeight,uSea;
+#define SEA (uSea<-.5?-1.:.5+(uSea-.5)*uHeight)
+float rawHeight(vec4 m,float craterAmt){return .5+(m.r-.5)*uHeight+m.b*craterAmt;}
+`;
+
 export const PLANET_VERTEX = /* glsl */ `
 varying vec3 vObj;varying vec3 vWorld;varying vec3 vNormalW;
+${FLATTEN}
 void main(){
   vObj=position;
   vec4 w=modelMatrix*vec4(position,1.);
-  vWorld=w.xyz;vNormalW=normalize(mat3(modelMatrix)*normal);
+  vWorld=w.xyz;vNormalW=normalize(TO_WORLD(normal));
+  gl_Position=projectionMatrix*viewMatrix*w;
+}
+`;
+
+/** Landscapes the player has shaped also stand out from the edge of the world. */
+export const SOLID_VERTEX = /* glsl */ `
+varying vec3 vObj;varying vec3 vWorld;varying vec3 vNormalW;
+uniform samplerCube uMap;uniform float uLift;
+${FLATTEN}${TERRAIN}
+void main(){
+  vObj=position;
+  float lift=uLift>.0005?uLift*(max(rawHeight(textureLod(uMap,position,3.),0.),SEA)-.5):0.;
+  vec4 w=modelMatrix*vec4(position*(1.+lift),1.);
+  vWorld=w.xyz;vNormalW=normalize(TO_WORLD(normal));
   gl_Position=projectionMatrix*viewMatrix*w;
 }
 `;
@@ -14,8 +46,8 @@ const COMMON = /* glsl */ `
 precision highp float;
 varying vec3 vObj;varying vec3 vWorld;varying vec3 vNormalW;
 uniform samplerCube uMap;uniform float uTime,uSeed,uEncode,uRings,uRadius,uAtmos,uTemp;
-uniform vec3 uColor,uCenter,uPole;
-const vec3 SUN=vec3(1.,.955,.88);
+uniform vec3 uColor,uCenter,uPole,uSun;
+#define SUN (vec3(1.,.955,.88)*uSun)
 ${RING}
 vec3 rotY(vec3 p,float a){float c=cos(a),s=sin(a);return vec3(c*p.x+s*p.z,p.y,-s*p.x+c*p.z);}
 float ringShadow(vec3 L){
@@ -31,21 +63,21 @@ export const SOLID_FRAGMENT = /* glsl */ `
 ${COMMON}
 uniform float uDwarf,uHeart;
 uniform float uWater,uLife,uBloom,uIce,uAurora;
+uniform float uPeaks,uStrata,uVents,uSand,uLift;
 uniform mat4 modelMatrix;
-${NOISE}
+${FLATTEN}${TERRAIN}${NOISE}
 float craterAmt;float sea;
-float heightAt(vec3 d){vec4 m=textureCube(uMap,d);return max(m.r+m.b*craterAmt,sea);}
-// Height that leaves a given fraction of the globe under water.
-float seaLevel(float w){w=clamp(w,0.,1.);return .5+.135*4.91*(pow(w,.14)-pow(1.-w,.14));}
+float heightAt(vec3 d){return max(rawHeight(textureCube(uMap,d),craterAmt),sea);}
 
 void main(){
   vec3 d=normalize(vObj);
   vec3 L=normalize(-vWorld);vec3 V=normalize(cameraPosition-vWorld);vec3 N=normalize(vNormalW);
   vec4 m=textureCube(uMap,d);
   float wet=smoothstep(0.,.35,uWater);
-  craterAmt=mix(.52,.03,wet)*(1.-.45*uAtmos);
-  sea=uWater<.002?-1.:seaLevel(uWater);
-  float raw=m.r+m.b*craterAmt;
+  // On volcanic worlds that channel holds lava instead.
+  craterAmt=mix(.52,.03,wet)*(1.-.45*uAtmos)*min(uHeight,1.5)*(1.-.92*uVents);
+  sea=SEA;
+  float raw=rawHeight(m,craterAmt);
   float h=max(raw,sea);
 
   // Dwarf planets carry one great heart of frost, which melts if they warm up.
@@ -62,9 +94,10 @@ void main(){
   vec3 T=normalize(cross(abs(d.y)>.98?vec3(1.,0.,0.):vec3(0.,1.,0.),d));vec3 B=cross(d,T);
   float e=max(.0042,px);
   vec2 g=vec2(heightAt(normalize(d+T*e))-h,heightAt(normalize(d+B*e))-h)/e;
-  float relief=mix(.2,.075,wet)*(1.-.5*uDwarf)*(1.-.85*heart);
+  float shaped=clamp(uLift*14.,0.,1.);
+  float relief=mix(mix(.2,.075,wet),mix(.24,.17,wet),shaped)*(1.-.5*uDwarf*(1.-shaped))*(1.-.85*heart);
   vec3 nO=normalize(d-(T*g.x+B*g.y)*relief);
-  vec3 n=normalize(mat3(modelMatrix)*nO);
+  vec3 n=normalize(TO_WORLD(nO));
 
   // ---- bare ground
   vec3 deep=uColor*vec3(.40,.34,.34);
@@ -75,6 +108,13 @@ void main(){
   land=mix(land,land*vec3(1.22,.92,.72),smoothstep(.45,.8,m.g)*.75);
   land*=mix(.72,1.18,smoothstep(.2,.8,m.g))*(1.+.13*grain);
   land*=1.+m.b*craterAmt*1.8;
+
+  // ---- what each kind of land is made of
+  float layer=.5+.5*sin(raw*105.+m.g*6.);
+  land=mix(land,land*mix(vec3(.58,.46,.42),vec3(1.34,1.10,.92),layer),uStrata*smoothstep(.60,.52,raw)*.85);
+  vec3 sand=mix(uColor*vec3(.62,.55,.52),mix(uColor,vec3(1.,.88,.68),.38),smoothstep(.36,.66,rel));
+  land=mix(land,sand*(1.+.05*grain),uSand*.85);
+  land=mix(land,land*vec3(.40,.35,.37),uVents*smoothstep(.46,.72,raw)*.75);
 
   // ---- dwarf planets: rusty highlands around the pale heart
   land=mix(land,land*vec3(.50,.32,.27),smoothstep(.42,.66,m.g)*uDwarf*.9);
@@ -97,6 +137,8 @@ void main(){
   float patchy=smoothstep(.34,.62,m.g*.55+suit*.45+snoise(d*7.+uSeed)*.12);
   vec3 green=mix(forest,petals,uBloom*patchy);
   land=mix(land,green,veg*.94);
+  float cap=uPeaks*smoothstep(.66,.78,raw+(m.g-.5)*.16)*smoothstep(32.,8.,uTemp);
+  land=mix(land,vec3(.84,.88,.93),cap*.92);
 
   // ---- sea
   float isSea=sea<0.?0.:smoothstep(-.004,.006,sea-raw);
@@ -107,6 +149,9 @@ void main(){
   float beach=(1.-isSea)*(sea<0.?0.:smoothstep(.022,.004,raw-sea));
   land=mix(land,mix(uColor,vec3(.86,.76,.56),.65),beach*.55*(1.-hot));
   vec3 col=mix(land,water,isSea);
+  // Vents glow whatever the weather, but not from under the sea.
+  float vent=uVents*smoothstep(.30,.85,-m.b)*(1.-isSea);
+  lava+=mix(vec3(1.3,.14,.02),vec3(3.6,1.15,.20),vent)*vent*(.78+.22*sin(uTime*.7+m.g*26.));
 
   // ---- ice
   float line=.88+(uTemp-20.)*.0165;
@@ -123,7 +168,7 @@ void main(){
   col=mix(col,iceCol,clamp(ice+frost*smoothstep(.35,.7,m.g),0.,1.));
 
   // ---- clouds and their shadows
-  vec3 LO=normalize(L*mat3(modelMatrix));
+  vec3 LO=normalize((L*mat3(modelMatrix))/vec3(1.,uFlat*uFlat,1.));
   float cover=smoothstep(.08,.5,uAtmos)*smoothstep(.02,.45,uWater);
   float th=mix(.98,.50,cover);
   float drift=uTime*.008;
@@ -238,12 +283,12 @@ void main(){
 export const ATMOSPHERE_FRAGMENT = /* glsl */ `
 precision highp float;
 varying vec3 vWorld;
-uniform vec3 uCenter,uAir;uniform float uRadius,uShell,uDensity,uEncode;
+uniform vec3 uCenter,uAir,uPole;uniform float uRadius,uShell,uDensity,uEncode,uFlat;
+${ROUNDED}
 void main(){
-  vec3 V=normalize(vWorld-cameraPosition);
-  vec3 oc=uCenter-cameraPosition;
-  vec3 near=cameraPosition+V*dot(oc,V);
-  vec3 off=near-uCenter;
+  vec3 V=normalize(rounded(vWorld-cameraPosition));
+  vec3 oc=rounded(uCenter-cameraPosition);
+  vec3 off=V*dot(oc,V)-oc;
   float alt=clamp((length(off)/uRadius-1.)/(uShell-1.),0.,1.);
   float a=(exp(-alt*6.5)*.9+exp(-alt*2.2)*.14)*(1.-alt)*(1.-alt);
   float nl=dot(normalize(off),normalize(-uCenter));
@@ -262,7 +307,8 @@ void main(){vPos=position.xy;vec4 w=modelMatrix*vec4(position,1.);vWorld=w.xyz;g
 export const RING_FRAGMENT = /* glsl */ `
 precision highp float;
 varying vec2 vPos;varying vec3 vWorld;
-uniform vec3 uCenter,uColor;uniform float uRadius,uRings,uSeed,uEncode;
+uniform vec3 uCenter,uColor,uSun,uPole;uniform float uRadius,uRings,uSeed,uEncode,uFlat;
+${ROUNDED}
 ${RING}
 void main(){
   float r=length(vPos);
@@ -270,7 +316,9 @@ void main(){
   float dens=ringDensity(r,uSeed)*reveal;
   if(dens<.004)discard;
   vec3 L=normalize(-uCenter);vec3 v=vWorld-uCenter;
-  float along=dot(v,L);float off=length(v-L*along)/uRadius;
+  // The rings lie in the plane of the equator, so only the light needs rounding.
+  vec3 S=normalize(rounded(L));
+  float along=dot(v,S);float off=length(v-S*along)/uRadius;
   // Soft-edged and never black, or the planet's shadow looks like a piece missing from the ring.
   float soft=.05+.08*max(0.,-along/uRadius);
   float shadow=along<0.?smoothstep(1.-soft,1.+soft,off):1.;
@@ -283,7 +331,7 @@ void main(){
   col*=mix(vec3(1.),hue,smoothstep(1.2,2.4,uRingOut-RING_IN)*.85);
   // Light scattering forward through the ice when looking towards the star.
   float fwd=pow(max(dot(normalize(vWorld-cameraPosition),L),0.),5.);
-  vec3 lit=col*(.72+fwd*.8)*mix(.22,1.,shadow);
+  vec3 lit=col*uSun*(.72+fwd*.8)*mix(.22,1.,shadow);
   gl_FragColor=vec4(lit,clamp(dens*1.12,0.,.95));
   ${OUTPUT}
 }
@@ -302,7 +350,7 @@ void main(){
 export const MOON_FRAGMENT = /* glsl */ `
 precision highp float;
 varying vec3 vObj;varying vec3 vWorld;varying vec3 vNormalW;varying vec4 vParent;varying vec3 vTint;
-uniform samplerCube uMap;uniform float uEncode;
+uniform samplerCube uMap;uniform float uEncode;uniform vec3 uSun;
 float hgt(vec3 d){vec4 m=textureCube(uMap,d);return m.r*.5+m.b*.55;}
 void main(){
   vec3 d=normalize(vObj);vec3 L=normalize(-vWorld);vec3 N=normalize(vNormalW);
@@ -314,7 +362,7 @@ void main(){
   vec3 v=vWorld-vParent.xyz;float along=dot(v,L);float off=length(v-L*along)/vParent.w;
   float eclipse=along<0.?smoothstep(.9,1.08,off):1.;
   vec3 col=vTint*mix(.42,1.05,smoothstep(.3,.7,m.r))*(1.+m.b*.9);
-  gl_FragColor=vec4(col*(max(dot(n,L),0.)*2.*eclipse+.012),1.);
+  gl_FragColor=vec4(col*uSun*(max(dot(n,L),0.)*2.*eclipse+.012),1.);
   ${OUTPUT}
 }
 `;

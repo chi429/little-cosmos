@@ -24,7 +24,7 @@ interface MissionState extends MissionSnapshot {
   start: (missionId: string) => void;
   assignPlanet: (id: string) => void;
   /** Re-check conditions. Returns what was newly earned. */
-  evaluate: (planets: readonly Planet[], selectedId: string | null, inMission: boolean) => {
+  evaluate: (planets: readonly Planet[], selectedId: string | null, inMission: boolean, warmth?: number) => {
     completedMission: string | null;
     achievements: string[];
   };
@@ -50,14 +50,14 @@ export const useMissions = create<MissionState>()((set, get) => ({
       return { shelved, progress: resumed ?? { ...createProgress(id), status: 'active' } };
     }),
   assignPlanet: (planetId) => set((s) => ({ progress: { ...s.progress, planetId } })),
-  evaluate: (planets, selectedId, inMission) => {
+  evaluate: (planets, selectedId, inMission, warmth = 1) => {
     const s = get();
     const def = MISSIONS[s.progress.missionId];
     let completedMission: string | null = null;
     const patch: Partial<MissionSnapshot> = {};
 
     if (def && inMission) {
-      const progress = evaluateMission(def, { planets, selectedId, progress: s.progress });
+      const progress = evaluateMission(def, { planets, selectedId, progress: s.progress, warmth });
       if (progress !== s.progress) {
         patch.progress = progress;
         if (progress.status === 'complete') {

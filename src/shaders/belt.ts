@@ -39,7 +39,7 @@ void main(){
 export const ROCK_FRAGMENT = /* glsl */ `
 precision highp float;
 varying vec3 vWorld;varying vec3 vNormalW;varying float vShade;varying float vFacets;
-uniform vec3 uColor;uniform float uSelected;
+uniform vec3 uColor,uSun;uniform float uSelected;
 void main(){
   vec3 L=normalize(-vWorld);
   // Up close each face catches the light by itself; specks are too small for that.
@@ -47,7 +47,7 @@ void main(){
   if(dot(face,cameraPosition-vWorld)<0.)face=-face;
   float near=max(dot(normalize(mix(vNormalW,face,.8)),L),0.)*1.9+.02;
   float speck=.62+.3*max(dot(normalize(cameraPosition-vWorld),L),0.);
-  vec3 col=uColor*vShade*mix(speck,near,vFacets)*(1.+.35*uSelected);
+  vec3 col=uColor*uSun*vShade*mix(speck,near,vFacets)*(1.+.35*uSelected);
   gl_FragColor=vec4(col,1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>

@@ -1,10 +1,13 @@
 import { MISSIONS } from '../missions/catalog';
 import { createProgress, type MissionProgress } from '../missions/missionEngine';
 import { BELT_LIMITS, MAX_BELTS, createBelt } from '../simulation/belts';
-import { LIMITS, MAX_MOONS, MAX_PLANETS, TYPE_INFO, createPlanet } from '../simulation/planetFactory';
+import {
+  LAND_INFO, LIMITS, MAX_MOONS, MAX_PLANETS, MAX_SHUFFLES, NATURAL_LAND, TYPE_INFO, createPlanet,
+} from '../simulation/planetFactory';
+import { STAR_INFO, createStar, resizeStar, type Star, type StarType } from '../simulation/stars';
 import { STARTER_TYPES, type MissionSnapshot } from '../store/missionStore';
 import { SPEEDS, type UniverseSnapshot } from '../store/universeStore';
-import type { AsteroidBelt, MoonLook, Planet, PlanetType } from '../types/planet';
+import type { AsteroidBelt, LandKind, Landscape, MoonLook, Planet, PlanetType } from '../types/planet';
 import { clamp } from '../utils/math';
 
 export const SAVE_FORMAT = 'little-cosmos';
@@ -39,6 +42,22 @@ const moonLooks = (v: unknown): (MoonLook | null)[] =>
   (Array.isArray(v) ? v.slice(0, MAX_MOONS) : []).map((m) =>
     isObj(m) && isHex(m.color) ? { size: num(m.size, 0.16, LIMITS.moonSize), color: m.color } : null);
 
+const landscape = (v: unknown): Landscape => {
+  if (!isObj(v)) return NATURAL_LAND;
+  return {
+    kind: typeof v.kind === 'string' && Object.hasOwn(LAND_INFO, v.kind) ? (v.kind as LandKind) : NATURAL_LAND.kind,
+    height: num(v.height, NATURAL_LAND.height, LIMITS.landHeight),
+    detail: num(v.detail, NATURAL_LAND.detail, LIMITS.landDetail),
+    shuffle: Math.round(num(v.shuffle, 0, [0, MAX_SHUFFLES])),
+  };
+};
+
+function parseStar(v: unknown): Star {
+  const s = isObj(v) ? v : {};
+  const star = createStar(typeof s.type === 'string' && Object.hasOwn(STAR_INFO, s.type) ? (s.type as StarType) : 'yellow');
+  return resizeStar(star, num(s.size, star.size, [0, Infinity]));
+}
+
 function parsePlanet(raw: unknown, index: number): Planet {
   if (!isObj(raw)) throw new SaveError(`World ${index + 1} in this file is unreadable.`);
   if (!TYPES.includes(raw.type as PlanetType))
@@ -56,7 +75,9 @@ function parsePlanet(raw: unknown, index: number): Planet {
     orbitSpeed: num(raw.orbitSpeed, d.orbitSpeed, LIMITS.orbitSpeed),
     rotationSpeed: num(raw.rotationSpeed, d.rotationSpeed, LIMITS.rotationSpeed),
     tilt: typeof raw.tilt === 'number' && Number.isFinite(raw.tilt) ? clamp(raw.tilt, ...LIMITS.tilt) : null,
+    flattening: num(raw.flattening, 0, LIMITS.flattening),
     color: isHex(raw.color) ? raw.color : d.color,
+    land: landscape(raw.land),
     atmosphere: num(raw.atmosphere, d.atmosphere, unit),
     airTarget: num(raw.airTarget, 0, unit),
     water,
@@ -152,6 +173,7 @@ export function parseSave(input: unknown): SaveFile {
     universe: {
       name: text(u.name, 'Unnamed system', 40),
       mode: u.mode === 'free' ? 'free' : 'discovery',
+      star: parseStar(u.star),
       planets,
       belts: parseBelts(u.belts, new Set(ids)),
       paused: bool(u.paused, false),

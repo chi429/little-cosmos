@@ -5,7 +5,8 @@
 import type { Planet } from '../types/planet';
 import { damp } from '../utils/math';
 import { axialTilt } from './planetFactory';
-import { advancePhase, auToScene, orbitOrientation, pointOnOrbit, solveKepler } from './orbitalPhysics';
+import { DEFAULT_STAR, orbitSize, starRadius, type Star } from './stars';
+import { advancePhase, orbitOrientation, pointOnOrbit, solveKepler } from './orbitalPhysics';
 
 export interface Body {
   id: string;
@@ -29,10 +30,13 @@ export class SimulationRuntime {
   readonly bodies = new Map<string, Body>();
   /** Total simulation seconds. */
   time = 0;
+  /** Smoothed radius of the star, in scene units. */
+  starRadius = starRadius(DEFAULT_STAR);
 
   /** `dt` is simulation time; `realDt` drives visual smoothing even when paused. */
-  advance(planets: readonly Planet[], dt: number, realDt: number) {
+  advance(planets: readonly Planet[], dt: number, realDt: number, star: Star = DEFAULT_STAR) {
     this.time += dt;
+    this.starRadius = damp(this.starRadius, starRadius(star), 3, realDt);
     const seen = new Set<string>();
     for (const p of planets) {
       seen.add(p.id);
@@ -41,12 +45,12 @@ export class SimulationRuntime {
       if (!b) {
         b = {
           id: p.id, x: 0, z: 0, phase: p.phase, spin: 0, anomaly: 0,
-          semiMajor: auToScene(p.distance), eccentricity: p.eccentricity,
+          semiMajor: orbitSize(p, star), eccentricity: p.eccentricity,
           radius: p.radius, ...tilt, omega: orbitOrientation(p.seed),
         };
         this.bodies.set(p.id, b);
       }
-      b.semiMajor = damp(b.semiMajor, auToScene(p.distance), 5, realDt);
+      b.semiMajor = damp(b.semiMajor, orbitSize(p, star), 5, realDt);
       b.eccentricity = damp(b.eccentricity, p.eccentricity, 5, realDt);
       b.radius = damp(b.radius, p.radius, 6, realDt);
       b.lean = damp(b.lean, tilt.lean, 7, realDt);

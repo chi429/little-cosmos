@@ -20,7 +20,7 @@ export function captureSave(): SaveFile {
     savedAt: new Date().toISOString(),
     clock: Math.round(runtime.time),
     universe: {
-      name: u.name, mode: u.mode, planets: runtime.withPhases(u.planets), belts: u.belts, paused: u.paused,
+      name: u.name, mode: u.mode, star: u.star, planets: runtime.withPhases(u.planets), belts: u.belts, paused: u.paused,
       speed: u.speed, showOrbits: u.showOrbits, showHabitableZone: u.showHabitableZone,
     },
     missions: {

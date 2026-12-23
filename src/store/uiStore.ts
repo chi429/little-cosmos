@@ -3,7 +3,7 @@ import { create } from 'zustand';
 export type Dialog =
   | 'intro' | 'save' | 'load' | 'settings' | 'help' | 'collection' | 'add-planet' | 'complete' | null;
 export type SheetState = 'collapsed' | 'half' | 'full';
-export type CameraView = 'system' | 'planet';
+export type CameraView = 'system' | 'planet' | 'star';
 export type PulseKind = 'create' | 'remove' | 'water' | 'air' | 'life';
 
 export interface Pulse {

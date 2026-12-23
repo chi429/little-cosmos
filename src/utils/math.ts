@@ -10,19 +10,49 @@ export const damp = (a: number, b: number, lambda: number, dt: number) =>
 export const easeInOutCubic = (t: number) =>
   t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 export const easeOutBack = (t: number) => 1 + 2.2 * Math.pow(t - 1, 3) + 1.2 * Math.pow(t - 1, 2);
+/** Follows a line through [x, y] points on logarithmic paper, for quantities that span many sizes. */
+export function alongLog(x: number, points: readonly (readonly [number, number])[]): number {
+  const v = clamp(x, points[0]![0], points.at(-1)![0]);
+  const i = Math.max(1, points.findIndex(([at]) => v <= at));
+  const [x0, y0] = points[i - 1]!;
+  const [x1, y1] = points[i]!;
+  return y0 * Math.pow(y1 / y0, Math.log(v / x0) / Math.log(x1 / x0));
+}
+/** How a slider's travel maps to values that span many sizes. It moves in whole steps. */
+export interface Scale {
+  steps: number;
+  toStep: (v: number) => number;
+  fromStep: (step: number) => number;
+  /** Where a value sits along the track, 0–1. */
+  share: (v: number) => number;
+}
 /**
- * Logarithmic sliders move in whole steps of about 1%, so near values get as
- * much room as far ones.
+ * Logarithmic between knots of [value, share of the track], so some stretches
+ * can have more room than others.
  */
-export const logSteps = ([lo, hi]: readonly [number, number]) => Math.round(Math.log(hi / lo) * 100);
-export const toLogStep = (v: number, range: readonly [number, number]) =>
-  Math.round((logSteps(range) * Math.log(clamp(v, ...range) / range[0])) / Math.log(range[1] / range[0]));
-export const fromLogStep = (step: number, range: readonly [number, number]) => {
-  const v = range[0] * Math.pow(range[1] / range[0], step / logSteps(range));
-  // Two decimals, as shown; small values need a third so that no step stands still.
-  const places = v < 1 ? 1000 : 100;
-  return Math.round(v * places) / places;
-};
+export function logScale(knots: readonly (readonly [number, number])[], steps: number): Scale {
+  const segment = (test: (knot: readonly [number, number]) => boolean) => {
+    const i = Math.max(1, knots.findIndex((k, n) => n === knots.length - 1 || test(k)));
+    return [knots[i - 1]!, knots[i]!] as const;
+  };
+  const share = (v: number) => {
+    const [[v0, s0], [v1, s1]] = segment(([value]) => v <= value);
+    return clamp(s0 + ((s1 - s0) * Math.log(v / v0)) / Math.log(v1 / v0), 0, 1);
+  };
+  return {
+    steps,
+    share,
+    toStep: (v) => Math.round(share(v) * steps),
+    fromStep: (step) => {
+      const s = clamp(step / steps, 0, 1);
+      const [[v0, s0], [v1, s1]] = segment(([, at]) => s <= at);
+      const v = v0 * Math.pow(v1 / v0, (s - s0) / (s1 - s0));
+      return Number(v.toPrecision(3)); // as shown to the player
+    },
+  };
+}
+/** A distance without needless decimals: 1.22, 30.5, 250. */
+export const formatAu = (au: number) => au.toFixed(au < 10 ? 2 : au < 100 ? 1 : 0);
 /** Deterministic 0–1 value from a seed and a channel. */
 export const seeded = (seed: number, channel: number) => {
   const x = Math.sin(seed * 127.1 + channel * 311.7) * 43758.5453;

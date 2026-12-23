@@ -9,6 +9,19 @@ export interface MoonLook {
   color: string;
 }
 
+export type LandKind = 'natural' | 'mountains' | 'canyons' | 'craters' | 'volcanoes' | 'dunes' | 'islands';
+
+/** The lie of the land on a solid world. */
+export interface Landscape {
+  kind: LandKind;
+  /** 0 = flat, 1 = as it formed, 2 = towering. */
+  height: number;
+  /** How finely the land is broken up: below 1 is broader, above 1 is busier. */
+  detail: number;
+  /** How many times the player has asked for a new arrangement. */
+  shuffle: number;
+}
+
 export interface Planet {
   id: string;
   name: string;
@@ -24,7 +37,11 @@ export interface Planet {
   rotationSpeed: number;
   /** Axial tilt in degrees, chosen by the player; null keeps the natural one. */
   tilt: number | null;
+  /** How far the poles are pressed in, as a share of the radius. 0 is a perfect ball. */
+  flattening: number;
   color: string;
+  /** Kept, but unseen, while the world is a giant. */
+  land: Landscape;
   /** 0 = airless, 1 = dense. */
   atmosphere: number;
   /** Density the air is thickening towards. Nothing happens unless it's above atmosphere. */

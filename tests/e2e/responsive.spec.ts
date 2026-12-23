@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { enter, locate, noOverflow, pick, watchErrors } from './helpers';
+import { enter, locate, noOverflow, pick, smallControls, watchErrors } from './helpers';
 
 const SHOTS = process.env.SHOTS;
 
@@ -32,13 +32,7 @@ for (const [width, height] of [[320, 568], [390, 844], [430, 932], [844, 390], [
       await noOverflow(page);
       await shot('inspector');
 
-      const small = await page.evaluate(() =>
-        [...document.querySelectorAll('button, select, input[type=range]')]
-          .filter((el) => (el as HTMLElement).checkVisibility({ visibilityProperty: true }))
-          .map((el) => ({ n: el.getAttribute('aria-label') ?? el.textContent, r: el.getBoundingClientRect() }))
-          .filter(({ r }) => r.height > 0 && (r.height < 43.5 || r.width < 43.5))
-          .map(({ n, r }) => `${n} ${r.width.toFixed(0)}×${r.height.toFixed(0)}`));
-      expect(small.filter((s) => !s.includes('inspector'))).toEqual([]); // the wide drag handle is checked separately
+      expect(await smallControls(page)).toEqual([]);
 
       if (width < height) {
         const sheet = page.getByRole('region', { name: 'Planet inspector' });
@@ -63,6 +57,24 @@ for (const [width, height] of [[320, 568], [390, 844], [430, 932], [844, 390], [
       }
       await page.getByRole('button', { name: 'Close inspector' }).tap();
       await expect(page.getByRole('textbox', { name: 'Planet name' })).toHaveCount(0);
+      clean();
+    });
+
+    test('the star and giants fit too, with controls big enough to tap', async ({ page }) => {
+      const clean = watchErrors(page);
+      await enter(page, 'free');
+      const close = page.getByRole('button', { name: 'Close inspector' });
+      await page.getByRole('button', { name: /^Select the star,/ }).click();
+      await expect(page.getByTestId('warm-zone')).toBeVisible();
+      await noOverflow(page);
+      expect(await smallControls(page)).toEqual([]);
+      await page.waitForTimeout(SHOTS ? 2300 : 0);
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/${width}-star.png`, scale: 'css' });
+      await close.click();
+      await pick(page, 'Solace');
+      await expect(page.getByRole('button', { name: 'As big as Jupiter' })).toBeVisible();
+      await noOverflow(page);
+      expect(await smallControls(page)).toEqual([]);
       clean();
     });
   });

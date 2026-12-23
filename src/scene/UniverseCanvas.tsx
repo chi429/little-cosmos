@@ -32,10 +32,10 @@ function Clock() {
   const [climate] = useState({ due: 0 });
   useFrame((_, raw) => {
     const real = Math.min(raw, 0.1);
-    const { planets, paused, speed, tick } = useUniverse.getState();
+    const { planets, paused, speed, star, tick } = useUniverse.getState();
     const dt = paused ? 0 : real * speed;
     sharedUniforms.uTime.value += real * (paused ? 0.15 : 1);
-    runtime.advance(planets, dt, real);
+    runtime.advance(planets, dt, real, star);
     climate.due += dt;
     if (climate.due >= CLIMATE_STEP) {
       tick(climate.due);
@@ -69,7 +69,7 @@ export function UniverseCanvas({ onLost }: { onLost: () => void }) {
       style={{ position: 'absolute', inset: 0 }}
       dpr={Math.max(0.85, ceiling * (0.6 + 0.4 * factor))}
       frameloop={visible ? 'always' : 'never'}
-      camera={{ fov: FOV, near: 0.1, far: 2600, position: [-38, 58, 92] }}
+      camera={{ fov: FOV, near: 0.1, far: 5200, position: [-38, 58, 92] }}
       gl={{ antialias: low, powerPreference: 'high-performance', toneMapping: THREE.ACESFilmicToneMapping }}
       onCreated={({ gl }) => {
         gl.setClearColor('#04060c');

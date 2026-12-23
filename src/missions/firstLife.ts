@@ -37,14 +37,14 @@ export const firstLife: MissionDefinition = {
       hint: (ctx) => {
         const nova = missionPlanet(ctx);
         if (!nova) return '';
-        const t = surfaceTemperature(nova);
+        const t = surfaceTemperature(nova, ctx.warmth);
         if (t > 45) return `${Math.round(t)}°C is too hot. Drag orbital distance outwards.`;
         if (t < 0) return `${Math.round(t)}°C is too cold. Bring Nova back towards the star.`;
         return 'That feels right.';
       },
       isComplete: (ctx) => {
         const nova = missionPlanet(ctx);
-        return !!nova && isTemperate(surfaceTemperature(nova));
+        return !!nova && isTemperate(surfaceTemperature(nova, ctx.warmth));
       },
       highlight: 'distance',
     },

@@ -18,13 +18,13 @@ export interface OrbitPoint {
 }
 
 const SCENE_PER_AU = 6.1;
-/** Past here orbits bunch up, so Neptune's distance still fits on screen with the inner worlds. */
+/** Past here orbits bunch up, so even the furthest still fits on screen with the inner worlds. */
 const FAR_AU = 4.6;
 const FAR_SPREAD = 12;
 
-/** Stylised AU → scene units. Offset keeps close-in worlds clear of the star. */
-export const auToScene = (au: number) =>
-  5 + Math.min(au, FAR_AU) * SCENE_PER_AU +
+/** Stylised AU → scene units. Offset keeps close-in worlds clear of the star; a large star needs more `room`. */
+export const auToScene = (au: number, room = 0) =>
+  5 + room + Math.min(au, FAR_AU) * SCENE_PER_AU +
   (au > FAR_AU ? FAR_SPREAD * Math.log(1 + ((au - FAR_AU) * SCENE_PER_AU) / FAR_SPREAD) : 0);
 
 /** Kepler's third law: P² ∝ a³. */

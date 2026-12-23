@@ -5,7 +5,8 @@ import { useLayout } from '../../hooks/useLayout';
 import { useViewportHeight } from '../../hooks/useViewportHeight';
 import { ENVIRONMENT_COPY, environmentState, surfaceTemperature } from '../../simulation/habitability';
 import { useUi } from '../../store/uiStore';
-import { useSelectedBelt, useSelectedPlanet, useUniverse } from '../../store/universeStore';
+import { STAR_INFO } from '../../simulation/stars';
+import { useSelectedBelt, useSelectedPlanet, useUniverse, useWarmth } from '../../store/universeStore';
 import { BottomSheet, sheetHeight } from '../mobile/BottomSheet';
 import { IconButton } from '../ui/Button';
 import { BeltControls, BeltGlyph, BeltHeading, beltSpan } from './BeltInspector';
@@ -13,18 +14,21 @@ import { MissionPanel, MissionStrip } from './MissionPanel';
 import { InspectorPortrait, PlanetControls, PlanetHeading } from './PlanetInspector';
 import { PlanetNavigator } from './PlanetNavigator';
 import { SimulationControls } from './SimulationControls';
+import { StarControls, StarGlyph, StarHeading } from './StarInspector';
 import { Toasts } from './Toasts';
 import { MobileTopBar, TopBar } from './TopBar';
 
-/** What the inspector shows: a planet, a belt or nothing. */
+/** What the inspector shows: a planet, a belt, the star or nothing. */
 function useInspected() {
   const planet = useSelectedPlanet();
   const belt = useSelectedBelt();
+  const star = useUniverse((s) => (s.starSelected ? s.star : null));
+  const warmth = useWarmth();
   if (planet)
     return {
       label: 'Planet inspector',
       name: planet.name,
-      summary: `${ENVIRONMENT_COPY[environmentState(planet)].label}, ${Math.round(surfaceTemperature(planet))}°C`,
+      summary: `${ENVIRONMENT_COPY[environmentState(planet, warmth)].label}, ${Math.round(surfaceTemperature(planet, warmth))}°C`,
       picture: (className: string) => <InspectorPortrait planetId={planet.id} className={className} />,
       heading: <PlanetHeading planet={planet} />,
       controls: <PlanetControls planet={planet} />,
@@ -37,6 +41,15 @@ function useInspected() {
       picture: (className: string) => <BeltGlyph color={belt.color} className={className} />,
       heading: <BeltHeading belt={belt} />,
       controls: <BeltControls belt={belt} />,
+    };
+  if (star)
+    return {
+      label: 'Star inspector',
+      name: STAR_INFO[star.type].label,
+      summary: STAR_INFO[star.type].blurb,
+      picture: (className: string) => <StarGlyph star={star} className={className} />,
+      heading: <StarHeading star={star} />,
+      controls: <StarControls star={star} />,
     };
   return null;
 }

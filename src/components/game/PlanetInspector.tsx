@@ -5,16 +5,21 @@ import { useMissionStep } from '../../hooks/useMissionStep';
 import {
   ENVIRONMENT_COPY, LIFE_MIN_C, environmentNote, environmentState, habitabilityScore, habitableZone, surfaceTemperature,
 } from '../../simulation/habitability';
-import { LIMITS, MAX_MOONS, TYPE_INFO, isGiant, moonLook, restyleMoon, tiltDegrees } from '../../simulation/planetFactory';
+import {
+  DISTANCE_SCALE, LIMITS, MAX_MOONS, MOON_SCALE, SIZE_SCALE, TYPE_INFO, compareSize, familiarSizes, isGiant, moonLook, radiusKm,
+  restyleMoon, sceneRadius, tiltDegrees,
+} from '../../simulation/planetFactory';
 import { canAddWater, canSeedLife, canThickenAir } from '../../simulation/terraforming';
 import { useMissions } from '../../store/missionStore';
 import { useUi } from '../../store/uiStore';
-import { useUniverse } from '../../store/universeStore';
+import { useUniverse, useWarmth } from '../../store/universeStore';
 import type { EnvironmentState, Planet, PlanetType } from '../../types/planet';
+import { formatAu } from '../../utils/math';
 import { Button, IconButton } from '../ui/Button';
 import { PlanetPortrait } from '../ui/PlanetPortrait';
 import { Slider, trackPosition } from '../ui/Slider';
 import { Toggle } from '../ui/Toggle';
+import { LandscapeControls } from './LandscapeControls';
 
 const STATE_COLOR: Record<EnvironmentState, string> = {
   'too-hot': 'text-hot', 'too-cold': 'text-cold', frozen: 'text-cold', barren: 'text-soft',
@@ -36,9 +41,9 @@ const SWATCHES: Record<PlanetType, string[]> = {
 const MOON_SWATCHES = ['#c9c2b8', '#d9825a', '#e0c25e', '#6fb1d8', '#c68ad0'];
 
 /** Colour the distance track by the climate a world would have there. */
-function climateTrack(atmosphere: number) {
-  const at = (d: number) => trackPosition(d, LIMITS.distance, true);
-  const z = habitableZone(atmosphere);
+function climateTrack(atmosphere: number, warmth: number) {
+  const at = (d: number) => trackPosition(d, LIMITS.distance, DISTANCE_SCALE);
+  const z = habitableZone(atmosphere, warmth);
   return `linear-gradient(90deg, #b9583a, #8a5a44 ${at(z.inner)}, var(--color-leaf) ${at(z.inner)}, var(--color-leaf) ${at(z.outer)}, #3f5f86 ${at(z.outer)}, #324766)`;
 }
 
@@ -72,7 +77,7 @@ function useTiltTuning() {
     start: () => {
       const ui = useUi.getState();
       if (!ui.tuningTilt) ui.setTuningTilt(true);
-      if (ui.view === 'system') ui.setView('planet');
+      if (ui.view !== 'planet') ui.setView('planet');
       hideAfter(4000);
     },
     end: () => hideAfter(1400),
@@ -124,18 +129,19 @@ export function PlanetHeading({ planet }: { planet: Planet }) {
 }
 
 export function Conditions({ planet }: { planet: Planet }) {
-  const state = environmentState(planet);
-  const score = habitabilityScore(planet);
+  const warmth = useWarmth();
+  const state = environmentState(planet, warmth);
+  const score = habitabilityScore(planet, warmth);
   const { label } = ENVIRONMENT_COPY[state];
   return (
     <section aria-label="Conditions">
       <div className="flex items-end justify-between gap-4">
         <div className="min-w-0">
           <p className={`font-display text-xl leading-tight ${STATE_COLOR[state]}`} data-testid="env-state">{label}</p>
-          <p className="mt-1 text-sm text-soft">{environmentNote(planet)}</p>
+          <p className="mt-1 text-sm text-soft">{environmentNote(planet, warmth)}</p>
         </div>
         <p className="font-display text-[34px] leading-none tabular-nums" data-testid="temperature">
-          {Math.round(surfaceTemperature(planet))}°<span className="text-xl">C</span>
+          {Math.round(surfaceTemperature(planet, warmth))}°<span className="text-xl">C</span>
         </p>
       </div>
       <div className="mt-3">
@@ -152,10 +158,11 @@ export function Conditions({ planet }: { planet: Planet }) {
 }
 
 function Terraforming({ planet, guide, aside }: { planet: Planet; guide: boolean; aside: boolean }) {
-  const water = canAddWater(planet);
-  const life = canSeedLife(planet);
-  const air = canThickenAir(planet);
-  const cold = surfaceTemperature(planet) < LIFE_MIN_C;
+  const warmth = useWarmth();
+  const water = canAddWater(planet, warmth);
+  const life = canSeedLife(planet, warmth);
+  const air = canThickenAir(planet, warmth);
+  const cold = surfaceTemperature(planet, warmth) < LIFE_MIN_C;
   const thickening = planet.airTarget > planet.atmosphere + 0.005;
   const paused = useUniverse((s) => s.paused);
   const filling = planet.waterTarget > planet.water + 0.005;
@@ -214,6 +221,32 @@ export function ColourField({ legend, prefix, colors, value, onChange }: {
   );
 }
 
+const kmAcross = (radius: number) => `${Number((radius * 2).toPrecision(3)).toLocaleString('en')} km across`;
+
+/** Size in real terms, with worlds the player knows as shortcuts. */
+function WorldSize({ planet }: { planet: Planet }) {
+  const update = useUniverse((s) => s.updatePlanet);
+  const km = radiusKm(planet.radius);
+  const set = (radius: number) => update(planet.id, { radius });
+  return (
+    <div>
+      <Slider label="Size" value={planet.radius} range={LIMITS.radius} scale={SIZE_SCALE} display={kmAcross(km)} onChange={set} />
+      <p className="text-sm text-soft" data-testid="size-note">{compareSize(km)}</p>
+      <div className="-mx-2 flex flex-wrap" role="group" aria-label="Match a real world">
+        {familiarSizes(planet.type).map(({ name, km: like }) => {
+          const same = Math.abs(like / km - 1) < 0.02;
+          return (
+            <button key={name} type="button" aria-label={`As big as ${name}`} aria-pressed={same} onClick={() => set(sceneRadius(like))}
+              className={`min-h-11 min-w-11 rounded-xl px-2 text-sm transition-colors ${same ? 'text-star' : 'text-soft hover:bg-raised hover:text-paper'}`}>
+              {name.replace('our ', '')}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 function Moons({ planet }: { planet: Planet }) {
   const update = useUniverse((s) => s.updatePlanet);
   const moon = useUi((s) => s.moon);
@@ -258,8 +291,8 @@ function Moons({ planet }: { planet: Planet }) {
       )}
       {look && open !== null && (
         <div className="mt-2 flex flex-col gap-2 rounded-xl bg-raised p-3">
-          <Slider label={`Moon ${open + 1} size`} value={look.size} range={LIMITS.moonSize} step={0.005}
-            display={`${Math.round(look.size * planet.radius * 6400).toLocaleString('en')} km`}
+          <Slider label={`Moon ${open + 1} size`} value={look.size} range={LIMITS.moonSize} scale={MOON_SCALE}
+            display={kmAcross(look.size * radiusKm(planet.radius))}
             onChange={(size) => set({ moonLooks: restyleMoon(planet, open, { size }) })} />
           <ColourField legend={`Moon ${open + 1} colour`} prefix="Moon colour" colors={MOON_SWATCHES} value={look.color}
             onChange={(color) => set({ moonLooks: restyleMoon(planet, open, { color }) })} />
@@ -301,6 +334,7 @@ export function PlanetControls({ planet }: { planet: Planet }) {
   }, [guided, sheet]);
   const set = (patch: Partial<Planet>) => update(planet.id, patch);
   const solid = !isGiant(planet.type);
+  const warmth = useWarmth();
 
   return (
     <div ref={root} className="flex flex-col gap-6">
@@ -321,8 +355,8 @@ export function PlanetControls({ planet }: { planet: Planet }) {
         </div>
         <div className="flex flex-col gap-2">
           <Slider
-            label="Orbital distance" value={planet.distance} range={LIMITS.distance} log display={`${planet.distance.toFixed(2)} AU`}
-            track={climateTrack(planet.atmosphere)} guide={guided === 'distance'} target={guided === 'distance' ? target : undefined}
+            label="Orbital distance" value={planet.distance} range={LIMITS.distance} scale={DISTANCE_SCALE} display={`${formatAu(planet.distance)} AU`}
+            track={climateTrack(planet.atmosphere, warmth)} guide={guided === 'distance'} target={guided === 'distance' ? target : undefined}
             onChange={(distance) => set({ distance })} onAdjustStart={tuning.start} onAdjustEnd={tuning.end}
           />
           <Slider
@@ -337,9 +371,11 @@ export function PlanetControls({ planet }: { planet: Planet }) {
       <section aria-label="World">
         <h3 className="mb-2 text-lg">World</h3>
         <div className="flex flex-col gap-2">
-          <Slider label="Size" value={planet.radius} range={LIMITS.radius} display={`${Math.round(planet.radius * 6400).toLocaleString('en')} km`} onChange={(radius) => set({ radius })} />
+          <WorldSize planet={planet} />
           <Slider label="Tilt" value={Math.round(tiltDegrees(planet))} range={LIMITS.tilt} step={1} display={`${Math.round(tiltDegrees(planet))}°`}
             onChange={(tilt) => set({ tilt })} onAdjustStart={tilting.start} onAdjustEnd={tilting.end} />
+          <Slider label="Flattening" value={planet.flattening} range={LIMITS.flattening} display={planet.flattening < 0.005 ? 'Round' : `${Math.round(planet.flattening * 100)}%`}
+            onChange={(flattening) => set({ flattening })} onAdjustStart={() => { if (view !== 'planet') setView('planet'); }} />
           {solid && (
             <Slider label="Water" value={planet.water} range={LIMITS.water} display={`${Math.round(planet.water * 100)}%`} onChange={(water) => set({ water, waterTarget: water })} />
           )}
@@ -348,6 +384,8 @@ export function PlanetControls({ planet }: { planet: Planet }) {
           <Moons planet={planet} />
         </div>
       </section>
+
+      {solid && <LandscapeControls planet={planet} />}
 
       <details className="group border-t border-line pt-2">
         <summary className="flex min-h-11 list-none items-center justify-between font-display text-lg">

@@ -6,14 +6,18 @@ import {
   advancePhase, auToScene, orbitOrientation, orbitalPeriod, pointOnOrbit, solveKepler,
 } from '../../src/simulation/orbitalPhysics';
 import {
-  LIMITS, MAX_MOONS, axialTilt, convertPlanet, createNova, createPlanet, findOpenDistance, findOpenPhase,
+  DISTANCE_SCALE, LAND_INFO, LIMITS, MAX_MOONS, MOON_SCALE, SIZE_SCALE, axialTilt, compareSize, familiarSizes, radiusKm, sceneRadius, convertPlanet, createNova, createPlanet, findOpenDistance, findOpenPhase,
   initialPlanets, moonLook, moonPosition, restyleMoon, tiltDegrees,
 } from '../../src/simulation/planetFactory';
 import { MAX_BELTS, beltEdges, clearing, createBelt } from '../../src/simulation/belts';
 import { SimulationRuntime } from '../../src/simulation/runtime';
 import { canAddWater, canSeedLife, seedLife, stepEnvironment, addWater } from '../../src/simulation/terraforming';
-import type { AsteroidBelt, Planet } from '../../src/types/planet';
-import { fromLogStep, logSteps, toLogStep } from '../../src/utils/math';
+import type { AsteroidBelt, LandKind, Planet } from '../../src/types/planet';
+import {
+  DEFAULT_STAR, STAR_INFO, createStar, orbitRoom, orbitSize, resizeStar, starRadius, starWarmth, type Star, type StarType,
+} from '../../src/simulation/stars';
+import { formatAu } from '../../src/utils/math';
+import { seaLevel } from '../../src/scene/planets/seaLevel';
 
 const run = (p: Planet, seconds: number) => {
   for (let t = 0; t < seconds; t += 0.1) p = stepEnvironment(p, 0.1);
@@ -231,17 +235,97 @@ describe('a wider system', () => {
     expect(auToScene(1)).toBeCloseTo(11.1);
     expect(auToScene(4.6)).toBeCloseTo(33.06);
     let last = 0;
-    for (let d = 0.4; d <= 30; d += 0.1) {
+    for (let d = 0.4; d <= 250; d += 0.1) {
       expect(auToScene(d)).toBeGreaterThan(last);
       last = auToScene(d);
     }
     expect(auToScene(30)).toBeLessThan(70);
+    expect(auToScene(250)).toBeLessThan(95);
   });
-  it('gives every slider step its own distance', () => {
-    const range = LIMITS.distance;
-    expect(fromLogStep(0, range)).toBe(0.4);
-    expect(fromLogStep(logSteps(range), range)).toBe(30);
-    for (let i = 0; i <= logSteps(range); i++) expect(toLogStep(fromLogStep(i, range), range)).toBe(i);
+  it('gives every slider step its own value, from end to end', () => {
+    for (const [scale, range] of [[DISTANCE_SCALE, LIMITS.distance], [SIZE_SCALE, LIMITS.radius], [MOON_SCALE, LIMITS.moonSize]] as const) {
+      expect(scale.fromStep(0)).toBe(range[0]);
+      expect(scale.fromStep(scale.steps)).toBe(range[1]);
+      for (let i = 1; i <= scale.steps; i++) expect(scale.fromStep(i)).toBeGreaterThan(scale.fromStep(i - 1));
+    }
+    for (let i = 0; i <= DISTANCE_SCALE.steps; i++) expect(DISTANCE_SCALE.toStep(DISTANCE_SCALE.fromStep(i))).toBe(i);
+  });
+  it('shows distances without needless decimals', () => {
+    expect([1.224, 30.04, 250].map(formatAu)).toEqual(['1.22', '30.0', '250']);
+  });
+});
+
+describe('stars', () => {
+  const all = (Object.keys(STAR_INFO) as StarType[]).flatMap((type) => STAR_INFO[type].size.map((size): Star => ({ type, size })));
+  it('leaves everything as it was under a yellow star like ours', () => {
+    expect(starWarmth(DEFAULT_STAR)).toBeCloseTo(1);
+    expect(starRadius(DEFAULT_STAR)).toBeCloseTo(2.15);
+    expect(orbitRoom(DEFAULT_STAR)).toBeCloseTo(0);
+    for (const p of initialPlanets()) expect(orbitSize(p, DEFAULT_STAR)).toBeCloseTo(auToScene(p.distance));
+  });
+  it('gives every star a warm zone the slider can reach', () => {
+    for (const star of all) {
+      const { inner, outer } = habitableZone(0.45, starWarmth(star));
+      expect(outer).toBeGreaterThan(LIMITS.distance[0] * 1.2);
+      expect(inner).toBeLessThan(LIMITS.distance[1] * 0.7);
+    }
+  });
+  it('grows and warms with size, within what is real for its kind', () => {
+    for (const type of Object.keys(STAR_INFO) as StarType[]) {
+      const [least, , most] = STAR_INFO[type].size;
+      const small = resizeStar(createStar(type), least / 10);
+      const large = resizeStar(createStar(type), most * 10);
+      expect([small.size, large.size]).toEqual([least, most]);
+      expect(starRadius(large)).toBeGreaterThanOrEqual(starRadius(small));
+      expect(starWarmth(large)).toBeGreaterThanOrEqual(starWarmth(small));
+    }
+  });
+  it('never lets a world pass through it, however large or stretched its orbit', () => {
+    for (const star of all)
+      for (const radius of LIMITS.radius)
+        for (const eccentricity of LIMITS.eccentricity) {
+          const nearest = orbitSize({ distance: LIMITS.distance[0], eccentricity, radius }, star) * (1 - eccentricity);
+          expect(nearest).toBeGreaterThan(starRadius(star) + radius);
+        }
+  });
+  it('places new worlds in the climate that suits them', () => {
+    for (const star of all) {
+      const warmth = starWarmth(star);
+      const at = (type: Planet['type']) => environmentState(createPlanet(type, { distance: findOpenDistance(type, [], warmth) }), warmth);
+      expect(at('ocean')).toBe('habitable');
+      expect(at('bloom')).toBe('thriving');
+      expect(at('aurora')).toBe('thriving');
+      expect(at('dwarf')).toBe('too-cold');
+    }
+  });
+});
+
+describe('real sizes', () => {
+  it('knows how big the familiar worlds are', () => {
+    for (const type of ['rocky', 'gas'] as const)
+      for (const { name, km } of familiarSizes(type)) {
+        const r = sceneRadius(km);
+        expect(radiusKm(r)).toBeCloseTo(km, -1);
+        expect(r).toBeGreaterThan(LIMITS.radius[0]);
+        expect(r).toBeLessThan(LIMITS.radius[1]);
+        expect(compareSize(km)).toBe(`About as big as ${name}.`);
+      }
+    expect(compareSize(radiusKm(LIMITS.radius[0]))).toBe('Smaller than Ceres.');
+    expect(compareSize(radiusKm(LIMITS.radius[1]))).toBe('2.0 times as wide as Jupiter.');
+    expect(compareSize(12000)).toBe('Bigger than Earth, smaller than Neptune.');
+  });
+});
+
+describe('sea levels', () => {
+  it('rise steadily with the water on every kind of land', () => {
+    for (const kind of Object.keys(LAND_INFO) as LandKind[]) {
+      expect(seaLevel(kind, 0)).toBe(-1);
+      let last = -1;
+      for (let w = 0.01; w <= 1.0001; w += 0.01) {
+        expect(seaLevel(kind, w)).toBeGreaterThan(last);
+        last = seaLevel(kind, w);
+      }
+    }
   });
 });
 

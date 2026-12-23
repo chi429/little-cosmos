@@ -18,17 +18,21 @@ const GREENHOUSE_K = 24;
 
 export const greenhouse = (atmosphere: number) => atmosphere * GREENHOUSE_K;
 
-export const surfaceTemperature = (p: Pick<Planet, 'distance' | 'atmosphere'>) =>
-  STAR_K / Math.pow(p.distance, FALLOFF) + greenhouse(p.atmosphere) - 273.15;
+/**
+ * `warmth` here and below is the star's: how much further its heat reaches than
+ * a yellow star's. A world twice as far from a star twice as warm feels the same.
+ */
+export const surfaceTemperature = (p: Pick<Planet, 'distance' | 'atmosphere'>, warmth = 1) =>
+  STAR_K / Math.pow(p.distance / warmth, FALLOFF) + greenhouse(p.atmosphere) - 273.15;
 
 /** Distance at which a world with this atmosphere reaches a given temperature. */
-export const distanceForTemperature = (celsius: number, atmosphere: number) =>
-  Math.pow(STAR_K / (celsius + 273.15 - greenhouse(atmosphere)), 1 / FALLOFF);
+export const distanceForTemperature = (celsius: number, atmosphere: number, warmth = 1) =>
+  warmth * Math.pow(STAR_K / (celsius + 273.15 - greenhouse(atmosphere)), 1 / FALLOFF);
 
-export function habitableZone(atmosphere = 0.45) {
+export function habitableZone(atmosphere = 0.45, warmth = 1) {
   return {
-    inner: distanceForTemperature(LIFE_MAX_C, atmosphere),
-    outer: distanceForTemperature(LIFE_MIN_C, atmosphere),
+    inner: distanceForTemperature(LIFE_MAX_C, atmosphere, warmth),
+    outer: distanceForTemperature(LIFE_MIN_C, atmosphere, warmth),
   };
 }
 
@@ -39,8 +43,8 @@ const TYPE_SCORE: Record<PlanetType, number> = {
   gas: 0, 'hot-jupiter': 0, 'super-saturn': 0, 'ice-giant': 0,
 };
 
-export function habitabilityScore(p: Planet): number {
-  const t = surfaceTemperature(p);
+export function habitabilityScore(p: Planet, warmth = 1): number {
+  const t = surfaceTemperature(p, warmth);
   // Full marks near 20 °C, fading out well beyond the comfortable range.
   const off = Math.max(0, Math.abs(t - 21) - 8);
   const temperature = 40 * clamp(1 - off / 45, 0, 1);
@@ -53,8 +57,8 @@ export function habitabilityScore(p: Planet): number {
   return Math.round(clamp(score, 0, 100));
 }
 
-export function environmentState(p: Planet): EnvironmentState {
-  const t = surfaceTemperature(p);
+export function environmentState(p: Planet, warmth = 1): EnvironmentState {
+  const t = surfaceTemperature(p, warmth);
   if (p.life >= 0.8 && isTemperate(t)) return 'thriving';
   if (p.life > 0.01) return 'life-detected';
   if (t > LIFE_MAX_C) return 'too-hot';
@@ -65,10 +69,10 @@ export function environmentState(p: Planet): EnvironmentState {
 }
 
 /** What to say about a world: giants have weather rather than a surface to describe. */
-export function environmentNote(p: Planet): string {
-  if (!isGiant(p.type)) return ENVIRONMENT_COPY[environmentState(p)].note;
+export function environmentNote(p: Planet, warmth = 1): string {
+  if (!isGiant(p.type)) return ENVIRONMENT_COPY[environmentState(p, warmth)].note;
   if (p.type === 'hot-jupiter')
-    return surfaceTemperature(p) > LIFE_MAX_C
+    return surfaceTemperature(p, warmth) > LIFE_MAX_C
       ? 'So close to its star that its clouds glow.'
       : 'Out here it cools. Move it closer to make it glow.';
   if (p.type === 'super-saturn') return 'Its rings are far wider than the world itself.';

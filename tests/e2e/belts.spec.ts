@@ -66,7 +66,7 @@ for (const [label, viewport] of [['desktop', { width: 1280, height: 800 }], ['ph
         await page.screenshot({ path: `${SHOTS}/moons-${label}.png`, scale: 'css' });
       }
       await slideDistance(page, 30);
-      await expect(page.getByText('30.00 AU')).toBeVisible();
+      await expect(page.getByText('30.0 AU')).toBeVisible();
       if (SHOTS) {
         await page.waitForTimeout(5000);
         await page.screenshot({ path: `${SHOTS}/far-${label}.png`, scale: 'css' });

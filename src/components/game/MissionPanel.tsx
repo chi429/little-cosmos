@@ -7,16 +7,17 @@ import { nextMission } from '../../missions/catalog';
 import { canAddWater, canSeedLife, canThickenAir } from '../../simulation/terraforming';
 import { useMissions } from '../../store/missionStore';
 import { useUi } from '../../store/uiStore';
-import { useUniverse } from '../../store/universeStore';
+import { useUniverse, useWarmth } from '../../store/universeStore';
 import { Button } from '../ui/Button';
 
 function StepAction({ compact }: { compact?: boolean }) {
   const { step, world } = useMissionStep();
+  const warmth = useWarmth();
   if (!step?.action) return null;
   const { kind, label } = step.action;
   // Once started, water, air and life take care of themselves.
   const check = { 'add-water': canAddWater, 'thicken-air': canThickenAir, 'seed-life': canSeedLife }[kind as string];
-  if (check && world && !check(world).ok) return null;
+  if (check && world && !check(world, warmth).ok) return null;
   return (
     <Button tone="primary" className={compact ? 'shrink-0 px-3.5 text-sm' : 'w-full'} onClick={() => runMissionAction(kind)}>
       {label}
@@ -57,7 +58,7 @@ function StepRing({ index, total }: { index: number; total: number }) {
 }
 
 export function MissionPanel() {
-  const { def, index, step, status, hint, fraction } = useMissionStep();
+  const { def, index, step, status, objective, hint, fraction } = useMissionStep();
   const next = nextMission(useMissions((s) => s.completed));
   const setMode = useUniverse((s) => s.setMode);
   const [open, setOpen] = useState(true);
@@ -105,7 +106,7 @@ export function MissionPanel() {
       </div>
       {step && (
         <div key={step.id} className="settle mt-3 flex flex-col gap-3">
-          <p className="font-medium" data-testid="objective">{step.objective}</p>
+          <p className="font-medium" data-testid="objective">{objective}</p>
           <p className="text-sm text-soft" aria-live="polite">{hint}</p>
           {fraction !== undefined && fraction > 0 && <Progress value={fraction} />}
           <PausedNote />
@@ -130,7 +131,7 @@ export function MissionPanel() {
 
 /** One or two lines at the top of a phone, so the sky stays visible. */
 export function MissionStrip() {
-  const { def, index, step, status, hint, fraction, planetId, highlight } = useMissionStep();
+  const { def, index, status, objective, hint, fraction, planetId, highlight } = useMissionStep();
   const setMode = useUniverse((s) => s.setMode);
   const selectedId = useUniverse((s) => s.selectedId);
   const sheet = useUi((s) => s.sheet);
@@ -161,7 +162,7 @@ export function MissionStrip() {
       <div className="flex items-center gap-2.5">
         <StepRing index={index} total={def.steps.length} />
         <div className="min-w-0 flex-1">
-          <p className="text-sm leading-snug font-medium" data-testid="objective">{step?.objective}</p>
+          <p className="text-sm leading-snug font-medium" data-testid="objective">{objective}</p>
           <p className="mt-0.5 text-[13px] leading-snug text-soft" aria-live="polite">{hint}</p>
         </div>
         {needsInspector
