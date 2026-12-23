@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { useUi } from './uiStore';
 
 export type Quality = 'auto' | 'low' | 'high';
 
@@ -36,5 +37,8 @@ export const isSmallDevice = () =>
   typeof window !== 'undefined' &&
   (window.matchMedia('(pointer: coarse)').matches || Math.min(innerWidth, innerHeight) < 600);
 
-export const useIsLowQuality = () =>
-  useSettings((s) => (s.quality === 'auto' ? s.struggling || isSmallDevice() : s.quality === 'low'));
+export const useIsLowQuality = () => {
+  // A wallpaper is looked at for weeks, so a phone puts everything it has into one while it is being framed.
+  const finest = useUi((s) => s.finest);
+  return useSettings((s) => (s.quality === 'auto' ? (s.struggling || isSmallDevice()) && !finest : s.quality === 'low'));
+};

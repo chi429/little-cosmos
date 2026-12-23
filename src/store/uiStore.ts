@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { Visitor } from '../simulation/visitors';
 import type { SculptTool } from '../types/planet';
+import type { WallpaperShape } from '../simulation/wallpaper';
 
 export type Dialog =
   | 'intro' | 'save' | 'load' | 'settings' | 'help' | 'collection' | 'add-planet' | 'complete' | null;
@@ -56,6 +57,10 @@ interface UiState {
   tool: SculptTool;
   /** Which of the brush sizes is in use. */
   brush: number;
+  /** The shape of wallpaper the camera makes, or null for an ordinary picture. */
+  wallpaper: WallpaperShape | null;
+  /** A wallpaper is being framed, and everything is ready to be drawn at its best. */
+  finest: boolean;
   /** Dragging sends a comet instead of turning the view. */
   throwing: boolean;
   /** What is passing through the system, if anything is. */
@@ -83,6 +88,8 @@ interface UiState {
   setSculpting: (on: boolean) => void;
   setTool: (tool: SculptTool) => void;
   setBrush: (brush: number) => void;
+  setWallpaper: (shape: WallpaperShape | null) => void;
+  setFinest: (finest: boolean) => void;
   setThrowing: (on: boolean) => void;
   setVisitor: (visitor: UiState['visitor']) => void;
   setInsets: (insets: Insets) => void;
@@ -112,6 +119,8 @@ export const useUi = create<UiState>()((set) => ({
   sculpting: false,
   tool: 'mountain',
   brush: 1,
+  wallpaper: null,
+  finest: false,
   throwing: false,
   visitor: null,
   insets: { top: 0, right: 0, bottom: 0, left: 0 },
@@ -134,6 +143,8 @@ export const useUi = create<UiState>()((set) => ({
   setSculpting: (sculpting) => set((s) => ({ view: 'planet', night: false, moon: null, throwing: false, photo: false, sculpting, viewNonce: s.viewNonce + 1 })),
   setTool: (tool) => set({ tool }),
   setBrush: (brush) => set({ brush }),
+  setWallpaper: (wallpaper) => set({ wallpaper }),
+  setFinest: (finest) => set({ finest }),
   setThrowing: (throwing) => set({ throwing }),
   setVisitor: (visitor) => set({ visitor }),
   setInsets: (insets) =>

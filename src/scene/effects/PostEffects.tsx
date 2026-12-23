@@ -3,7 +3,8 @@ import { ToneMappingMode, type BloomEffect, type EffectComposer as Composer } fr
 import { createRef } from 'react';
 import type { Material } from 'three';
 
-const composer = createRef<Composer>();
+/** What draws the glow, when there is one. */
+export const composer = createRef<Composer>();
 const bloom = createRef<BloomEffect>();
 
 /** The glow's own shaders, by where they draw, so that they can be prepared too. Null until it has been set up. */

@@ -36,7 +36,7 @@ export const cloud = (() => {
 export const createBurstMaterial = (kind: PulseKind) => new THREE.ShaderMaterial({
   vertexShader: BURST_VERTEX, fragmentShader: BURST_FRAGMENT,
   uniforms: {
-    uPixel: sharedUniforms.uPixel, uT: { value: 0 }, uRadius: { value: 1 },
+    uPixel: sharedUniforms.uClose, uT: { value: 0 }, uRadius: { value: 1 },
     uMode: { value: LOOK[kind].swirl }, uTint: { value: new THREE.Color(LOOK[kind].tint) },
   },
   transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,

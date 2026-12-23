@@ -17,6 +17,7 @@ import type { Planet, Stroke } from '../../types/planet';
 import { clamp, damp, easeOutBack, smoothstep } from '../../utils/math';
 import { Atmosphere } from '../atmosphere/Atmosphere';
 import { bakeCubemap } from '../bakeCubemap';
+import { drawnRatio, lens, pixelAt } from '../lens';
 import { PORTRAIT_LAYER, ballFor, quad, sphereFine, sphereHigh, sphereLow } from '../shared';
 import { Axis } from './Axis';
 import { subjects } from './portraits';
@@ -77,8 +78,11 @@ export const PlanetBody = memo(function PlanetBody({ planet, order }: { planet: 
   const baked = useRef<THREE.WebGLCubeRenderTarget | null>(null);
   const ground = useRef<Ground | null>(null);
   const shown = useRef(kind);
+  const made = useRef('');
   useEffect(() => {
     if (family === 'crystal') return; // its light needs no map
+    const map = [family, seed, terrain, kind, detail].join();
+    const same = made.current === map; // only sharper or softer
     const bake = () => {
       const next = family === 'gas' ? bakeCubemap(gl, 'gas', seed, low ? 256 : 512)
         : bakeCubemap(gl, 'solid', terrain, low ? 256 : 512, { kind, detail });
@@ -88,12 +92,13 @@ export const PlanetBody = memo(function PlanetBody({ planet, order }: { planet: 
       ground.current = null;
       firstLights.places.delete(id); // the coast has moved
       shown.current = kind;
+      made.current = map;
     };
     if (!uniforms.uMap.value || !baked.current) return bake();
     // Wait for a pause while a slider is moving, then let the new land rise into place.
     const t = setTimeout(() => {
       bake();
-      uniforms.uHeight.value *= 0.3;
+      if (!same) uniforms.uHeight.value *= 0.3;
     }, 60);
     return () => clearTimeout(t);
   }, [gl, family, seed, terrain, kind, detail, low, uniforms]);
@@ -159,13 +164,13 @@ export const PlanetBody = memo(function PlanetBody({ planet, order }: { planet: 
     shape(Math.min(dt, 0.05));
     spin.current.scale.y = uniforms.uFlat.value;
     const distance = state.camera.position.distanceTo(position.current.position);
-    const fov = (state.camera as THREE.PerspectiveCamera).fov;
-    const perPixel = (2 * distance * Math.tan((fov * Math.PI) / 360)) / state.size.height;
+    const perPixel = distance * pixelAt(state.camera, state.size);
     // It may be having its picture taken too, and the chosen world has a large one.
-    const across = useUniverse.getState().selectedId === id ? Infinity : Math.max(THUMBNAIL, (r / perPixel) * state.viewport.dpr);
+    const across = useUniverse.getState().selectedId === id ? Infinity : Math.max(THUMBNAIL, (r / perPixel) * drawnRatio(state.viewport.dpr));
+    const simple = low && !lens.paper;
     // Raised land needs a finer ball to stand out from.
     const raised = (uniforms.uLift.value > 0.001 || uniforms.uShaped.value > 0) && family === 'solid';
-    spin.current.geometry = gem ?? (!raised ? ballFor(across, low) : low || across < 60 ? sphereHigh : sphereFine);
+    spin.current.geometry = gem ?? (!raised ? ballFor(across, simple) : simple || across < 60 ? sphereHigh : sphereFine);
     if (gem) ringing.light(id, facesOf(seed), material.uniforms.uLit!.value);
     uniforms.uCenter.value.set(b.x, b.y, b.z);
     uniforms.uRadius.value = r;

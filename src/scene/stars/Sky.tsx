@@ -1,7 +1,7 @@
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { SKY_FRAGMENT, SKY_VERTEX, STARS_FRAGMENT, STARS_VERTEX } from '../../shaders/space';
+import { SHARP_SKY_FRAGMENT, SKY_FRAGMENT, SKY_VERTEX, STARS_FRAGMENT, STARS_VERTEX } from '../../shaders/space';
 import { ageing } from '../../simulation/ageing';
 import { SKY_TINTS } from '../../simulation/sky';
 import { useMissions } from '../../store/missionStore';
@@ -9,6 +9,7 @@ import { useIsLowQuality } from '../../store/settingsStore';
 import { useUniverse } from '../../store/universeStore';
 import { damp, seeded } from '../../utils/math';
 import { bakeCubemap } from '../bakeCubemap';
+import { lens } from '../lens';
 import { sharedUniforms, sphereLow } from '../shared';
 import { cloudSky, paintCloud } from './cloudSky';
 
@@ -54,24 +55,30 @@ export function Sky() {
   const sky = useRef<THREE.Mesh>(null);
   const field = useRef<THREE.Group>(null);
 
-  const { points, dome } = useMemo(
-    () => ({
-      points: new THREE.ShaderMaterial({
-        vertexShader: STARS_VERTEX, fragmentShader: STARS_FRAGMENT,
-        uniforms: { uTime: sharedUniforms.uTime, uPixel: sharedUniforms.uPixel },
-        transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
-      }),
-      dome: new THREE.ShaderMaterial({
-        vertexShader: SKY_VERTEX, fragmentShader: SKY_FRAGMENT,
-        uniforms: {
-          uMap: { value: null }, uCloudMap: { value: null }, uCloud: { value: 0 }, uTinted: { value: 0 },
-          uMain: { value: new THREE.Color() }, uAccent: { value: new THREE.Color() },
-        },
-        side: THREE.BackSide, depthWrite: false,
-      }),
-    }),
+  const { points, dome, sharp } = useMemo(
+    () => {
+      const uniforms = {
+        uMap: { value: null }, uCloudMap: { value: null }, uCloud: { value: 0 }, uTinted: { value: 0 },
+        uMain: { value: new THREE.Color() }, uAccent: { value: new THREE.Color() },
+      };
+      const domed = (fragmentShader: string) => new THREE.ShaderMaterial({ vertexShader: SKY_VERTEX, fragmentShader, uniforms, side: THREE.BackSide, depthWrite: false });
+      return {
+        points: new THREE.ShaderMaterial({
+          vertexShader: STARS_VERTEX, fragmentShader: STARS_FRAGMENT,
+          uniforms: { uTime: sharedUniforms.uTime, uPixel: sharedUniforms.uPixel },
+          transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
+        }),
+        dome: domed(SKY_FRAGMENT),
+        /** For wallpapers with a cloud in them. */
+        sharp: domed(SHARP_SKY_FRAGMENT),
+      };
+    },
     [],
   );
+  useEffect(() => {
+    lens.sharpen = (on) => { if (sky.current) sky.current.material = on && dome.uniforms.uCloud!.value > 0.001 ? sharp : dome; };
+    return () => { lens.sharpen = null; };
+  }, [dome, sharp]);
   const layers = useMemo(() => {
     const n = low ? 0.5 : 1;
     return [
@@ -90,27 +97,33 @@ export function Sky() {
   const cloudy = useUniverse((s) => s.sky.cloud);
   const wanted = useMissions((s) => s.progress.missionId === 'red-giant' && s.progress.status === 'active') || cloudy;
   const painting = useRef<ReturnType<typeof paintCloud> | null>(null);
+  /** The latest one to be finished. It stays up while a sharper or softer one is painted. */
+  const painted = useRef<THREE.WebGLCubeRenderTarget | null>(null);
   useEffect(() => {
     if (!wanted) return;
     const p = paintCloud(gl, low ? 384 : 768);
     painting.current = p;
     return () => {
       painting.current = null;
-      cloudSky.texture = null;
-      dome.uniforms.uCloudMap!.value = null;
-      p.target.dispose();
+      if (painted.current !== p.target) p.target.dispose();
     };
-  }, [gl, low, dome, wanted]);
+  }, [gl, low, wanted]);
+  useEffect(() => () => {
+    painted.current?.dispose();
+    painted.current = cloudSky.texture = dome.uniforms.uCloudMap!.value = null;
+  }, [gl, dome, wanted]);
   useEffect(() => () => layers.forEach((l) => l.dispose()), [layers]);
-  useEffect(() => () => { points.dispose(); dome.dispose(); }, [points, dome]);
+  useEffect(() => () => { points.dispose(); dome.dispose(); sharp.dispose(); }, [points, dome, sharp]);
 
   // The dome travels with the camera; the star layers don't, which gives parallax.
   const begun = useRef(false);
   useFrame(({ camera }, dt) => {
     sky.current?.position.copy(camera.position);
-    if (painting.current?.step() && !cloudSky.texture) {
-      cloudSky.texture = painting.current.target.texture;
-      dome.uniforms.uCloudMap!.value = cloudSky.texture;
+    const latest = painting.current;
+    if (latest?.step() && painted.current !== latest.target) {
+      painted.current?.dispose();
+      painted.current = latest.target;
+      cloudSky.texture = dome.uniforms.uCloudMap!.value = latest.target.texture;
     }
     const u = dome.uniforms;
     const { tint, cloud } = useUniverse.getState().sky;
@@ -134,6 +147,8 @@ export function Sky() {
   return (
     <group>
       <mesh ref={sky} geometry={sphereLow} material={dome} scale={800} renderOrder={-2} frustumCulled={false} raycast={() => null} />
+      {/* Never seen. It is here to have its shader made ready along with everything else. */}
+      {cloudy && <mesh geometry={sphereLow} material={sharp} visible={false} raycast={() => null} />}
       <group ref={field}>
         {layers.map((g, i) => (
           <points key={i} geometry={g} material={points} renderOrder={-1} frustumCulled={false} raycast={() => null} />

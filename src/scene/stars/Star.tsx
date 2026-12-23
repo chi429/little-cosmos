@@ -12,6 +12,7 @@ import { ownWarmth, starWarmth } from '../../simulation/stars';
 import { useIsLowQuality } from '../../store/settingsStore';
 import { useUniverse } from '../../store/universeStore';
 import { clamp, damp, lerp, smoothstep } from '../../utils/math';
+import { pixelAt } from '../lens';
 import { quad, sharedUniforms, sphereHigh, sphereLow } from '../shared';
 import { STAR_LOOKS } from './looks';
 
@@ -67,7 +68,7 @@ export function Star() {
     u.uSpots.value = lerp(u.uSpots.value, look.spots, k);
     u.uGrain.value = lerp(u.uGrain.value, look.grain, k);
     u.uBeam.value = damp(u.uBeam.value, type === 'pulsar' ? 1 : 0, 3, dt);
-    const perPixel = (2 * camera.position.length() * Math.tan(((camera as THREE.PerspectiveCamera).fov * Math.PI) / 360)) / size.height;
+    const perPixel = camera.position.length() * pixelAt(camera, size);
     // A dead star at its real size would be too small to see, so it stays a point of light.
     const r = Math.max(runtime.starRadius * (1 + ageing.throb), perPixel * 2.4 * runtime.real);
     u.uStar.value = r;
@@ -101,7 +102,7 @@ export function Star() {
     const at = towering ? { x: towering.x - ((1 - here) * 260) / scale, y: 0 } : spots.get(STAR_ID)!;
     real.current.position.copy(standAt(line, at) as THREE.Vector3);
     // A pulsar is far too small to see, so it shows as a point of light.
-    const point = (1.8 * 2 * camera.position.distanceTo(real.current.position) * Math.tan(((camera as THREE.PerspectiveCamera).fov * Math.PI) / 360)) / size.height;
+    const point = 1.8 * camera.position.distanceTo(real.current.position) * pixelAt(camera, size);
     const wide = towering ? towering.radius : Math.max(trueStarRadius(useUniverse.getState().star), point) * Math.max(here, 0.001);
     real.current.quaternion.copy(camera.quaternion);
     // Squashed towards the camera, or the nearest part of a giant would hide the worlds beside it.

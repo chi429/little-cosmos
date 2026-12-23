@@ -33,6 +33,7 @@ A relaxing 3D sandbox where you build a miniature solar system and bring its wor
 - **Crystal worlds**: each face lights up and rings when you touch it. Drag a finger across for a run of notes.
 - **Moon shadows**: moons cast round shadows on their worlds. Drag one between its world and the star to see it.
 - **Camera and album**: a button clears the view and takes a picture. It saves to your device, and a small copy goes in the album in Discoveries, where empty frames hint at what is still to be found.
+- **Wallpapers**: switch the camera to *Wallpaper* and pick this screen, a phone, a tablet or a computer. The view inside the frame is drawn again at that screen's full size, up to 4K, with no buttons or names in it.
 - **Glowing seas**: on a living world's night side, the water lights up wherever you touch it.
 - **Tilt**: lean a world anywhere from upright to upside down. Its rings, moons and ice caps lean with it.
 - **Asteroid belts**: add up to three, and set how far out, how wide and how crowded each one is. A world that comes close sweeps a gap in the rocks.

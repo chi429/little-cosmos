@@ -12,6 +12,8 @@ export const sharedUniforms = {
   uSun: { value: new THREE.Color(1, 1, 1) },
   /** Device pixels per CSS pixel. */
   uPixel: { value: 1 },
+  /** The same, for points that grow as they come closer. Only a wallpaper tells them apart: its stars keep to its own pixels, but these to its frame. */
+  uClose: { value: 1 },
 };
 
 /** Scene layer for things that belong in a world's portrait. */

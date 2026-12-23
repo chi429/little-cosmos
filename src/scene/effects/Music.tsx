@@ -15,6 +15,7 @@ import { useSettings } from '../../store/settingsStore';
 import { useUi } from '../../store/uiStore';
 import { useUniverse } from '../../store/universeStore';
 import { clamp, damp } from '../../utils/math';
+import { drawnSize } from '../lens';
 import { sharedUniforms } from '../shared';
 
 const TAU = Math.PI * 2;
@@ -86,7 +87,8 @@ function Pattern({ slot }: { slot: number }) {
     u.uInner!.value.set(a.semiMajor, a.eccentricity, a.omega, a.phase - quick * TAU * now);
     u.uOuter!.value.set(b.semiMajor, b.eccentricity, b.omega, b.phase - slow * TAU * now);
     u.uLaps!.value.set(quick, slow);
-    u.uScreen!.value.set(size.width, size.height);
+    const screen = drawnSize(size);
+    u.uScreen!.value.set(screen.width, screen.height);
     u.uThreads!.value = threads;
     u.uStrung!.value = Math.min(w.strung, w.strung >= 1 ? 1 + now : 1);
     u.uClosed!.value = Math.min(w.closed, 99);

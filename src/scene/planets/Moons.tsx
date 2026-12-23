@@ -12,6 +12,7 @@ import { useUi } from '../../store/uiStore';
 import { useUniverse } from '../../store/universeStore';
 import { damp } from '../../utils/math';
 import { bakeCubemap } from '../bakeCubemap';
+import { drawnRatio, pixelAt } from '../lens';
 import { ballFor, sharedUniforms, sphereLow, sphereTiny } from '../shared';
 
 const COUNT = MAX_WORLDS * MAX_MOONS;
@@ -63,7 +64,7 @@ export function Moons() {
     if (!large.current || !small.current) return;
     const nearby = { ...near, mesh: large.current, n: 0 };
     const distant = { ...far, mesh: small.current, n: 0 };
-    const perPixel = (2 * Math.tan(((camera as THREE.PerspectiveCamera).fov * Math.PI) / 360)) / view.height / viewport.dpr;
+    const perPixel = pixelAt(camera, view) / drawnRatio(viewport.dpr);
     const { m, v, q, s, e, t } = scratch;
     const broken = moonMotion.advance(useUniverse.getState().planets, runtime.time, Math.min(dt, 0.05));
     if (broken) breakMoon(broken);

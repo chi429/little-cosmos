@@ -10,6 +10,7 @@ import { useIsLowQuality } from '../../store/settingsStore';
 import { useUniverse } from '../../store/universeStore';
 import type { AsteroidBelt } from '../../types/planet';
 import { damp, lerp, seeded } from '../../utils/math';
+import { lens, pixelAt } from '../lens';
 import { ribbon } from '../orbits/Orbit';
 import { rock, sharedUniforms, speck } from '../shared';
 
@@ -100,7 +101,7 @@ const Belt = memo(function Belt({ belt }: { belt: AsteroidBelt }) {
     u.uSelected.value = damp(u.uSelected.value, selectedBeltId === b.id ? 1 : 0, 6, dt);
     u.uTurn.value = (u.uTurn.value + Math.max(0, runtime.time - clock.current) * beltSpeed(b.distance)) % WRAP;
     clock.current = runtime.time;
-    u.uPerPixel.value = (2 * Math.tan(((camera as THREE.PerspectiveCamera).fov * Math.PI) / 360)) / size.height;
+    u.uPerPixel.value = pixelAt(camera, size);
     // Usually as large as small worlds, to be worth looking at; really none is wider than Ceres.
     u.uScale.value = lerp(1, ROCK_REAL, runtime.real);
     u.uWorlds.value.forEach((v, i) => {
@@ -111,7 +112,8 @@ const Belt = memo(function Belt({ belt }: { belt: AsteroidBelt }) {
     });
     const out = Math.hypot(camera.position.x, camera.position.z);
     const nearest = Math.hypot(Math.max(0, u.uInner.value - out, out - u.uOuter.value), camera.position.y);
-    const g = LARGEST * u.uScale.value > SHAPELY * u.uPerPixel.value * nearest ? geometry.near : geometry.far;
+    // A wallpaper is looked at for longer, and from closer.
+    const g = lens.paper || LARGEST * u.uScale.value > SHAPELY * u.uPerPixel.value * nearest ? geometry.near : geometry.far;
     g.instanceCount = Math.round(count * u.uDensity.value);
     if (mesh.current) mesh.current.geometry = g;
   });

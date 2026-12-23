@@ -1,13 +1,10 @@
 import { NOISE } from './noise';
 
 /** What is left of an old star's outer layers, seen from inside: soft billows with glowing edges, and fine threads. Most of the sky stays dark. */
-export const BAKE_CLOUD = /* glsl */ `
-precision highp float;
-varying vec3 vDir;
+export const CLOUD = /* glsl */ `
 ${NOISE}
 float ridge(float n,float width,float k){return pow(clamp(1.-abs(n)*width,0.,1.),k);}
-void main(){
-  vec3 d=normalize(vDir);
+vec3 cloud(vec3 d){
   vec3 w=vec3(fbm(d*1.3+2.,4),fbm(d*1.3-5.,4),fbm(d*1.3+9.,4));
   float m=fbm(d*1.15+w*.95,5);
   float body=smoothstep(-.30,.50,m);
@@ -18,9 +15,13 @@ void main(){
   // Rosy where it is thickest and blue-green everywhere else, never both at once or it turns to grey.
   vec3 c=mix(vec3(.0040,.0440,.0520),vec3(.0760,.0260,.0330),front)*(body*.45+front*.25)*(.30+1.25*soft);
   c+=mix(vec3(.0040,.0560,.0600),vec3(.1050,.0580,.0330),front)*thread*(body*.4+front*.6)*(.4+.6*soft);
-  c*=mix(1.,.18,gap);
-  gl_FragColor=vec4(c,1.);
+  return c*mix(1.,.18,gap);
 }
+`;
+export const BAKE_CLOUD = /* glsl */ `
+precision highp float;varying vec3 vDir;
+${CLOUD}
+void main(){gl_FragColor=vec4(cloud(normalize(vDir)),1.);}
 `;
 
 /** The cloud on its way: a few shells of it, one inside another, rolling out from the star. */

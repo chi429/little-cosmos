@@ -12,19 +12,19 @@ import { eclipses, shadowsOn } from '../../simulation/eclipse';
 import { moonMotion } from '../../simulation/moons';
 import { runtime } from '../../simulation/runtime';
 import { LOST_WORLD_RADIUS, skyFor, visitors, type Visitor } from '../../simulation/visitors';
+import { frameFor } from '../../simulation/wallpaper';
 import { wrecks } from '../../simulation/wreck';
 import { useIsLowQuality } from '../../store/settingsStore';
 import { useUi, type Insets } from '../../store/uiStore';
 import { useUniverse } from '../../store/universeStore';
 import { clamp } from '../../utils/math';
+import { framedPaper, pixelAt } from '../lens';
 import { quad, sharedUniforms, sphereHigh, sphereLow } from '../shared';
 import { glint, sighting } from '../sighting';
 
 const additive = { transparent: true, blending: THREE.AdditiveBlending, depthWrite: false } as const;
 /** Pixels, at least, across the thinnest things here, so they never crawl or vanish. */
 const THIN = 0.8;
-const pixelAt = (camera: THREE.Camera, height: number) =>
-  (2 * Math.tan(((camera as THREE.PerspectiveCamera).fov * Math.PI) / 360)) / height;
 
 /** A strip from the head (x = 0) to the tip (x = 1), one either side of the middle. */
 const ribbon = (() => {
@@ -98,7 +98,7 @@ function Comet({ source }: { source: Source }) {
     shared.uAway.value.set(at.x, at.y, at.z).divideScalar(away);
     shared.uShine.value = c.shine * (0.35 + 0.65 * grown);
     shared.uSeed.value = c.seed;
-    shared.uMin.value = pixelAt(camera, size.height) * THIN;
+    shared.uMin.value = pixelAt(camera, size) * THIN;
     // Dust is slower to be blown away, so it trails back along the path.
     const speed = Math.hypot(v.x, v.y, v.z) / scale;
     lag.set(-v.x, -v.y, -v.z);
@@ -118,7 +118,7 @@ function Comet({ source }: { source: Source }) {
     d.uLag!.value.copy(lag);
     head.current.position.set(at.x, at.y, at.z);
     // From far off, the head stays a point of light.
-    coma.uniforms.uSize!.value = Math.max(3.4 * scale * (0.6 + 0.4 * grown), pixelAt(camera, size.height) * camera.position.distanceTo(head.current.position) * 34);
+    coma.uniforms.uSize!.value = Math.max(3.4 * scale * (0.6 + 0.4 * grown), pixelAt(camera, size) * camera.position.distanceTo(head.current.position) * 34);
   });
 
   return (
@@ -212,7 +212,7 @@ function ShootingStars() {
     mesh.current.position.set(b.x, b.y, b.z);
     mesh.current.scale.setScalar(b.radius);
     material.uniforms.uRadius!.value = b.radius;
-    material.uniforms.uMin!.value = pixelAt(camera, size.height) * THIN;
+    material.uniforms.uMin!.value = pixelAt(camera, size) * THIN;
   });
   return <mesh ref={mesh} geometry={geometry} material={material} visible={false} frustumCulled={false} renderOrder={4} raycast={() => null} />;
 }
@@ -258,7 +258,7 @@ function Lookout() {
   useFrame(({ camera, size }) => {
     const { selectedId } = useUniverse.getState();
     const ui = useUi.getState();
-    const pixel = pixelAt(camera, size.height);
+    const pixel = pixelAt(camera, size);
     const project = (at: { x: number; y: number; z: number }) => {
       v.set(at.x, at.y, at.z);
       const away = camera.position.distanceTo(v);
@@ -267,7 +267,10 @@ function Lookout() {
       v.applyMatrix4(camera.projectionMatrix);
       return { x: (v.x * 0.5 + 0.5) * size.width, y: (-v.y * 0.5 + 0.5) * size.height, away, ahead, side };
     };
-    const inside = (p: { x: number; y: number; ahead: boolean }) => p.ahead && p.x > 0 && p.x < size.width && p.y > 0 && p.y < size.height;
+    const paper = framedPaper();
+    const edge = paper ? frameFor(paper, size.width, size.height) : { top: 0, right: 0, bottom: 0, left: 0 };
+    const inside = (p: { x: number; y: number; ahead: boolean }) =>
+      p.ahead && p.x > edge.left && p.x < size.width - edge.right && p.y > edge.top && p.y < size.height - edge.bottom;
 
     // The chosen world: its shadows, and which side is showing.
     const b = ui.view === 'planet' && selectedId ? runtime.bodies.get(selectedId) : undefined;

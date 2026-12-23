@@ -159,6 +159,7 @@ function HelpDialog() {
     ['Make your own music', 'Open Music in a world’s settings to give it an instrument, then draw its tune with a finger.'],
     ['Let a star grow old', 'In The Red Giant your star swells and its warm zone moves. Drag each living world after it, or tap one to send it. Time waits, so there is no hurry.'],
     ['Take pictures', 'Tap the camera to clear the view. Every picture is saved to your device, and a small copy goes in the album in Discoveries.'],
+    ['Make a wallpaper', 'In the camera, tap Wallpaper and choose which screen it is for. Turn and zoom until the frame looks right, then press the big button. Hide the orbits first if you want only the worlds.'],
     ['Shortcuts', 'Space pauses, O shows orbits, H shows the habitable zone, S compares real sizes, M plays the music, C takes out the camera, R resets the view.'],
   ];
   return (

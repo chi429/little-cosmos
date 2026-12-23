@@ -54,7 +54,7 @@ export function Wreck() {
 
   const { u, rocks, grains, burst } = useMemo(() => {
     const u = {
-      uSun: sharedUniforms.uSun, uPixel: sharedUniforms.uPixel,
+      uSun: sharedUniforms.uSun, uPixel: sharedUniforms.uClose,
       uAge: { value: 0 }, uWind: { value: 0 }, uSpread: { value: 0 }, uHeat: { value: 0 }, uFlash: { value: 0 }, uFade: { value: 1 },
       uInner: { value: 1 }, uOuter: { value: 2 }, uMoon: { value: 0.1 }, uRadius: { value: 1 }, uSize: { value: 1 },
       uFrom: { value: new THREE.Vector3() }, uCenter: { value: new THREE.Vector3() },

@@ -1,6 +1,6 @@
 import { ArrowLeft, Camera, Download } from 'lucide-react';
 import { useEffect } from 'react';
-import { keep, savesBySharing } from '../../app/pictures';
+import { asFile, keep, savesBySharing } from '../../app/pictures';
 import { FRAMES } from '../../simulation/subjects';
 import { useAlbum, type Shown } from '../../store/albumStore';
 import { useUi } from '../../store/uiStore';
@@ -72,7 +72,7 @@ export function AlbumPicture({ picture, onBack }: { picture: Shown; onBack: () =
       </figure>
       <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
         <DeleteButton id={picture.id} name="this picture" label="Delete" onDelete={() => { void useAlbum.getState().remove(picture.id); onBack(); }} />
-        <Button icon={<Download size={16} />} onClick={() => void keep(picture, picture.blob)}>{savesBySharing() ? 'Save to Photos' : 'Save a copy'}</Button>
+        <Button icon={<Download size={16} />} onClick={() => void keep(asFile(picture, picture.blob))}>{savesBySharing() ? 'Save to Photos' : 'Save a copy'}</Button>
       </div>
     </div>
   );

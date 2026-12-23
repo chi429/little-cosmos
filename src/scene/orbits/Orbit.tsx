@@ -7,6 +7,7 @@ import { RIPPLES, orbitMusic } from '../../simulation/music';
 import { runtime } from '../../simulation/runtime';
 import { useUi } from '../../store/uiStore';
 import { useUniverse } from '../../store/universeStore';
+import { pixelAt } from '../lens';
 import { sharedUniforms } from '../shared';
 import { damp, smoothstep } from '../../utils/math';
 
@@ -68,7 +69,7 @@ export const Orbit = memo(function Orbit({ id, color }: { id: string; color: str
     u.uAnomaly!.value = b.anomaly;
     u.uBody!.value.set(b.x, b.z, b.radius);
     // About 1.5 CSS pixels either side of the centre line.
-    u.uWidth!.value = (1.5 * 2 * Math.tan(((camera as THREE.PerspectiveCamera).fov * Math.PI) / 360)) / size.height;
+    u.uWidth!.value = 1.5 * pixelAt(camera, size);
     u.uSelected!.value = damp(u.uSelected!.value, selectedId === id ? 1 : 0, 6, dt);
     const visible = showOrbits || (tuningOrbit && selectedId === id);
     // Right beside a world only a few hundred kilometres wide, its own orbit would be a broad band.

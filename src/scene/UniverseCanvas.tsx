@@ -18,6 +18,7 @@ import { CameraRig, FOV } from './CameraRig';
 import { Curtain } from './Curtain';
 import { expose } from './exposure';
 import { LabelProjector } from './Labels';
+import { print } from './print';
 import { Belts } from './belts/Belts';
 import { Bursts } from './effects/Bursts';
 import { CometHandling } from './effects/CometHandling';
@@ -40,7 +41,7 @@ import { PlanetBody } from './planets/PlanetBody';
 import { SculptHandling } from './planets/SculptHandling';
 import { PortraitRenderer } from './planets/PortraitRenderer';
 import { sharedUniforms } from './shared';
-import { Steady } from './Steady';
+import { Finest, Steady } from './Steady';
 import { Sky } from './stars/Sky';
 import { Star } from './stars/Star';
 
@@ -53,7 +54,7 @@ const CAREFUL_PACE = 0.15;
 function Clock() {
   const dpr = useThree((s) => s.viewport.dpr);
   const low = useIsLowQuality();
-  useEffect(() => { sharedUniforms.uPixel.value = dpr; }, [dpr]);
+  useEffect(() => { sharedUniforms.uPixel.value = sharedUniforms.uClose.value = dpr; }, [dpr]);
   useEffect(() => { sharedUniforms.uDirect.value = low ? 1 : 0; }, [low]);
   const [climate] = useState({ due: 0, since: 0 });
   useFrame((_, raw) => {
@@ -85,8 +86,8 @@ function Clock() {
 
 /** Hands over the finished picture. It has to be copied in the frame it was drawn, or it comes out blank. */
 function Exposure() {
-  const gl = useThree((s) => s.gl);
-  useEffect(() => addAfterEffect(() => { expose(gl.domElement); }), [gl]);
+  const get = useThree((s) => s.get);
+  useEffect(() => addAfterEffect(() => { expose(get().gl.domElement, (paper, copy) => print(get(), paper, copy)); }), [get]);
   return null;
 }
 
@@ -133,6 +134,7 @@ export function UniverseCanvas({ onLost }: { onLost: () => void }) {
     >
       <Curtain open={open} onOpen={onOpen}>
         <Steady onSharpness={onSharpness} />
+        <Finest />
         <Clock />
         <CameraRig />
         <Sky />

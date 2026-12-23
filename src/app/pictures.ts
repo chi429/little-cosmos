@@ -2,6 +2,7 @@
 import { sound } from '../audio/engine';
 import type { Picture } from '../persistence/album';
 import { nextFrame } from '../scene/exposure';
+import { framedPaper, lens } from '../scene/lens';
 import { sighting } from '../scene/sighting';
 import { subjectOf } from '../simulation/subjects';
 import { FIRST_LIGHT } from '../simulation/terraforming';
@@ -59,7 +60,7 @@ const fileName = ({ title, takenAt }: Pick<Picture, 'title' | 'takenAt'>) => {
   return `little-cosmos-${words || 'picture'}-${d.getFullYear()}${two(d.getMonth() + 1)}${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}${two(d.getSeconds())}.jpg`;
 };
 
-const asFile = (picture: Pick<Picture, 'title' | 'takenAt'>, blob: Blob) => new File([blob], fileName(picture), { type: 'image/jpeg' });
+export const asFile = (picture: Pick<Picture, 'title' | 'takenAt'>, blob: Blob) => new File([blob], fileName(picture), { type: 'image/jpeg' });
 
 /** iPhones and iPads only put a picture in Photos through their share sheet, and only when somebody taps for it. */
 export const savesBySharing = () => {
@@ -68,8 +69,7 @@ export const savesBySharing = () => {
 };
 
 /** Puts a picture on the device: straight into downloads, or through the share sheet. */
-export async function keep(picture: Pick<Picture, 'title' | 'takenAt'>, blob: Blob) {
-  const file = asFile(picture, blob);
+export async function keep(file: File) {
   if (savesBySharing()) return navigator.share({ files: [file] }).catch(() => undefined); // closing the sheet counts as an error
   const url = URL.createObjectURL(file);
   const a = document.createElement('a');
@@ -81,29 +81,35 @@ export async function keep(picture: Pick<Picture, 'title' | 'takenAt'>, blob: Bl
 
 export interface Snap extends Picture {
   /** Full size. */
-  full: Blob;
+  full: File;
+  /** Drawn for a screen of its own, rather than copied from this one. */
+  wallpaper: boolean;
   /** Already in downloads. */
   saved: boolean;
   /** The picture the current mission was waiting for. */
   forMission: boolean;
 }
 
-/** Takes the picture. Gives null if the scene could not be copied. */
+/** Takes the picture, or draws the wallpaper that is being framed. Gives null if the scene could not be copied. */
 export async function takePicture(): Promise<Snap | null> {
+  if (framedPaper()) await lens.ready;
+  if (!useUi.getState().photo) return null; // put away meanwhile
   const { subject, title } = inView();
   const { selectedId } = useUniverse.getState();
   const { progress, mark } = useMissions.getState();
   sound.shutter();
-  const canvas = await nextFrame();
+  const paper = framedPaper();
+  const canvas = await nextFrame(paper);
   if (!canvas) return null;
   const small = shrink(canvas, ALBUM_SIZE);
-  const [full, copy] = await Promise.all([encode(canvas, 0.94), encode(small, 0.85)]);
-  if (!full || !copy) return null;
+  const [large, copy] = await Promise.all([encode(canvas, paper ? 0.97 : 0.94), encode(small, 0.85)]);
+  if (!large || !copy) return null;
   const picture: Picture = { id: uid(), takenAt: Date.now(), subject, title, width: small.width, height: small.height, blob: copy };
   const forMission = progress.status === 'active' && progress.planetId === selectedId && subject === 'two-shadows' && progress.flags.includes('lined-up');
   if (forMission) mark('pictured');
   const saved = !savesBySharing();
-  if (saved) void keep(picture, full);
+  const full = asFile({ title: paper ? `wallpaper ${title}` : title, takenAt: picture.takenAt }, large);
+  if (saved) void keep(full);
   void useAlbum.getState().add(picture);
-  return { ...picture, full, saved, forMission };
+  return { ...picture, full, wallpaper: !!paper, saved, forMission };
 }

@@ -1,3 +1,4 @@
+import { CLOUD } from './cloud';
 import { NOISE } from './noise';
 
 export const STAR_VERTEX = /* glsl */ `
@@ -116,11 +117,12 @@ void main(){
 export const SKY_VERTEX = /* glsl */ `
 varying vec3 vDir;void main(){vDir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}
 `;
-export const SKY_FRAGMENT = /* glsl */ `
+const sky = (setup: string, cloud: string) => /* glsl */ `
 precision highp float;varying vec3 vDir;uniform samplerCube uMap,uCloudMap;uniform float uCloud,uTinted;uniform vec3 uMain,uAccent;
+${setup}
 void main(){
   vec3 c=textureCube(uMap,normalize(vDir)).rgb;
-  if(uCloud>.001)c+=textureCube(uCloudMap,normalize(vDir)).rgb*uCloud;
+  if(uCloud>.001)c+=${cloud}*uCloud;
   // The sky is cool where it is faint and warm where it is bright, and each part can be given another colour.
   if(uTinted>.001)c=mix(c,uMain*max(c.b-.45*c.r,0.)*1.08+uAccent*max(c.r-.18*c.b,0.)*1.25,uTinted);
   // Dither so the darkest gradients never band.
@@ -131,6 +133,9 @@ void main(){
   #include <colorspace_fragment>
 }
 `;
+export const SKY_FRAGMENT = sky('', 'textureCube(uCloudMap,normalize(vDir)).rgb');
+/** The same sky, with the cloud worked out again for every pixel. Far slower, but sharp at any size. */
+export const SHARP_SKY_FRAGMENT = sky(CLOUD, 'cloud(normalize(vDir))');
 
 /** Orbit drawn as a camera-width ribbon, built entirely in the vertex shader. */
 export const ORBIT_VERTEX = /* glsl */ `

@@ -17,12 +17,14 @@ import { firstLights } from '../simulation/firstLights';
 import { RISE_SECONDS, hearts } from '../simulation/hearts';
 import { LOST_WORLD_RADIUS, visitors } from '../simulation/visitors';
 import { wrecks } from '../simulation/wreck';
+import { frameFor } from '../simulation/wallpaper';
 import { auToScene } from '../simulation/orbitalPhysics';
 import { STAR_INFO, orbitRoom, orbitSize, starWarmth } from '../simulation/stars';
 import { useMissions } from '../store/missionStore';
 import { useUi, type Insets } from '../store/uiStore';
 import { useUniverse, zoneOf, type UniverseState } from '../store/universeStore';
 import { clamp, damp, easeInOutCubic, lerp } from '../utils/math';
+import { framedPaper } from './lens';
 
 const FOV = 38;
 /** A long lens for comparing sizes: a wide one stretches whatever is near the edges. */
@@ -40,11 +42,19 @@ const MAX_DISTANCE = 900;
 const NOTHING_COVERED: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
 /** The player has asked their device for less motion. */
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-/** What the interface covers. It fades out completely for the biggest moments, and for pictures. */
-const covered = () => {
+/** What the interface covers. It fades out completely for the biggest moments, and for pictures; a wallpaper leaves out all that is past its frame. */
+const covered = (width: number, height: number): Insets => {
   const { spectacle, photo, insets } = useUi.getState();
-  return spectacle || photo ? NOTHING_COVERED : insets;
+  const paper = framedPaper();
+  return paper ? frameFor(paper, width, height) : spectacle || photo ? NOTHING_COVERED : insets;
 };
+/** The edges to fit a view inside: the panels', even while they are hidden for a picture, or a wallpaper's frame. */
+const margins = (width: number, height: number): Insets => {
+  const paper = framedPaper();
+  return paper ? frameFor(paper, width, height) : useUi.getState().insets;
+};
+/** The shorter side of what is left inside those edges. */
+const clearSpan = (width: number, height: number, i: Insets) => Math.min(width - i.left - i.right, height - i.top - i.bottom);
 
 /** How large something will be once it has finished changing size. */
 const settled = (radius: number) => (useUi.getState().realSizes ? trueRadius(radius) : radius);
@@ -101,7 +111,8 @@ const systemReach = (s: UniverseState, real: boolean) => {
 
 /** Distance at which the outermost orbit fits the clear part of the screen. */
 function systemDistance(width: number, height: number) {
-  const { insets, realSizes } = useUi.getState();
+  const { realSizes } = useUi.getState();
+  const insets = margins(width, height);
   const u = useUniverse.getState();
   // Worlds that are to be carried, or soon will be, have to be clear of the panels, where a hand can get at them.
   const carrying = ageing.current !== null || carryingStep(u, useMissions.getState().progress) !== null;
@@ -111,6 +122,8 @@ function systemDistance(width: number, height: number) {
   const tan = Math.tan((FOV * Math.PI) / 360);
   const byWidth = reach / (tan * (w / height));
   const byHeight = (reach * (realSizes ? 0.84 : carrying ? 0.82 : 0.72)) / (tan * (h / height));
+  // A wallpaper has room for every world, with some to spare for rings.
+  if (framedPaper()) return clamp(Math.max(byHeight, (reach * 1.12 * height) / (tan * w)), 30, MAX_DISTANCE - 40);
   // On tall phones, let the outer orbits run off the sides rather than shrink everything.
   return clamp(Math.max(byHeight, byWidth * (carrying ? 1.05 : w < h ? 0.82 : 0.86)), 30, MAX_DISTANCE - 40);
 }
@@ -119,8 +132,7 @@ function systemDistance(width: number, height: number) {
 function heartsDistance(width: number, height: number) {
   const { planets, star } = useUniverse.getState();
   const reach = Math.max(...planets.filter((p) => TRIO.includes(p.id as never)).map((p) => orbitSize(p, star) * (1 + p.eccentricity)), 10);
-  const i = covered();
-  const free = Math.max(130, Math.min(width - i.left - i.right, height - i.top - i.bottom));
+  const free = Math.max(130, clearSpan(width, height, covered(width, height)));
   return clamp((reach * 1.12 * height) / (free * tanHalf(FOV)), 24, MAX_DISTANCE - 40);
 }
 
@@ -130,7 +142,7 @@ function hearthDistance(width: number, height: number) {
   const warmth = starWarmth(star);
   const home = living(planets).filter((p) => isMild(p, warmth));
   const reach = Math.max(5, ...home.map((p) => orbitSize(p, star) * (1 + p.eccentricity) + p.radius)) * 1.12;
-  const i = covered();
+  const i = covered(width, height);
   const w = Math.max(200, width - i.left - i.right);
   const h = Math.max(200, height - i.top - i.bottom);
   return Math.max((reach * 0.74 * height) / h, (reach * height) / w) / tanHalf(FOV);
@@ -140,8 +152,8 @@ const byTheHearth = () => useUi.getState().viewNonce === ageing.hearth;
 
 /** Close enough to watch the star's surface boil. */
 function starDistance(width: number, height: number) {
-  const { insets: i, realSizes } = useUi.getState();
-  const free = Math.max(130, Math.min(width - i.left - i.right, height - i.top - i.bottom));
+  const { realSizes } = useUi.getState();
+  const free = Math.max(130, clearSpan(width, height, margins(width, height)));
   const span = realSizes ? Math.max(2, realStarRadius(useUniverse.getState().star) * 1.1) : STAR_SPAN;
   return (span * height) / (free * 0.86 * Math.tan((FOV * Math.PI) / 360));
 }
@@ -150,7 +162,7 @@ function starDistance(width: number, height: number) {
 function sizesDistance(width: number, height: number) {
   const line = runtime.lineup;
   if (!line) return 60;
-  const { insets: i } = useUi.getState();
+  const i = margins(width, height);
   const { planets, star } = useUniverse.getState();
   const small = Math.min(width, height) < 540;
   const worlds = planets.map((p) => {
@@ -180,7 +192,7 @@ export function CameraRig() {
   const offset = useRef(new THREE.Vector3());
   /** Default overview distance the current view was framed for. */
   const framed = useRef(0);
-  /** How much closer or further the camera still has to glide after a resize. */
+  /** How much closer or further the camera still has to glide after a resize, or a change of frame. */
   const rescale = useRef(1);
 
   /** Default distance for looking at the star or the whole system. */
@@ -233,8 +245,7 @@ export function CameraRig() {
         if (Math.abs(height) < clear) offset.addScaledVector(pole, clear - height).normalize();
       }
       // Fill most of the space the interface leaves, whatever its shape.
-      const i = covered();
-      const free = Math.max(130, Math.min(size.width - i.left - i.right, size.height - i.top - i.bottom));
+      const free = Math.max(130, clearSpan(size.width, size.height, covered(size.width, size.height)));
       let span = ageing.current ? cloudView.span : lighting ? 0.86 : crossing ? ECLIPSE_VIEW.span : sculpting ? 0.98 : planet?.rings ? 2.15 * ringScale(planet) : 1.16;
       if (planet && moon !== null && moon < planet.moons)
         span = Math.max(span, moonOrbit(planet, moon) + moonLook(planet, moon).size);
@@ -247,8 +258,7 @@ export function CameraRig() {
     } else if (visitor) {
       const { from: side, reach: usual } = visitors.viewpoint();
       const reach = visitor.kind === 'lost-world' ? (usual * settled(LOST_WORLD_RADIUS)) / LOST_WORLD_RADIUS : usual;
-      const i = covered();
-      const free = Math.max(130, Math.min(size.width - i.left - i.right, size.height - i.top - i.bottom));
+      const free = Math.max(130, clearSpan(size.width, size.height, covered(size.width, size.height)));
       const fit = (reach * size.height) / (free * 0.86 * Math.tan((FOV * Math.PI) / 360));
       to = new THREE.Spherical().setFromVector3(new THREE.Vector3(side.x, side.y, side.z).multiplyScalar(Math.min(fit, 80)));
     } else {
@@ -335,6 +345,19 @@ export function CameraRig() {
     if (move.current) start(view === 'planet' || view === 'visitor' ? 1.7 : 1.2);
     else if (view !== 'planet' && view !== 'visitor') reframe();
   }, [size.width, size.height, insets]); // eslint-disable-line
+  // Fit the wallpaper's frame as well as the space between the panels was filled, and that space again afterwards.
+  const wallpaper = useUi((s) => (s.photo ? s.wallpaper : null));
+  const span = useRef(0);
+  const shape = useRef(wallpaper);
+  useEffect(() => {
+    const before = span.current;
+    span.current = clearSpan(size.width, size.height, margins(size.width, size.height));
+    if (shape.current === wallpaper) return;
+    shape.current = wallpaper;
+    const { view } = useUi.getState();
+    if (view === 'planet' || view === 'visitor') rescale.current *= before / span.current;
+    else reframe();
+  }, [wallpaper, size.width, size.height, insets]); // eslint-disable-line
   // Changing to real sizes comes with a move of its own.
   const scaled = useRef(realSizes);
   useEffect(() => {
@@ -389,30 +412,29 @@ export function CameraRig() {
           trail.current = visitor ? target.current.clone() : null;
         }
       }
-    } else if (view === 'planet') {
-      const { selectedId } = useUniverse.getState();
-      const b = selectedId ? runtime.bodies.get(selectedId) : undefined;
-      if (b) {
-        if (last.current?.id === b.id) {
-          // Travel round the star with the world, so its lighting holds still.
-          const turn = shortest(bearingOf(b) - bearingOf(last.current));
-          offset.current.copy(camera.position).sub(c.target).applyAxisAngle(up, turn);
-          c.target.set(b.x, 0, b.z);
-          camera.position.copy(c.target).add(offset.current);
-        }
-        last.current = { id: b.id, x: b.x, z: b.z };
-      }
-    } else if (view === 'visitor') {
-      const v = visitors.focus();
-      if (v && trail.current) {
-        offset.current.set(v.x, v.y, v.z).sub(trail.current);
-        c.target.add(offset.current);
-        camera.position.add(offset.current);
-        trail.current.set(v.x, v.y, v.z);
-      }
     } else {
-      // Worlds may be growing, arriving or leaving, so the line-up is set out afresh each frame.
-      if (comparing) reframe();
+      if (view === 'planet') {
+        const { selectedId } = useUniverse.getState();
+        const b = selectedId ? runtime.bodies.get(selectedId) : undefined;
+        if (b) {
+          if (last.current?.id === b.id) {
+            // Travel round the star with the world, so its lighting holds still.
+            const turn = shortest(bearingOf(b) - bearingOf(last.current));
+            offset.current.copy(camera.position).sub(c.target).applyAxisAngle(up, turn);
+            c.target.set(b.x, 0, b.z);
+            camera.position.copy(c.target).add(offset.current);
+          }
+          last.current = { id: b.id, x: b.x, z: b.z };
+        }
+      } else if (view === 'visitor') {
+        const v = visitors.focus();
+        if (v && trail.current) {
+          offset.current.set(v.x, v.y, v.z).sub(trail.current);
+          c.target.add(offset.current);
+          camera.position.add(offset.current);
+          trail.current.set(v.x, v.y, v.z);
+        }
+      } else if (comparing) reframe(); // worlds may be growing, arriving or leaving, so the line-up is set out afresh each frame
       if (Math.abs(rescale.current - 1) > 1e-4) {
         const step = Math.pow(rescale.current, 1 - Math.exp(-7 * dt));
         camera.position.sub(c.target).multiplyScalar(step).add(c.target);
@@ -432,9 +454,12 @@ export function CameraRig() {
     const b = view === 'planet' && last.current ? runtime.bodies.get(last.current.id) : undefined;
     c.minDistance = move.current ? 0 : flat ? framed.current / 16 : view === 'visitor' ? 3.4 : b ? b.radius * 2.4 : Math.max(8, runtime.starRadius * 2.4);
     c.maxDistance = move.current ? Infinity : flat ? framed.current * 1.15 : b || view === 'visitor' ? 90 : MAX_DISTANCE;
+    // Limits are for where a glide ends. Cutting one short on the way would leave it too close.
+    c.minDistance /= Math.max(1, rescale.current);
+    c.maxDistance /= Math.min(1, rescale.current);
 
     // Slide the picture so the subject sits in the space the interface leaves.
-    const edge = covered();
+    const edge = covered(size.width, size.height);
     const sx = (edge.right - edge.left) / 2;
     const sy = (edge.bottom - edge.top) / 2;
     const slide = (firstLights.current || eclipses.current || hearts.current || ageing.current) && calm() ? 1e3 : 4;

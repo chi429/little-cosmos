@@ -1,6 +1,6 @@
 # Development plan
 
-Written 23 December 2026. Chapters 0 to 4 are built, and so are moon names, music for each world, much longer orbits and a warm zone that can be moved, added afterwards.
+Written 23 December 2026. Chapters 0 to 4 are built, and so are moon names, music for each world, much longer orbits, a warm zone that can be moved, land shaped by hand and wallpapers, added afterwards.
 
 ## The idea
 
@@ -85,6 +85,7 @@ These rules apply to every chapter.
 - `simulation/eclipse.ts` works out where moon shadows fall and when two of them share a face. A moon that is dragged now stays round its orbit where it was put.
 - One hand can't hold two moons, so time slows while they are lined up, a sunbeam shows where they go, and one dropped nearly right finds its own way in. "Show me how" places one without dragging.
 - Pictures are captured in the same frame they are drawn, or they come out blank (`scene/exposure.ts`). Album copies are kept in the browser's roomier storage (`persistence/album.ts`), on that device only, and are not part of a save file.
+- Wallpapers use the same camera. For one frame the scene is drawn again at the wallpaper's size (`scene/print.ts`), with lines and stars as fine as its own screen would show them (`scene/lens.ts`). Automatic is lifted out of Light while one is being framed, once the shaders for that are ready, so choosing Wallpaper never freezes the view. A wallpaper always gets full-detail shapes, and an old star's cloud is worked out afresh for each of its pixels, because the map that the scene uses looks beaded at 4K.
 - iPhones and iPads don't let a page save a picture by itself, so there the album copy is made at once and a button offers "Save to Photos".
 - A mission can give a gift as well as a kind of world.
 
