@@ -104,7 +104,7 @@ describe('The Frozen Frontier', () => {
     expect(nextMission(['first-life'])?.id).toBe('frozen-frontier');
     expect(nextMission(['first-life', 'frozen-frontier'])?.id).toBe('ring-maker');
     expect(nextMission(['first-life', 'frozen-frontier', 'ring-maker'])?.id).toBe('ocean-of-life');
-    expect(nextMission(['first-life', 'frozen-frontier', 'ring-maker', 'ocean-of-life'])).toBeNull();
+    expect(nextMission(['first-life', 'frozen-frontier', 'ring-maker', 'ocean-of-life'])?.id).toBe('two-moons');
   });
 
   it('plays through from silent ice to a living world', () => {

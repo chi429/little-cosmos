@@ -103,3 +103,25 @@ dialog[open] { animation: rise 0.32s cubic-bezier(0.2, 0.8, 0.2, 1); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
+
+/* ---- something passing through: a twinkle that says where to look ---- */
+.glint-star { animation: twinkle 2.4s ease-in-out infinite; filter: drop-shadow(0 0 8px rgb(242 200 121 / 0.9)); }
+@keyframes twinkle { 0%, 100% { transform: scale(0.72) rotate(0deg); } 50% { transform: scale(1.12) rotate(45deg); } }
+.glint-ring { animation: ripple-out 2.4s ease-out infinite; }
+@keyframes ripple-out { from { transform: scale(0.45); opacity: 0.9; } to { transform: scale(1.35); opacity: 0; } }
+.glint-arrow { color: var(--color-star); transform: rotate(var(--turn, 0rad)) translateX(4px); opacity: 0; transition: opacity 0.3s; }
+.glint[data-edge='true'] .glint-arrow { opacity: 1; }
+/* Something bright enough to see needs no star drawn over it. */
+.glint[data-edge='false'][data-tiny='false'] .glint-star { visibility: hidden; }
+
+/* ---- the camera ---- */
+.flash { animation: flash 0.65s ease-out both; }
+@keyframes flash { from { opacity: 0.8; } to { opacity: 0; } }
+.develop { rotate: -2.5deg; animation: develop 0.55s cubic-bezier(0.2, 0.9, 0.25, 1.1) both; }
+.develop-away { animation: develop 0.55s cubic-bezier(0.2, 0.9, 0.25, 1.1) both, tuck-away 0.45s cubic-bezier(0.5, 0, 0.8, 0.4) 2.75s forwards; }
+@keyframes develop { from { opacity: 0; transform: scale(1.25) translateY(-24px); } }
+@keyframes tuck-away { to { opacity: 0; transform: scale(0.24) translate(-260px, 340px); } }
+@media (prefers-reduced-motion: reduce) {
+  .flash { display: none; }
+  .develop-away { animation: none; }
+}

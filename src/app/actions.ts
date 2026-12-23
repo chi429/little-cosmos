@@ -1,8 +1,11 @@
 /** Player actions that touch more than one system: state, effects and sound. */
 import { sound } from '../audio/engine';
 import { choosePlanet, focusBelt, focusPlanet } from '../hooks/useFocusPlanet';
-import { MISSIONS } from '../missions/catalog';
+import { MISSIONS, hasGift } from '../missions/catalog';
 import type { MissionAction } from '../missions/missionEngine';
+import { twoMoons } from '../missions/twoMoons';
+import { thrown } from '../simulation/comets';
+import { beamAngle, eclipses, isLate, shadowsOn, wellPlaced } from '../simulation/eclipse';
 import { DRIFT, firstLights } from '../simulation/firstLights';
 import { NIGHT_TURN, findLanterns, grounds, lookAt } from '../simulation/ground';
 import { MAX_PLANETS } from '../simulation/planetFactory';
@@ -14,6 +17,7 @@ import { useMissions } from '../store/missionStore';
 import { useUi } from '../store/uiStore';
 import { currentWarmth, useUniverse } from '../store/universeStore';
 import { createStar, type StarType } from '../simulation/stars';
+import { visitors, type VisitorKind } from '../simulation/visitors';
 import { wrecks } from '../simulation/wreck';
 import type { PlanetType } from '../types/planet';
 
@@ -138,6 +142,106 @@ export function breakMoon({ planetId, index, look, x, y, z }: Break) {
   navigator.vibrate?.([40, 30, 160]);
 }
 
+/** Sends a moon round to where its shadow falls well onto its world. */
+function intoBeam(id: string, moon: number) {
+  const p = planet(id);
+  const b = runtime.bodies.get(id);
+  return !!p && !!b && moon < p.moons && moonMotion.turnTo(p, moon, runtime.time, beamAngle(p, b, moon, moonMotion.of(id), runtime.time));
+}
+
+/** Sends a moon round between its world and the star, where its shadow falls on the world. */
+export function castShadow(id: string, moon: number, look = false) {
+  if (intoBeam(id, moon)) eclipses.place(moon, true);
+  if (look) useUi.getState().setNight(false); // comes round to the day side
+}
+
+/** Two shadows on one world at once: everything else steps aside, and the camera comes round to face them. */
+export function showEclipse(id: string) {
+  const ui = useUi.getState();
+  if (ui.spectacle || ui.dialog || ui.photo) return;
+  // Shadows that were nearly over the edge come back, to have their moment in full view.
+  const b = runtime.bodies.get(id);
+  if (b) for (const s of shadowsOn(b, moonMotion.of(id))) if (isLate(s)) intoBeam(id, s.moon);
+  eclipses.begin(id);
+  ui.setSpectacle(true); // first, so whatever this earns is announced afterwards
+  ui.setMoon(null);
+  ui.setNight(false);
+  sound.eclipse();
+  navigator.vibrate?.([30, 60, 30]);
+  const { progress, mark } = useMissions.getState();
+  if (progress.status === 'active' && progress.planetId === id) mark('lined-up');
+}
+
+/** The moment is over, or has been skipped. If a mission wants a picture of it, the camera is ready and waiting. */
+export function endEclipse() {
+  eclipses.finish();
+  const { missionId, status, flags } = useMissions.getState().progress;
+  const wanted = missionId === twoMoons.id && status === 'active' && useUniverse.getState().mode === 'discovery' && flags.includes('lined-up') && !flags.includes('pictured');
+  if (wanted) useUi.getState().setPhoto(true);
+  else useUi.getState().setSpectacle(false);
+}
+
+/** What each visitor is called, and what there is to know about it. */
+export const VISITOR_INFO: Record<VisitorKind, { name: string; fact: string }> = {
+  comet: { name: 'A comet', fact: 'The blue tail is gas, blown away from the star. The pale one is dust.' },
+  meteors: { name: 'Shooting stars', fact: 'Grains of comet dust, burning up in the air.' },
+  'lost-world': { name: 'A lost world', fact: 'It has no star of its own. The only warmth it has comes from deep inside.' },
+};
+
+export function arriveVisitor() {
+  const v = visitors.current;
+  if (!v) return;
+  useUi.getState().setVisitor({ id: v.id, kind: v.kind, planetId: v.planetId });
+  sound.visitor(v.kind);
+}
+
+/** It has gone on its way. A camera that was travelling with it comes back. */
+export function leaveVisitor() {
+  const ui = useUi.getState();
+  if (ui.visitor) ui.setVisitor(null);
+  if (ui.view === 'visitor') ui.setView('system');
+}
+
+/** Travels along with whatever is passing through. Shooting stars are watched from their world's night side. */
+export function followVisitor() {
+  const v = visitors.current;
+  const ui = useUi.getState();
+  if (!v || ui.spectacle) return;
+  if (v.kind === 'meteors') {
+    if (v.planetId) showNight(v.planetId);
+    return;
+  }
+  useUniverse.getState().select(null);
+  ui.setView('visitor');
+  sound.select();
+}
+
+/** From now on, dragging on the sky sends a comet. */
+export function startThrowing() {
+  if (!hasGift('comets', useMissions.getState().completed)) return;
+  useUniverse.getState().select(null);
+  const ui = useUi.getState();
+  ui.close();
+  ui.setView('system');
+  ui.setThrowing(true);
+  sound.select();
+}
+
+/** Sends one in from the edge of the system, for anyone who would rather not flick. */
+export function sendComet() {
+  const a = Math.random() * Math.PI * 2;
+  const way = Math.random() < 0.5 ? -1 : 1;
+  const away = 30 + Math.random() * 8;
+  const speed = 5 + Math.random() * 2.5;
+  const inwards = 0.55 + Math.random() * 0.3;
+  thrown.hold({ x: Math.cos(a) * away, y: 5 + Math.random() * 5, z: Math.sin(a) * away });
+  const c = thrown.held!;
+  const flick = (x: number, y: number) => ((x * -inwards + y * way * Math.sqrt(1 - inwards * inwards)) * speed) / 0.34;
+  c.velocity = { x: flick(Math.cos(a), -Math.sin(a)), y: -2, z: flick(Math.sin(a), Math.cos(a)) };
+  thrown.release();
+  sound.whoosh(0.5);
+}
+
 /** Undoes a world's spin and lean, or puts them back. Spin comes first, then lean about x and roll about z. */
 function turned(p: Point, b: Body, into: 'own' | 'scene'): Point {
   const spin = (q: Point, a: number) => ({ x: Math.cos(a) * q.x + Math.sin(a) * q.z, y: q.y, z: -Math.sin(a) * q.x + Math.cos(a) * q.z });
@@ -233,5 +337,26 @@ export function runMissionAction(kind: MissionAction) {
       return void (planetId && showNight(planetId));
     case 'show-moons':
       return void (planetId && showMoons(planetId));
+    case 'cast-shadow': {
+      if (!planetId) return;
+      if (useUi.getState().view !== 'planet' || useUniverse.getState().selectedId !== planetId) return focusPlanet(planetId);
+      // One moon at a time, so whoever asked can try the next.
+      const b = runtime.bodies.get(planetId);
+      const moons = moonMotion.of(planetId);
+      const shadows = b ? shadowsOn(b, moons) : [];
+      const next = moons.findIndex((_, i) => !wellPlaced(i, shadows, moons));
+      return next < 0 ? undefined : castShadow(planetId, next);
+    }
+    case 'add-moon': {
+      const p = planet(planetId);
+      if (!p) return;
+      useUniverse.getState().updatePlanet(p.id, { moons: p.moons + 1 });
+      return showMoons(p.id);
+    }
+    case 'open-camera':
+      if (!planetId) return;
+      // First, so the camera knows what it is there for.
+      useUi.getState().setPhoto(true);
+      return focusPlanet(planetId);
   }
 }

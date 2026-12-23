@@ -1,4 +1,4 @@
-import { CircleDashed, Pause, Play, RotateCcw, Ruler, Sun } from 'lucide-react';
+import { Camera, CircleDashed, Pause, Play, RotateCcw, Ruler, Sun } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { toggleSizes } from '../../app/actions';
 import { SECONDS_PER_DAY } from '../../simulation/orbitalPhysics';
@@ -18,7 +18,7 @@ function DayCounter() {
   return <span className="min-w-[66px] px-1 text-sm whitespace-nowrap text-soft tabular-nums">Day {day.toLocaleString('en')}</span>;
 }
 
-export function SimulationControls({ compact }: { compact?: boolean }) {
+export function SimulationControls({ compact, camera }: { compact?: boolean; camera?: boolean }) {
   const { paused, speed, showOrbits, showHabitableZone, togglePaused, setSpeed, toggleOrbits, toggleHabitableZone } = useUniverse();
   const setView = useUi((s) => s.setView);
   const comparing = useUi((s) => s.view === 'sizes');
@@ -44,6 +44,7 @@ export function SimulationControls({ compact }: { compact?: boolean }) {
       <IconButton label="Show habitable zone" pressed={showHabitableZone} onClick={toggleHabitableZone}><Sun size={19} /></IconButton>
       <IconButton label="Show orbits" pressed={showOrbits} onClick={toggleOrbits}><CircleDashed size={19} /></IconButton>
       <IconButton label="Compare real sizes" pressed={comparing} disabled={empty} onClick={toggleSizes}><Ruler size={19} /></IconButton>
+      {camera && <IconButton label="Take a picture" onClick={() => useUi.getState().setPhoto(true)}><Camera size={19} /></IconButton>}
       <IconButton label="Reset camera" onClick={() => setView('system')}><RotateCcw size={18} /></IconButton>
     </div>
   );

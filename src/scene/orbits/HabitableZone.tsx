@@ -38,7 +38,9 @@ function OrbitBand({ read, goal }: { read: () => Band | null; goal?: boolean }) 
       u.uInner!.value = damp(u.uInner!.value, auToScene(band.range[0], room), 5, dt);
       u.uOuter!.value = damp(u.uOuter!.value, auToScene(band.range[1], room), 5, dt);
     }
-    u.uOpacity!.value = damp(u.uOpacity!.value, band?.shown ? 1 : 0, 5, dt);
+    // Guides are for playing with, not for the album.
+    const shown = !!band?.shown && !useUi.getState().photo;
+    u.uOpacity!.value = damp(u.uOpacity!.value, shown ? 1 : 0, 5, dt);
     if (mesh.current) mesh.current.visible = u.uOpacity!.value > 0.01;
   });
   return <mesh ref={mesh} geometry={disc} material={material} rotation-x={-Math.PI / 2} position-y={goal ? -0.01 : -0.02} raycast={() => null} />;

@@ -3,9 +3,10 @@ import { FIRST_LIGHT } from '../simulation/terraforming';
 import type { Planet, PlanetType } from '../types/planet';
 import { firstLife } from './firstLife';
 import { frozenFrontier } from './frozenFrontier';
-import type { MissionDefinition } from './missionEngine';
+import type { Gift, MissionDefinition } from './missionEngine';
 import { oceanOfLife } from './oceanOfLife';
 import { ringMaker } from './ringMaker';
+import { twoMoons } from './twoMoons';
 
 /** Playable missions, in order. Add a definition here and the engine and UI pick it up. */
 export const MISSIONS: Record<string, MissionDefinition> = {
@@ -13,6 +14,7 @@ export const MISSIONS: Record<string, MissionDefinition> = {
   [frozenFrontier.id]: frozenFrontier,
   [ringMaker.id]: ringMaker,
   [oceanOfLife.id]: oceanOfLife,
+  [twoMoons.id]: twoMoons,
 };
 
 export const isAvailable = (m: MissionDefinition, completed: readonly string[]) =>
@@ -26,8 +28,13 @@ export const nextMission = (completed: readonly string[]) =>
 export const unlockedBy = (type: PlanetType) =>
   Object.values(MISSIONS).find((m) => m.rewards.unlocks.includes(type))?.title;
 
+/** Whether a finished mission has given the player this. */
+export const hasGift = (gift: Gift, completed: readonly string[]) =>
+  completed.some((id) => MISSIONS[id]?.rewards.gift === gift);
+/** Title of the mission that gives it. */
+export const giftFrom = (gift: Gift) => Object.values(MISSIONS).find((m) => m.rewards.gift === gift)?.title;
+
 export const UPCOMING_MISSIONS = [
-  'A World with Two Moons',
   'A Stable Solar System',
   'The Red Giant',
 ] as const;

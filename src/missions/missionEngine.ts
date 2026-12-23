@@ -5,7 +5,10 @@
  */
 import type { Planet, PlanetType } from '../types/planet';
 
-export type MissionAction = 'create-world' | 'select-world' | 'add-water' | 'thicken-air' | 'seed-life' | 'show-moons' | 'show-night';
+export type MissionAction = 'create-world' | 'select-world' | 'add-water' | 'thicken-air' | 'seed-life' | 'show-moons' | 'cast-shadow' | 'show-night'
+  | 'add-moon' | 'open-camera';
+/** Something a mission gives that isn't a kind of world. */
+export type Gift = 'comets';
 export type ControlHighlight = 'distance' | 'eccentricity' | 'terraform' | 'water' | 'moons' | null;
 
 export interface MissionProgress {
@@ -55,7 +58,7 @@ export interface MissionDefinition {
   /** The world this mission is about, placed to suit the star's warmth. */
   createWorld: (warmth: number) => Planet;
   steps: MissionStep[];
-  rewards: { unlocks: PlanetType[]; discovery: string };
+  rewards: { unlocks: PlanetType[]; gift?: Gift; discovery: string };
   completion: { title: string; body: string; after: string };
 }
 

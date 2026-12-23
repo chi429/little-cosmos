@@ -1,10 +1,11 @@
 import { create } from 'zustand';
+import type { Visitor } from '../simulation/visitors';
 
 export type Dialog =
   | 'intro' | 'save' | 'load' | 'settings' | 'help' | 'collection' | 'add-planet' | 'complete' | null;
 export type SheetState = 'collapsed' | 'half' | 'full';
-/** 'sizes' lines every world up at its real size. */
-export type CameraView = 'system' | 'planet' | 'star' | 'sizes';
+/** 'sizes' lines every world up at its real size; 'visitor' travels along with something passing through. */
+export type CameraView = 'system' | 'planet' | 'star' | 'sizes' | 'visitor';
 export type PulseKind = 'create' | 'remove' | 'water' | 'air' | 'life';
 
 export interface Pulse {
@@ -39,8 +40,14 @@ interface UiState {
   moon: number | null;
   /** Moon spiralling in by itself, if one is. */
   falling: number | null;
-  /** A moon is breaking up, or a world's first lights are coming on: the interface fades out and rewards wait their turn. */
+  /** A big moment is playing, such as a moon breaking up: the interface fades out and rewards wait their turn. */
   spectacle: boolean;
+  /** The camera is out: only its own controls show, and rewards wait here too. */
+  photo: boolean;
+  /** Dragging sends a comet instead of turning the view. */
+  throwing: boolean;
+  /** What is passing through the system, if anything is. */
+  visitor: Pick<Visitor, 'id' | 'kind' | 'planetId'> | null;
   insets: Insets;
   pulses: Pulse[];
   toasts: Toast[];
@@ -55,6 +62,10 @@ interface UiState {
   setMoon: (moon: number | null) => void;
   setFalling: (moon: number | null) => void;
   setSpectacle: (on: boolean) => void;
+  /** Also ends any big moment, so the camera can take over from it without the panels showing in between. */
+  setPhoto: (on: boolean) => void;
+  setThrowing: (on: boolean) => void;
+  setVisitor: (visitor: UiState['visitor']) => void;
   setInsets: (insets: Insets) => void;
   pulse: (p: Omit<Pulse, 'id'>) => void;
   endPulse: (id: number) => void;
@@ -75,19 +86,25 @@ export const useUi = create<UiState>()((set) => ({
   moon: null,
   falling: null,
   spectacle: false,
+  photo: false,
+  throwing: false,
+  visitor: null,
   insets: { top: 0, right: 0, bottom: 0, left: 0 },
   pulses: [],
   toasts: [],
   open: (dialog) => set({ dialog }),
   close: () => set({ dialog: null }),
   setSheet: (sheet) => set({ sheet }),
-  setView: (view) => set((s) => ({ view, night: false, viewNonce: s.viewNonce + 1 })),
-  setNight: (night) => set((s) => ({ view: 'planet', night, viewNonce: s.viewNonce + 1 })),
+  setView: (view) => set((s) => ({ view, night: false, throwing: false, viewNonce: s.viewNonce + 1 })),
+  setNight: (night) => set((s) => ({ view: 'planet', night, throwing: false, viewNonce: s.viewNonce + 1 })),
   setTuningOrbit: (tuningOrbit) => set({ tuningOrbit }),
   setTuningTilt: (tuningTilt) => set({ tuningTilt }),
   setMoon: (moon) => set({ moon }),
   setFalling: (falling) => set({ falling }),
   setSpectacle: (spectacle) => set({ spectacle }),
+  setPhoto: (photo) => set(photo ? { photo, spectacle: false, throwing: false } : { photo }),
+  setThrowing: (throwing) => set({ throwing }),
+  setVisitor: (visitor) => set({ visitor }),
   setInsets: (insets) =>
     set((s) =>
       (Object.keys(insets) as (keyof Insets)[]).every((k) => s.insets[k] === insets[k]) ? s : { insets },

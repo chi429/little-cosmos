@@ -1,6 +1,6 @@
-import { ArrowDownToDot, Droplets, Minus, Moon, Orbit, Plus, Ruler, Sprout, Sun, Trash2, Undo2, Wind, ZoomIn } from 'lucide-react';
+import { ArrowDownToDot, Droplets, Eclipse, Minus, Moon, Orbit, Plus, Ruler, Sprout, Sun, Trash2, Undo2, Wind, ZoomIn } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { addWaterTo, removeWorld, seedLifeOn, sendMoonIn, showNight, thickenAirOn, toggleSizes } from '../../app/actions';
+import { addWaterTo, castShadow, removeWorld, seedLifeOn, sendMoonIn, showNight, thickenAirOn, toggleSizes } from '../../app/actions';
 import { useMissionStep } from '../../hooks/useMissionStep';
 import {
   ENVIRONMENT_COPY, LIFE_MIN_C, environmentNote, environmentState, habitabilityScore, habitableZone, surfaceTemperature,
@@ -345,8 +345,13 @@ function Moons({ planet, guide }: { planet: Planet; guide: boolean }) {
             onChange={(color) => set({ moonLooks: restyleMoon(planet, open, { color }) })} />
           {falling === open
             ? <Button icon={<Undo2 size={17} />} className="bg-raised-2 enabled:hover:bg-line" onClick={() => moonMotion.release()}>Let it go</Button>
-            : <Button icon={<ArrowDownToDot size={17} />} className="bg-raised-2 enabled:hover:bg-line" onClick={() => sendMoonIn(planet.id, open)}>Pull it in</Button>}
-          <p className="text-sm text-soft">Or drag it towards {planet.name}. Inside the glowing line it breaks into rings.</p>
+            : (
+              <div className="grid grid-cols-[1.3fr_1fr] gap-2">
+                <Button icon={<Eclipse size={17} />} className="bg-raised-2 px-2 text-sm enabled:hover:bg-line" onClick={() => castShadow(planet.id, open, true)}>Cast a shadow</Button>
+                <Button icon={<ArrowDownToDot size={17} />} className="bg-raised-2 px-2 text-sm enabled:hover:bg-line" onClick={() => sendMoonIn(planet.id, open)}>Pull it in</Button>
+              </div>
+            )}
+          <p className="text-sm text-soft">Or drag it yourself. Between {planet.name} and the star it casts a shadow; inside the glowing line it breaks into rings.</p>
         </div>
       )}
     </div>

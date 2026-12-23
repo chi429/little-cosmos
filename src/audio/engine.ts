@@ -192,6 +192,67 @@ class SoundEngine {
     this.tone(hz * 2, 0.03, 2.6, 0.022);
     this.tone(hz / 2, 0, 5, 0.04, 'triangle');
   }
+
+  /** Something is passing by: three soft bells, different for each kind. */
+  visitor(kind: 'comet' | 'meteors' | 'lost-world') {
+    const bells = { comet: [1174.7, 1568, 2349.3], meteors: [2093, 1760, 1318.5], 'lost-world': [392, 466.2, 587.3] }[kind];
+    bells.forEach((hz, i) => {
+      this.tone(hz, i * 0.24, 3.4, 0.045);
+      this.tone(hz * 1.5, i * 0.24 + 0.02, 1.8, 0.012);
+    });
+  }
+  /** A shooting star: a glassy tick, lower and longer for a bright one. */
+  meteor(bright: boolean) {
+    const hz = [2093, 2349.3, 2637, 3136][Math.floor(Math.random() * 4)]! / (bright ? 2 : 1);
+    this.tone(hz, 0, bright ? 2.6 : 1.1, bright ? 0.03 : 0.011);
+  }
+  /** A moon's shadow landing on its world: a low, round note, higher for the second. */
+  shade(count: number) {
+    const hz = count > 1 ? 293.7 : 196;
+    this.tone(hz, 0, 2.6, 0.09, 'triangle');
+    this.tone(hz * 2, 0.02, 1.8, 0.04);
+  }
+  /** Two shadows meeting: deep, still chords that open upwards. */
+  eclipse() {
+    [98, 146.8, 196].forEach((hz) => this.tone(hz, 0, 7.5, 0.1, 'triangle'));
+    [293.7, 370, 440, 587.3, 740, 880].forEach((hz, i) => this.tone(hz, 0.7 + i * 0.62, 4.8, 0.05));
+    [1174.7, 1480, 1760].forEach((hz, i) => this.tone(hz, 4.2 + i * 0.4, 3.6, 0.018));
+  }
+  /** A comet lighting up under a finger. */
+  kindle() {
+    [783.99, 1174.7].forEach((hz, i) => this.tone(hz, i * 0.06, 1.3, 0.035));
+  }
+  private rush(from: number, to: number, seconds: number, level: number, delay = 0) {
+    const { ctx } = this;
+    if (!ctx || !useSettings.getState().soundOn) return;
+    const t = ctx.currentTime + delay;
+    const air = this.static();
+    const band = ctx.createBiquadFilter();
+    band.type = 'bandpass';
+    band.Q.value = 1.4;
+    band.frequency.setValueAtTime(from, t);
+    band.frequency.exponentialRampToValueAtTime(to, t + seconds);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(level, t + Math.min(0.12, seconds / 4));
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + seconds);
+    air.connect(band).connect(gain);
+    gain.connect(this.master);
+    gain.connect(this.wet);
+    air.start(t);
+    air.stop(t + seconds + 0.05);
+  }
+  /** A comet on its way; faster ones rush more. */
+  whoosh(speed: number) {
+    this.rush(500 + speed * 900, 160, 1.5 + speed * 0.7, 0.07 + speed * 0.1);
+    [587.3, 880, 1174.7].forEach((hz, i) => this.tone(hz * (1 + speed * 0.5), 0.05 + i * 0.09, 2.6, 0.028));
+  }
+  shutter() {
+    this.rush(3400, 1500, 0.07, 0.22);
+    this.rush(2200, 900, 0.09, 0.18, 0.09);
+    this.tone(1318.5, 0.18, 1.4, 0.04);
+  }
+
   private rippled = 0;
   /** The night sea stirring under a finger: higher towards the north, lower towards the south. */
   ripple(north: number) {

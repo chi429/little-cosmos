@@ -242,18 +242,21 @@ export const restyleMoon = (p: Planet, i: number, patch: Partial<MoonLook>): Pla
   );
 
 /** Moons share a few orbits, spread around each, so a crowd stays close to its world and never collides. */
-const MOON_LANES = 4;
+export const MOON_LANES = 4;
 export const moonLane = (i: number) => i % MOON_LANES;
 /** Radius of a moon's orbit, in planet radii. The widest rings have a clear lane at each one. */
 export const moonOrbit = (p: Pick<Planet, 'rings'>, i: number) => (p.rings ? 2.75 : 1.85) + moonLane(i) * 0.62;
 
-/** Where a moon belongs, around its world's equator: angle, then distance and height in planet radii. */
-export function moonHome(p: Pick<Planet, 'rings' | 'seed'>, i: number, time: number) {
+/**
+ * Where a moon belongs, around its world's equator: angle, then distance and height in planet radii.
+ * `turn` is how far round it has been moved by hand.
+ */
+export function moonHome(p: Pick<Planet, 'rings' | 'seed'>, i: number, time: number, turn = 0) {
   const lane = moonLane(i);
   const lap = Math.floor(i / MOON_LANES);
   // Moons in one lane keep pace, a third of a lap apart give or take.
   const apart = lap === 0 ? 0 : (lap * Math.PI * 2) / 3 + (seeded(p.seed, 60 + i) - 0.5) * 0.9;
-  const angle = seeded(p.seed, 20 + lane) * 6.28 + apart + (time * 0.62) / Math.pow(1.5 + lane * 0.7, 1.5);
+  const angle = turn + seeded(p.seed, 20 + lane) * 6.28 + apart + (time * 0.62) / Math.pow(1.5 + lane * 0.7, 1.5);
   const incline = (seeded(p.seed, 30 + lane) - 0.5) * 0.35;
   const reach = moonOrbit(p, i);
   return { angle, reach, height: Math.sin(angle) * reach * incline };
@@ -400,6 +403,22 @@ export const createNaia = (warmth = 1): Planet =>
     stability: 1,
     seed: 471,
     phase: 4.2,
+  });
+
+/** The desert world of A World with Two Moons. Its sand is pale and its tilt slight, so moon shadows fall on it clearly. */
+export const createMira = (warmth = 1): Planet =>
+  createPlanet('rocky', {
+    name: 'Mira',
+    radius: 1,
+    distance: underStar(1.9, warmth),
+    color: '#dcbf95',
+    atmosphere: 0.24,
+    land: { ...NATURAL_LAND, kind: 'dunes', height: 0.24 },
+    tilt: 9,
+    moons: 1,
+    moonLooks: [{ size: 0.2, color: '#e6a48c' }, { size: 0.16, color: '#b9cfe0' }],
+    seed: 862,
+    phase: 2.6,
   });
 
 export const initialPlanets = (): Planet[] => [

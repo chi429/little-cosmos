@@ -12,11 +12,11 @@ export function PlanetLabels() {
   const show = useSettings((s) => s.showLabels);
   const star = useUniverse((s) => s.star);
   const starSelected = useUniverse((s) => s.starSelected);
-  const spectacle = useUi((s) => s.spectacle);
+  const aside = useUi((s) => s.spectacle || s.photo);
   const comparing = useUi((s) => s.view === 'sizes');
   const width = (km: number) => <span className="block text-xs text-soft tabular-nums">{kmWide(km)}</span>;
   return (
-    <div className={`pointer-events-none absolute inset-0 overflow-hidden transition-opacity duration-300 ${show || comparing ? '' : 'invisible'} ${spectacle ? 'opacity-0' : ''}`} aria-hidden="true">
+    <div className={`pointer-events-none absolute inset-0 overflow-hidden transition-opacity duration-300 ${show || comparing ? '' : 'invisible'} ${aside ? 'opacity-0' : ''}`} aria-hidden="true">
       {planets.map((p) => (
         <span
           key={p.id}

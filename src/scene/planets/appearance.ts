@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { surfaceTemperature } from '../../simulation/habitability';
 import { orbitOrientation, pointOnOrbit, solveKepler } from '../../simulation/orbitalPhysics';
-import { isGiant, ringOuter } from '../../simulation/planetFactory';
+import { moonMotion } from '../../simulation/moons';
+import { MAX_MOONS, isGiant, ringOuter } from '../../simulation/planetFactory';
 import { LANTERNS, firstLights } from '../../simulation/firstLights';
 import { TOUCHES, seaGlow } from '../../simulation/seaGlow';
 import { supportsLife } from '../../simulation/terraforming';
@@ -71,6 +72,8 @@ export const createSurfaceUniforms = (p: Planet, warmth: number) => ({
   uNewBand: { value: 2 },
   uHeat: { value: 0 },
   uBlast: { value: new THREE.Vector4() },
+  uMoons: { value: Array.from({ length: MAX_MOONS }, () => new THREE.Vector4()) },
+  uMoonCount: { value: 0 },
   uAtmos: { value: p.atmosphere },
   uFlat: { value: 1 - p.flattening },
   uTemp: { value: surfaceTemperature(p, warmth) },
@@ -166,6 +169,18 @@ function easeRings(u: SurfaceUniforms, p: Planet, dt: number) {
     u.uBandEnds.value[i] = damp(u.uBandEnds.value[i]!, bandEnd(p, edges, i), 1.3, dt);
   }
 }
+
+/** Tells a world where its moons are, so that their shadows fall on it. `shown` shrinks them away with the moons. */
+export function castShadows(u: SurfaceUniforms, planetId: string, rotation: THREE.Euler, shown: number) {
+  const moons = moonMotion.of(planetId);
+  const r = u.uRadius.value;
+  moons.forEach((m, i) => {
+    const { x, y, z } = moonAt.set(m.x, m.y, m.z).applyEuler(rotation).multiplyScalar(r).add(u.uCenter.value);
+    u.uMoons.value[i]!.set(x, y, z, m.size * r * shown);
+  });
+  u.uMoonCount.value = shown > 0.001 ? moons.length : 0;
+}
+const moonAt = new THREE.Vector3();
 
 /** The innermost bands have mixed to make room for one more, so the rest move up a place. */
 export function shiftBands(u: SurfaceUniforms) {

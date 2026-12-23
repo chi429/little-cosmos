@@ -4,10 +4,13 @@ import * as THREE from 'three';
 import { breakMoon } from '../../app/actions';
 import { sound } from '../../audio/engine';
 import { MOON_FRAGMENT, MOON_VERTEX } from '../../shaders/planet';
+import { eclipses } from '../../simulation/eclipse';
 import { moonMotion } from '../../simulation/moons';
 import { MAX_MOONS, MAX_PLANETS, moonLook } from '../../simulation/planetFactory';
 import { runtime } from '../../simulation/runtime';
+import { useUi } from '../../store/uiStore';
 import { useUniverse } from '../../store/universeStore';
+import { damp } from '../../utils/math';
 import { bakeCubemap } from '../bakeCubemap';
 import { sharedUniforms, sphereLow } from '../shared';
 
@@ -30,7 +33,7 @@ export function Moons() {
     const material = new THREE.ShaderMaterial({
       vertexShader: MOON_VERTEX,
       fragmentShader: MOON_FRAGMENT,
-      uniforms: { ...sharedUniforms, uMap: { value: null } },
+      uniforms: { ...sharedUniforms, uMap: { value: null }, uNeeded: { value: 0 } },
     });
     return { geometry, material, parents, tints, strains };
   }, []);
@@ -56,6 +59,7 @@ export function Moons() {
     const { m, v, q, s, e, t } = scratch;
     const broken = moonMotion.advance(useUniverse.getState().planets, runtime.time, Math.min(dt, 0.05));
     if (broken) breakMoon(broken);
+    material.uniforms.uNeeded!.value = damp(material.uniforms.uNeeded!.value, eclipses.lining && !useUi.getState().photo && !useUi.getState().spectacle ? 1 : 0, 3, Math.min(dt, 0.05));
     // The line-up compares worlds, so their moons slip away until it is over.
     const shown = 1 - runtime.gathered;
     let n = 0;

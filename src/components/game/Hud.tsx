@@ -4,6 +4,8 @@ import { useInsets } from '../../hooks/useInsets';
 import { useLayout, useNarrow } from '../../hooks/useLayout';
 import { useViewportHeight } from '../../hooks/useViewportHeight';
 import { ENVIRONMENT_COPY, environmentState, surfaceTemperature } from '../../simulation/habitability';
+import { liningUp } from '../../missions/twoMoons';
+import { useMissions } from '../../store/missionStore';
 import { useUi } from '../../store/uiStore';
 import { STAR_INFO } from '../../simulation/stars';
 import { useSelectedBelt, useSelectedPlanet, useUniverse, useWarmth } from '../../store/universeStore';
@@ -15,6 +17,7 @@ import { InspectorPortrait, PlanetControls, PlanetHeading } from './PlanetInspec
 import { PlanetNavigator } from './PlanetNavigator';
 import { SimulationControls } from './SimulationControls';
 import { SizesBanner } from './SizesBanner';
+import { CometBanner, VisitorBanner } from './Visitors';
 import { StarControls, StarGlyph, StarHeading } from './StarInspector';
 import { Toasts } from './Toasts';
 import { MobileTopBar, TopBar } from './TopBar';
@@ -25,6 +28,11 @@ function useInspected() {
   const belt = useSelectedBelt();
   const star = useUniverse((s) => (s.starSelected ? s.star : null));
   const warmth = useWarmth();
+  // With moons to line up by hand, the sky needs all the room there is.
+  const progress = useMissions((s) => s.progress);
+  const lining = useUniverse((s) => liningUp(s, progress) !== null);
+  const close = useUi((s) => s.view === 'planet');
+  if (lining && close) return null;
   if (planet)
     return {
       label: 'Planet inspector',
@@ -55,20 +63,27 @@ function useInspected() {
   return null;
 }
 
+/** What to say about an unusual view. It takes the mission's place while it lasts. */
+function useBanner() {
+  const view = useUi((s) => s.view);
+  const throwing = useUi((s) => s.throwing);
+  return view === 'sizes' ? SizesBanner : view === 'visitor' ? VisitorBanner : throwing ? CometBanner : null;
+}
+
 function DesktopHud() {
   const inspected = useInspected();
-  const comparing = useUi((s) => s.view === 'sizes');
-  const mission = useUniverse((s) => s.mode === 'discovery') && !comparing;
+  const Banner = useBanner();
+  const mission = useUniverse((s) => s.mode === 'discovery') && !Banner;
   // On a tablet the panel leaves too little room for both bars at full size.
   const tight = useNarrow(960, inspected ? 412 : 40);
-  useInsets(comparing ? 154 : 70, inspected ? 372 : 0, 96, mission ? 200 : 0);
+  useInsets(Banner ? 154 : 70, inspected ? 372 : 0, 96, mission ? 200 : 0);
   return (
     <>
       <TopBar />
       {mission && <div className="pointer-events-auto absolute top-22 left-5 w-[300px]"><MissionPanel /></div>}
-      {comparing && (
+      {Banner && (
         <div className={`absolute top-22 flex justify-center left-5 ${inspected ? 'right-[392px]' : 'right-5'}`}>
-          <SizesBanner className="max-w-md" />
+          <Banner className="max-w-md" />
         </div>
       )}
       {inspected && (
@@ -82,10 +97,10 @@ function DesktopHud() {
         </aside>
       )}
       <div className={`absolute bottom-5 left-5 flex items-end gap-3 ${inspected ? 'right-[392px]' : 'right-5'}`}>
-        <div className="panel pointer-events-auto shrink-0"><SimulationControls compact={tight} /></div>
+        <div className="panel pointer-events-auto shrink-0"><SimulationControls compact={tight} camera /></div>
         <div className="panel pointer-events-auto min-w-0 overflow-hidden"><PlanetNavigator compact={tight} /></div>
       </div>
-      <Toasts className={`inset-x-0 ${comparing ? 'top-40' : 'top-22'}`} />
+      <Toasts className={`inset-x-0 ${Banner ? 'top-40' : 'top-22'}`} />
     </>
   );
 }
@@ -110,20 +125,20 @@ function SheetHeading({ inspected }: { inspected: NonNullable<ReturnType<typeof 
 
 function PortraitHud() {
   const inspected = useInspected();
-  const comparing = useUi((s) => s.view === 'sizes');
-  const mission = useUniverse((s) => s.mode === 'discovery') && !comparing;
+  const Banner = useBanner();
+  const mission = useUniverse((s) => s.mode === 'discovery') && !Banner;
   const sheet = useUi((s) => s.sheet);
   const viewport = useViewportHeight();
   const sheetPx = inspected ? sheetHeight(sheet, viewport) : 0;
   const docked = !inspected || sheet === 'collapsed';
   // A fully open sheet frames the scene as if it were half open.
-  useInsets((mission ? 140 : 60) + (comparing ? 76 : 0), 0, docked ? sheetPx + 150 : sheetHeight('half', viewport), 0);
+  useInsets((mission ? 140 : 60) + (Banner ? 76 : 0), 0, docked ? sheetPx + 150 : sheetHeight('half', viewport), 0);
   return (
     <>
       <div className="pointer-events-none absolute inset-x-0 top-0 z-20 mx-auto flex max-w-[560px] flex-col gap-2 pt-[max(10px,env(safe-area-inset-top))] pr-[max(12px,env(safe-area-inset-right))] pl-[max(12px,env(safe-area-inset-left))] [&>*]:pointer-events-auto">
         <MobileTopBar />
         {mission && <MissionStrip />}
-        {comparing && <SizesBanner />}
+        {Banner && <Banner />}
       </div>
       <div
         className={`pointer-events-none absolute inset-x-0 mx-auto flex max-w-[560px] flex-col items-center gap-2 px-3 transition-opacity duration-200 ${docked ? '' : 'invisible opacity-0'}`}
@@ -140,14 +155,14 @@ function PortraitHud() {
 
 function LandscapeHud() {
   const inspected = useInspected();
-  const comparing = useUi((s) => s.view === 'sizes');
-  const mission = useUniverse((s) => s.mode === 'discovery') && !comparing;
-  useInsets(comparing ? 70 : 50, inspected ? 300 : 0, comparing ? 104 : 70, 0);
+  const Banner = useBanner();
+  const mission = useUniverse((s) => s.mode === 'discovery') && !Banner;
+  useInsets(Banner ? 70 : 50, inspected ? 300 : 0, Banner ? 104 : 70, 0);
   return (
     <>
       <div className={`pointer-events-none absolute top-0 left-0 z-20 flex items-start gap-3 pt-2 pl-[max(12px,env(safe-area-inset-left))] ${inspected ? 'right-[312px]' : 'right-3'} [&>*]:pointer-events-auto`}>
         <div className={`shrink-0 ${inspected ? '' : 'w-64'}`}><MobileTopBar menuSide="left" hideName={!!inspected} /></div>
-        {comparing && <SizesBanner className="ml-auto max-w-sm flex-1" />}
+        {Banner && <Banner className="ml-auto max-w-sm flex-1" />}
         {mission && <div className="ml-auto max-w-sm min-w-0 flex-1"><MissionStrip /></div>}
       </div>
       <div className={`absolute bottom-[max(8px,env(safe-area-inset-bottom))] left-[max(12px,env(safe-area-inset-left))] flex items-end gap-2 ${inspected ? 'right-[312px]' : 'right-3'}`}>
@@ -171,10 +186,10 @@ function LandscapeHud() {
 
 export function Hud() {
   const layout = useLayout();
-  const spectacle = useUi((s) => s.spectacle);
+  const aside = useUi((s) => s.spectacle || s.photo);
   const comparing = useUi((s) => s.view === 'sizes');
   return (
-    <div className={`pointer-events-none absolute inset-0 transition-opacity ${spectacle ? 'opacity-0 duration-300' : 'duration-700'}`} data-layout={layout} inert={spectacle}>
+    <div className={`pointer-events-none absolute inset-0 transition-opacity ${aside ? 'opacity-0 duration-300' : 'duration-700'}`} data-layout={layout} inert={aside}>
       {/* The star's edge can be behind the title, and it is very bright. */}
       {comparing && <div className={`settle absolute inset-x-0 top-0 bg-gradient-to-b from-void via-void/80 to-transparent ${layout === 'desktop' ? 'h-28' : 'h-18'}`} />}
       {layout === 'desktop' ? <DesktopHud /> : layout === 'portrait' ? <PortraitHud /> : <LandscapeHud />}

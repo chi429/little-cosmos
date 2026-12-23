@@ -1,10 +1,11 @@
 /**
  * Where every moon really is. Left alone, a moon keeps to its orbit; it can also
- * be held, sent inwards, or be on its way back. Pull one too close and it breaks.
+ * be held, sent inwards, or be on its way back. Let go of one and it carries on
+ * round from there. Pull one too close and it breaks.
  */
 import type { MoonLook, Planet } from '../types/planet';
 import { clamp, damp, easeInOutCubic, lerp } from '../utils/math';
-import { MAX_MOONS, moonHome, moonLook, moonOrbit } from './planetFactory';
+import { MAX_MOONS, moonHome, moonLane, moonLook, moonOrbit } from './planetFactory';
 import { BREAK_REACH } from './rings';
 
 /** Seconds a moon lasts inside the breaking line. */
@@ -13,6 +14,8 @@ const BREAK_SECONDS = 1.25;
 const FALL_SECONDS = 3.4;
 /** Cracks show on the way in, but only the line itself can finish a moon. */
 const EARLY_STRAIN = 0.5;
+/** Moons that share an orbit are put down at least this far apart, in radians. */
+const APART = 0.4;
 /** Kept clear of the world's face however hard a moon is pulled. */
 const NEAREST = 1.24;
 
@@ -25,6 +28,9 @@ export interface MoonBody extends Point {
   strain: number;
   /** Which orbit it was following, so a change of orbit can be eased. */
   orbit: string;
+  /** Its place among its world's moons, and how far round the player has moved it from where it formed. */
+  index: number;
+  turn: number;
   /** How far it is from where it belongs. */
   off: { angle: number; reach: number; height: number };
 }
@@ -82,9 +88,18 @@ export class MoonMotion {
     return true;
   }
 
-  /** Let go: the moon drifts back to its orbit. */
+  /** Let go: the moon drifts back to its orbit, and carries on round from where it was put. */
   release() {
     this.pull = null;
+  }
+
+  /** Send a moon round its orbit to this angle, the short way. */
+  turnTo(p: Planet, index: number, time: number, angle: number): boolean {
+    const m = this.of(p.id)[index];
+    if (!m || (this.pull?.planetId === p.id && this.pull.index === index)) return false;
+    m.turn += wrap(angle - moonHome(p, index, time, m.turn).angle);
+    m.off.angle = wrap(Math.atan2(m.z, m.x) - angle);
+    return true;
   }
 
   /** Forget a broken moon. Those behind it move up a place and ease into their new orbits. */
@@ -110,7 +125,7 @@ export class MoonMotion {
         let m = moons[i];
         if (!m) {
           if (i >= p.moons) break;
-          m = { x: 0, y: 0, z: 0, size: 0, strain: 0, orbit: '', off: { angle: 0, reach: 0, height: 0 } };
+          m = { x: 0, y: 0, z: 0, size: 0, strain: 0, orbit: '', index: i, turn: 0, off: { angle: 0, reach: 0, height: 0 } };
           moons.push(m);
         }
         m.size = damp(m.size, i < p.moons ? moonLook(p, i).size : 0, 4, dt);
@@ -127,6 +142,7 @@ export class MoonMotion {
           if (this.wear(m, moonOrbit(p, i), dt)) broken = { planetId: p.id, index: i, look: moonLook(p, i), x: m.x, y: m.y, z: m.z };
           continue;
         }
+        if (m.orbit === 'pulled' && m.index === i) m.turn += wrap(this.clearAngle(moons, p, i) - moonHome(p, i, time, m.turn).angle);
         this.orbit(m, p, i, time, dt);
       }
     }
@@ -135,8 +151,20 @@ export class MoonMotion {
     return broken;
   }
 
+  /** The nearest angle to where a moon was let go that no other moon on its orbit is using. */
+  private clearAngle(moons: readonly MoonBody[], p: Planet, i: number): number {
+    const at = (m: MoonBody) => Math.atan2(m.z, m.x);
+    const others = moons.filter((_, k) => k !== i && k < p.moons && moonLane(k) === moonLane(i)).map(at);
+    const angle = at(moons[i]!);
+    for (let step = 0; step < Math.PI; step += 0.05)
+      for (const a of [angle + step, angle - step]) if (others.every((o) => Math.abs(wrap(a - o)) >= APART)) return a;
+    return angle;
+  }
+
   private orbit(m: MoonBody, p: Planet, i: number, time: number, dt: number) {
-    const home = moonHome(p, i, time);
+    if (m.index !== i) m.turn = 0; // it has moved up a place, to an orbit of its own
+    m.index = i;
+    const home = moonHome(p, i, time, m.turn);
     const orbit = `${i}${p.rings}`;
     if (m.orbit && m.orbit !== orbit)
       m.off = { angle: wrap(Math.atan2(m.z, m.x) - home.angle), reach: reachOf(m) - home.reach, height: m.y - home.height };

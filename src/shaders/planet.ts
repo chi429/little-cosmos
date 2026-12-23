@@ -1,3 +1,4 @@
+import { MAX_MOONS } from '../simulation/planetFactory';
 import { NIGHT } from './lights';
 import { NOISE, OUTPUT, RING } from './noise';
 
@@ -16,6 +17,24 @@ const TERRAIN = /* glsl */ `
 uniform float uHeight,uSea;
 #define SEA (uSea<-.5?-1.:.5+(uSea-.5)*uHeight)
 float rawHeight(vec4 m,float craterAmt){return .5+(m.r-.5)*uHeight+m.b*craterAmt;}
+`;
+
+/** Shadows of a world's moons on its face and its rings. Needs uRadius. */
+const MOON_SHADOW = /* glsl */ `
+uniform vec4 uMoons[${MAX_MOONS}];uniform int uMoonCount;   // where each one is, and its radius
+float moonShadow(vec3 at,vec3 L){
+  float light=1.;
+  for(int i=0;i<${MAX_MOONS};i++){
+    if(i>=uMoonCount)break;
+    vec3 v=uMoons[i].xyz-at;float along=dot(v,L);
+    if(along<=0.||uMoons[i].w<1e-4)continue;
+    float off=length(v-L*along)/uMoons[i].w;
+    // The further a shadow falls, the softer its edge.
+    float soft=.09+.055*along/uRadius;
+    light*=1.-.94*smoothstep(1.+soft,1.-soft,off);
+  }
+  return light;
+}
 `;
 
 export const PLANET_VERTEX = /* glsl */ `
@@ -49,7 +68,7 @@ varying vec3 vObj;varying vec3 vWorld;varying vec3 vNormalW;
 uniform samplerCube uMap;uniform float uTime,uSeed,uEncode,uDirect,uRings,uRadius,uAtmos,uTemp;
 uniform vec3 uColor,uCenter,uPole,uSun;uniform vec4 uBlast;
 #define SUN (vec3(1.,.955,.88)*uSun)
-${RING}
+${RING}${MOON_SHADOW}
 vec3 rotY(vec3 p,float a){float c=cos(a),s=sin(a);return vec3(c*p.x+s*p.z,p.y,-s*p.x+c*p.z);}
 float ringShadow(vec3 L){
   if(uRings<.01)return 1.;
@@ -196,7 +215,7 @@ void main(){
   float soft=.10+.16*uAtmos;
   float day=max(0.,nl)*smoothstep(-soft*.4,soft,nlG);
   float glowDay=smoothstep(-soft,soft*1.6,nlG);
-  float shade=ringShadow(L);
+  float shade=ringShadow(L)*moonShadow(vWorld,L);
   vec3 lit=col*(SUN*day*1.85*shade*(1.-.55*cloudShade)+vec3(.010,.014,.024)*(1.+uAtmos));
   vec3 H=normalize(L+V);
   vec3 nSea=normalize(N+(snoise(d*70.+uTime*.05)*.012)*T);
@@ -303,7 +322,7 @@ void main(){
 
   float nl=dot(N,L);
   float day=smoothstep(-.10,1.05,nl)*1.18;
-  float shade=ringShadow(L);
+  float shade=ringShadow(L)*moonShadow(vWorld,L);
   vec3 lit=col*(SUN*day*1.22*shade+vec3(.010,.012,.02))*mix(.55,1.,pow(mu,.55));
   lit+=col*blast(N);
   float deep=clamp((1.-band)*.52+m.r*.62+m.g*.55+m.b*.18+.12,0.,1.);
@@ -353,7 +372,7 @@ uniform vec4 uBlast;
 uniform vec4 uBands[BANDS];      // colour, and 1 for a world's own ice
 uniform float uBandEnds[BANDS];  // outer edge of each, as a share of the way across
 ${ROUNDED}
-${RING}
+${RING}${MOON_SHADOW}
 /** Neighbouring bands fray into each other rather than meeting at a line. */
 vec4 band(float r,float t){
   float at=t+(ringNoise(r*21.+uSeed)-.5)*.075+(ringNoise(r*70.+uSeed)-.5)*.03;
@@ -381,7 +400,7 @@ void main(){
   float along=dot(v,S);float off=length(v-S*along)/uRadius;
   // Soft-edged and never black, or the planet's shadow looks like a piece missing from the ring.
   float soft=.05+.08*max(0.,-along/uRadius);
-  float shadow=along<0.?smoothstep(1.-soft,1.+soft,off):1.;
+  float shadow=(along<0.?smoothstep(1.-soft,1.+soft,off):1.)*moonShadow(vWorld,L);
   vec4 made=band(r,t);
   vec3 ice=made.rgb;
   vec3 col=mix(ice*vec3(.60,.48,.40),ice,ringNoise(t*17.+uSeed));
@@ -413,7 +432,7 @@ void main(){
 export const MOON_FRAGMENT = /* glsl */ `
 precision highp float;
 varying vec3 vObj;varying vec3 vWorld;varying vec3 vNormalW;varying vec4 vParent;varying vec3 vTint;varying float vStrain;
-uniform samplerCube uMap;uniform float uEncode;uniform vec3 uSun;
+uniform samplerCube uMap;uniform float uEncode;uniform float uNeeded;uniform vec3 uSun;
 float hgt(vec3 d){vec4 m=textureCube(uMap,d);return m.r*.5+m.b*.55;}
 void main(){
   vec3 d=normalize(vObj);vec3 L=normalize(-vWorld);vec3 N=normalize(vNormalW);
@@ -426,6 +445,8 @@ void main(){
   float eclipse=along<0.?smoothstep(.9,1.08,off):1.;
   vec3 col=vTint*mix(.42,1.05,smoothstep(.3,.7,m.r))*(1.+m.b*.9);
   vec3 lit=col*uSun*(max(dot(n,L),0.)*2.*eclipse+.012);
+  // Light from its world, for when a hand has to find it in the dark.
+  lit+=col*vec3(.62,.72,1.)*uNeeded*(.10+.34*pow(1.-max(dot(n,normalize(cameraPosition-vWorld)),0.),2.));
   // Under strain it cracks, and the cracks open onto a molten heart.
   if(vStrain>.004){
     float w=.012+.085*vStrain*vStrain;

@@ -4,7 +4,9 @@ import * as THREE from 'three';
 import { useMissionStep } from '../../hooks/useMissionStep';
 import { ZONE_VERTEX } from '../../shaders/space';
 import { BREAK_LINE_FRAGMENT } from '../../shaders/wreck';
+import { eclipses } from '../../simulation/eclipse';
 import { moonMotion } from '../../simulation/moons';
+import { moonOrbit } from '../../simulation/planetFactory';
 import { BREAK_REACH } from '../../simulation/rings';
 import { runtime, type Body } from '../../simulation/runtime';
 import { useUi } from '../../store/uiStore';
@@ -14,6 +16,8 @@ import { sharedUniforms } from '../shared';
 
 /** Below this the equator is seen too nearly edge-on to drag along. */
 const SHALLOW = 0.5;
+/** Outside the breaking line, with room for a moon that lags behind the finger. */
+const SAFE_REACH = BREAK_REACH + 0.18;
 /** Movement, in pixels, that turns a tap into a drag. */
 const DRAG = 5;
 
@@ -113,7 +117,7 @@ export function MoonHandling() {
       hovering = false;
       canvas.style.cursor = '';
       if (g.dragging) moonMotion.release();
-      else if (ev.type === 'pointerup' && handled()) useUi.getState().setMoon(g.moon);
+      else if (ev.type === 'pointerup' && handled() && !useUi.getState().photo && !eclipses.lining) useUi.getState().setMoon(g.moon);
     };
     const click = (ev: MouseEvent) => {
       if (swallow && ev.target === canvas) ev.stopPropagation();
@@ -145,7 +149,8 @@ export function MoonHandling() {
 
     const g = pointer.current;
     const b = g?.dragging && moonMotion.pulling?.held ? runtime.bodies.get(moonMotion.pulling.planetId) : undefined;
-    if (!g || !b) return;
+    const planet = handled()?.planet;
+    if (!g || !b || !planet) return;
     const { v, e, q, pole, view, ndc, ray, plane, centre } = scratch;
     const box = gl.domElement.getBoundingClientRect();
     centre.set(b.x, 0, b.z);
@@ -161,7 +166,8 @@ export function MoonHandling() {
     ndc.set(((g.x - box.left) / box.width) * 2 - 1, -((g.y - box.top) / box.height) * 2 + 1);
     ray.setFromCamera(ndc, camera);
     if (!ray.ray.intersectPlane(plane.setFromNormalAndCoplanarPoint(pole, centre), v)) return;
-    v.sub(centre).divideScalar(b.radius).clampLength(0, 5);
+    // Nobody lining moons up for their shadows means to break one.
+    v.sub(centre).divideScalar(b.radius).clampLength(eclipses.lining === b.id ? Math.max(SAFE_REACH, moonOrbit(planet, g.moon) * 0.86) : 0, 5);
     moonMotion.moveTo(v.applyQuaternion(q.invert()));
   }, -1);
 
@@ -191,7 +197,8 @@ function BreakLine() {
     const { moon } = useUi.getState();
     const { pulling } = moonMotion;
     const picked = !!now && moon !== null && moon < now.planet.moons;
-    const goal = now && pulling ? 1 : picked ? (highlight === 'moons' ? 0.7 : 0.4) : 0;
+    const { photo } = useUi.getState();
+    const goal = photo || eclipses.lining ? 0 : now && pulling ? 1 : picked ? (highlight === 'moons' ? 0.7 : 0.4) : 0;
     u.uOpacity!.value = damp(u.uOpacity!.value, goal, goal ? 5 : 9, dt);
     u.uStrain!.value = damp(u.uStrain!.value, pulling ? Math.min(1, moonMotion.of(pulling.planetId)[pulling.index]?.strain ?? 0) : 0, 10, dt);
     mesh.current.visible = u.uOpacity!.value > 0.01;

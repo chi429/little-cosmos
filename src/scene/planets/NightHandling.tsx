@@ -20,7 +20,7 @@ const SETTLE = 0.9;
 function watched() {
   const ui = useUi.getState();
   const { selectedId, planets } = useUniverse.getState();
-  if (ui.view !== 'planet' || ui.spectacle || ui.dialog || !selectedId) return null;
+  if (ui.view !== 'planet' || ui.spectacle || ui.photo || ui.dialog || !selectedId) return null;
   const planet = planets.find((p) => p.id === selectedId);
   const body = runtime.bodies.get(selectedId);
   return planet && body && planet.life > 0 ? { planet, body } : null;

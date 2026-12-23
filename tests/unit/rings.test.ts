@@ -79,7 +79,7 @@ describe('moving moons by hand', () => {
     expect(broken.after).toBeLessThan(2.5);
   });
 
-  it('never breaks a moon held outside the line, and lets it drift home', () => {
+  it('never breaks a moon held outside the line, and lets it go back to its orbit from there', () => {
     const motion = new MoonMotion();
     const p = oona();
     run(motion, p, 1);
@@ -89,9 +89,41 @@ describe('moving moons by hand', () => {
     expect(motion.of('oona')[0]!.strain).toBeGreaterThan(0.2); // it shows the danger
     motion.release();
     expect(run(motion, p, 6)).toBeNull();
-    const at = moonPosition(p, 0, 40);
-    expect(motion.of('oona')[0]!.x).toBeCloseTo(at.x, 2);
-    expect(motion.of('oona')[0]!.strain).toBeLessThan(0.01);
+    const moon = motion.of('oona')[0]!;
+    expect(reachOf(moon)).toBeCloseTo(reachOf(moonPosition(p, 0, 40)), 2);
+    expect(Math.atan2(moon.z, moon.x)).toBeCloseTo(0, 2);
+    expect(moon.strain).toBeLessThan(0.01);
+  });
+
+  it('carries on round from where it was put, at its usual pace', () => {
+    const motion = new MoonMotion();
+    const p = oona();
+    const angle = () => Math.atan2(motion.of('oona')[1]!.z, motion.of('oona')[1]!.x);
+    motion.advance([p], 40, DT);
+    motion.hold('oona', 1);
+    motion.moveTo({ x: 0, y: 0.2, z: 2.6 });
+    run(motion, p, 2);
+    motion.release();
+    run(motion, p, 4);
+    expect(angle()).toBeCloseTo(Math.PI / 2, 2);
+    const before = Math.atan2(moonPosition(p, 1, 40).z, moonPosition(p, 1, 40).x);
+    const after = Math.atan2(moonPosition(p, 1, 41).z, moonPosition(p, 1, 41).x);
+    motion.advance([p], 41, DT);
+    expect(angle() - Math.PI / 2).toBeCloseTo(after - before, 2);
+  });
+
+  it('never leaves two moons in the same place on one orbit', () => {
+    const motion = new MoonMotion();
+    const p = { ...oona(), moons: 5 };
+    run(motion, p, 1);
+    const other = { ...motion.of('oona')[4]! }; // shares the first moon's orbit
+    motion.hold('oona', 0);
+    motion.moveTo(other);
+    run(motion, p, 2);
+    motion.release();
+    run(motion, p, 4);
+    const [a, b] = [motion.of('oona')[0]!, motion.of('oona')[4]!];
+    expect(Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)).toBeGreaterThan(a.size + b.size);
   });
 
   it('brings a moon in by itself, unless it is let go', () => {

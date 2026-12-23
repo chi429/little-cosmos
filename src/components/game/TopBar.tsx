@@ -1,4 +1,4 @@
-import { BookOpen, CircleHelp, Download, FolderOpen, Menu, Settings, Volume2, VolumeX } from 'lucide-react';
+import { BookOpen, Camera, CircleHelp, Download, FolderOpen, Menu, Settings, Volume2, VolumeX } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { sound } from '../../audio/engine';
 import { useSettings } from '../../store/settingsStore';
@@ -113,6 +113,7 @@ export function MobileTopBar({ menuSide = 'right', hideName }: { menuSide?: 'lef
         <h1 className="sr-only">Little Cosmos</h1>
         {!hideName && <UniverseName className="h-11 w-full px-1 font-display text-lg" />}
       </div>
+      <IconButton label="Take a picture" className="bg-ink ring-1 ring-line" onClick={() => useUi.getState().setPhoto(true)}><Camera size={20} /></IconButton>
       <div ref={root} className="pointer-events-auto relative">
         <IconButton label="Menu" aria-expanded={menu} aria-haspopup="menu" className="bg-ink ring-1 ring-line" onClick={() => setMenu(!menu)}><Menu size={20} /></IconButton>
         {menu && (

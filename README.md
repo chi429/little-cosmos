@@ -11,7 +11,7 @@ A relaxing 3D sandbox where you build a miniature solar system and bring its wor
 - **Discovery** guides you through *First Life*: create a scorched rock called Nova, find it a mild orbit, fill its seas, and seed life until it covers the land. Finishing unlocks the Bloom world.
   Next comes *The Frozen Frontier*: wake Eira, an ice world, without bringing it into the warm zone. Finishing unlocks the Aurora world.
   Then comes *The Ring Maker*: pull Oona's moons in until they break, and give her rings in their colours. Finishing unlocks the Pearl giant.
-  Last comes *Ocean of Life*: raise Naia's sea until only islands are left, bring it to life, and wait for the first light. Finishing unlocks the Lantern world.
+  Next comes *Ocean of Life*: raise Naia's sea until only islands are left, bring it to life, and wait for the first light. Finishing unlocks the Lantern world. Then *A World with Two Moons*: give Mira a second moon, line both up with the star, and photograph two shadows at once. Finishing gives you comets to flick across the sky.
 - **Free Play** has no goals. Keep up to twelve worlds, from 0.4 to 250 AU out, and change anything about them.
 - **Twelve kinds of world**: rocky worlds, ocean worlds, ice worlds, dwarf planets, gas giants, ice giants, hot Jupiters and Super Saturns, plus Bloom worlds, Aurora worlds, Pearl giants and Lantern worlds to unlock.
 - **Eight kinds of star**: yellow, orange and white stars, red dwarfs, blue giants, red giants, white dwarfs and pulsars, each in its real range of sizes. A brighter star pushes the warm zone outwards.
@@ -21,6 +21,9 @@ A relaxing 3D sandbox where you build a miniature solar system and bring its wor
 - **Moons**: give a world up to ten, then pick a size and colour for each.
 - **Rings from moons**: drag a moon inside the glowing line and it breaks up. The pieces wind into a band of rings in that moon's colour.
 - **Night lights**: once life has settled everywhere, lanterns come on along a dark coast, then spread inland and join up. If the climate turns bad they go out again.
+- **Visitors**: every few minutes a comet, a shower of shooting stars or a world with no star passes through. Bells and a glint say where to look, and all of them come back.
+- **Moon shadows**: moons cast round shadows on their worlds. Drag one between its world and the star to see it.
+- **Camera and album**: a button clears the view and takes a picture. It saves to your device, and a small copy goes in the album in Discoveries, where empty frames hint at what is still to be found.
 - **Glowing seas**: on a living world's night side, the water lights up wherever you touch it.
 - **Tilt**: lean a world anywhere from upright to upside down. Its rings, moons and ice caps lean with it.
 - **Asteroid belts**: add up to three, and set how far out, how wide and how crowded each one is. A world that comes close sweeps a gap in the rocks.
@@ -34,7 +37,7 @@ A relaxing 3D sandbox where you build a miniature solar system and bring its wor
 | Draw on a night sea | Move the mouse over the dark water | Drag a finger across it |
 | Resize the inspector | – | Drag its handle: peek, half, full |
 
-Shortcuts: `Space` pauses, `O` shows orbits, `H` shows the habitable zone, `S` compares real sizes, `R` resets the camera.
+Shortcuts: `Space` pauses, `O` shows orbits, `H` shows the habitable zone, `S` compares real sizes, `C` takes out the camera, `R` resets the view.
 
 ### How a world comes alive
 

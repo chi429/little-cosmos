@@ -1,22 +1,27 @@
 import { PerformanceMonitor } from '@react-three/drei';
-import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { Canvas, addAfterEffect, useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useState } from 'react';
 import * as THREE from 'three';
 import { usePageVisible } from '../hooks/usePageVisible';
+import { eclipses } from '../simulation/eclipse';
 import { firstLights } from '../simulation/firstLights';
 import { runtime } from '../simulation/runtime';
 import { useIsLowQuality } from '../store/settingsStore';
 import { useUi } from '../store/uiStore';
 import { useUniverse } from '../store/universeStore';
 import { CameraRig, FOV } from './CameraRig';
+import { expose } from './exposure';
 import { LabelProjector } from './Labels';
 import { Belts } from './belts/Belts';
 import { Bursts } from './effects/Bursts';
+import { CometHandling } from './effects/CometHandling';
 import { PostEffects } from './effects/PostEffects';
 import { SelectionMarker } from './effects/SelectionMarker';
+import { Visitors } from './effects/Visitors';
 import { Wreck } from './effects/Wreck';
 import { HabitableZone, MissionGoal } from './orbits/HabitableZone';
 import { Orbit } from './orbits/Orbit';
+import { EclipseHandling } from './planets/EclipseHandling';
 import { MoonHandling } from './planets/MoonHandling';
 import { Moons } from './planets/Moons';
 import { NightHandling } from './planets/NightHandling';
@@ -29,6 +34,9 @@ import { Star } from './stars/Star';
 /** Climate runs at 10 Hz; that is plenty and keeps React quiet. */
 const CLIMATE_STEP = 0.1;
 
+/** Time all but stands still while a picture is being framed. */
+const PHOTO_PACE = 0.15;
+
 function Clock() {
   const dpr = useThree((s) => s.viewport.dpr);
   const low = useIsLowQuality();
@@ -39,7 +47,8 @@ function Clock() {
     const real = Math.min(raw, 0.1);
     const { planets, paused, speed, star, tick } = useUniverse.getState();
     const lighting = firstLights.current?.planetId;
-    const pace = lighting ? firstLights.slow(planets.find((p) => p.id === lighting), speed) : speed;
+    const { photo } = useUi.getState();
+    const pace = lighting ? firstLights.slow(planets.find((p) => p.id === lighting), speed) : eclipses.slow(photo ? Math.min(speed, PHOTO_PACE) : speed, real);
     const dt = paused ? 0 : real * pace;
     sharedUniforms.uTime.value += real * (paused ? 0.15 : 1);
     runtime.advance(planets, dt, real, star, useUi.getState().view === 'sizes');
@@ -49,6 +58,13 @@ function Clock() {
       climate.due = 0;
     }
   }, -3);
+  return null;
+}
+
+/** Hands over the finished picture. It has to be copied in the frame it was drawn, or it comes out blank. */
+function Exposure() {
+  const gl = useThree((s) => s.gl);
+  useEffect(() => addAfterEffect(() => { expose(gl.domElement); }), [gl]);
   return null;
 }
 
@@ -92,9 +108,12 @@ export function UniverseCanvas({ onLost }: { onLost: () => void }) {
       <Star />
       <Worlds />
       <MoonHandling />
+      <EclipseHandling />
+      <CometHandling />
       <NightHandling />
       <Moons />
       <Wreck />
+      <Visitors />
       <Belts />
       <HabitableZone /><MissionGoal />
       <SelectionMarker />
@@ -102,6 +121,7 @@ export function UniverseCanvas({ onLost }: { onLost: () => void }) {
       <LabelProjector />
       <PortraitRenderer />
       {!low && <PostEffects />}
+      <Exposure />
     </Canvas>
   );
 }

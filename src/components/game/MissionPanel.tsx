@@ -15,17 +15,21 @@ function StepAction({ compact }: { compact?: boolean }) {
   const warmth = useWarmth();
   const watching = useUi((s) => s.moon !== null && s.view === 'planet');
   const night = useUi((s) => s.night && s.view === 'planet');
+  const close = useUi((s) => s.view === 'planet');
   const selectedId = useUniverse((s) => s.selectedId);
   if (!step?.action) return null;
   const { kind, label } = step.action;
+  if (kind === 'add-moon' && !world) return null;
   if (kind === 'show-moons' && world && ((watching && selectedId === world.id) || !world.moons)) return null;
   if (kind === 'show-night' && night && selectedId === world?.id) return null;
   // Once started, water, air and life take care of themselves.
   const check = { 'add-water': canAddWater, 'thicken-air': canThickenAir, 'seed-life': canSeedLife }[kind as string];
   if (check && world && !check(world, warmth).ok) return null;
+  // Lining moons up is done by hand, so help is there without being the obvious thing to press.
+  const helping = kind === 'cast-shadow' && close && selectedId === world?.id;
   return (
-    <Button tone="primary" className={compact ? 'ml-auto shrink-0 px-3.5 text-sm' : 'w-full'} onClick={() => runMissionAction(kind)}>
-      {label}
+    <Button tone={helping ? 'plain' : 'primary'} className={compact ? 'ml-auto shrink-0 px-3.5 text-sm' : 'w-full'} onClick={() => runMissionAction(kind)}>
+      {kind === 'cast-shadow' && !helping && world ? `Back to ${world.name}` : label}
     </Button>
   );
 }

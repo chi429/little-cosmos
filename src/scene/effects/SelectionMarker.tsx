@@ -37,9 +37,9 @@ export function SelectionMarker() {
       const want = Math.max(b.radius * reach, px * 20) * 2.15;
       u.uSize!.value = u.uOpacity!.value < 0.02 ? want * 1.6 : damp(u.uSize!.value, want, 7, dt);
       // Around anything large in the line-up it would run into the neighbours; the name lights up instead.
-      const { view } = useUi.getState();
+      const { view, photo } = useUi.getState();
       const crowds = view === 'sizes' && (p?.rings || b.radius / px > 24);
-      goal = view === 'planet' || crowds ? 0 : 0.75 * smoothstep(8, 16, dist / b.radius);
+      goal = view === 'planet' || crowds || photo ? 0 : 0.75 * smoothstep(8, 16, dist / b.radius);
     }
     u.uOpacity!.value = damp(u.uOpacity!.value, goal, 7, dt);
     mesh.current.visible = u.uOpacity!.value > 0.01;

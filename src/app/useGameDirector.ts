@@ -1,9 +1,10 @@
 import { useEffect } from 'react';
 import { sound } from '../audio/engine';
-import { showFirstLights, toggleSizes } from './actions';
+import { endEclipse, showFirstLights, toggleSizes } from './actions';
 import { focusPlanet } from '../hooks/useFocusPlanet';
 import { ACHIEVEMENTS } from '../missions/catalog';
 import { saveTo } from '../persistence/saveManager';
+import { eclipses } from '../simulation/eclipse';
 import { firstLights, newlyLit } from '../simulation/firstLights';
 import { moonMotion } from '../simulation/moons';
 import { runtime } from '../simulation/runtime';
@@ -22,7 +23,7 @@ export function useGameDirector() {
   useEffect(() => {
     const check = () => {
       // Let a big moment finish before announcing what it earned.
-      if (useUi.getState().spectacle) return;
+      if (useUi.getState().spectacle || useUi.getState().photo) return;
       const { planets, selectedId, mode } = useUniverse.getState();
       const { completedMission, achievements } = useMissions
         .getState()
@@ -49,7 +50,7 @@ export function useGameDirector() {
       const ui = useUi.getState();
       const { selectedId } = useUniverse.getState();
       const here = lit.find((p) => p.id === selectedId);
-      const free = !ui.spectacle && !ui.dialog && !ui.tuningOrbit && !ui.tuningTilt && ui.moon === null && !moonMotion.pulling && !wrecks.current;
+      const free = !ui.spectacle && !ui.photo && !ui.dialog && !ui.tuningOrbit && !ui.tuningTilt && ui.moon === null && !moonMotion.pulling && !wrecks.current;
       if (here && ui.view === 'planet' && free) showFirstLights(here.id);
       else if (!here && !ui.spectacle && ui.dialog !== 'intro') ui.toast(`First lights on ${lit[0]!.name}`, 'Visit it to watch them come on.');
     };
@@ -58,7 +59,7 @@ export function useGameDirector() {
       check();
     });
     const b = useMissions.subscribe((s, p) => { if (s.progress !== p.progress) check(); });
-    const c = useUi.subscribe((s, p) => { if (p.spectacle && !s.spectacle) check(); });
+    const c = useUi.subscribe((s, p) => { if ((p.spectacle || p.photo) && !s.spectacle && !s.photo) check(); });
     return () => { a(); b(); c(); };
   }, []);
 
@@ -96,9 +97,10 @@ export function useGameDirector() {
       if (!useUi.getState().spectacle || (e instanceof KeyboardEvent && e.key !== 'Escape')) return;
       // Lanterns take longer to get going, and the first few are worth waiting for.
       const { current: lights } = firstLights;
-      if (lights ? lights.age < 6.5 : (wrecks.current?.age ?? Infinity) <= 2.5) return;
+      if (lights ? lights.age < 6.5 : (eclipses.current?.age ?? wrecks.current?.age ?? Infinity) <= 2.5) return;
       firstLights.finish();
-      useUi.getState().setSpectacle(false);
+      if (eclipses.current) endEclipse();
+      else useUi.getState().setSpectacle(false);
     };
     window.addEventListener('pointerdown', skip);
     window.addEventListener('keydown', skip);
@@ -118,6 +120,7 @@ export function useGameDirector() {
       else if (e.key === 'o') u.toggleOrbits();
       else if (e.key === 'h') u.toggleHabitableZone();
       else if (e.key === 's') toggleSizes();
+      else if (e.key === 'c' && !useUi.getState().spectacle) useUi.getState().setPhoto(!useUi.getState().photo);
       else if (e.key === 'r') useUi.getState().setView('system');
     };
     window.addEventListener('keydown', onKey);

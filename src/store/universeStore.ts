@@ -8,8 +8,11 @@ import { shatterMoon } from '../simulation/rings';
 import { runtime } from '../simulation/runtime';
 import { MAX_BELTS, createBelt } from '../simulation/belts';
 import { DEFAULT_STAR, orbitRoom, starWarmth, type Star } from '../simulation/stars';
+import { thrown } from '../simulation/comets';
+import { eclipses } from '../simulation/eclipse';
 import { firstLights } from '../simulation/firstLights';
 import { seaGlow } from '../simulation/seaGlow';
+import { visitors } from '../simulation/visitors';
 import { wrecks } from '../simulation/wreck';
 import type { AsteroidBelt, GameMode, Planet, PlanetType } from '../types/planet';
 
@@ -166,6 +169,9 @@ export const useUniverse = create<UniverseState>()((set, get) => ({
     wrecks.reset();
     firstLights.reset();
     seaGlow.reset();
+    eclipses.reset();
+    visitors.reset();
+    thrown.reset();
     set({ ...next, ...NOTHING });
   },
 }));

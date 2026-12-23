@@ -1,7 +1,7 @@
 import { Check, Lock } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { createAsteroidBelt, createWorld, startMission } from '../../app/actions';
-import { ACHIEVEMENTS, MISSIONS, UPCOMING_MISSIONS, isAvailable, unlockedBy } from '../../missions/catalog';
+import { createAsteroidBelt, createWorld, startMission, startThrowing } from '../../app/actions';
+import { ACHIEVEMENTS, MISSIONS, UPCOMING_MISSIONS, giftFrom, hasGift, isAvailable, unlockedBy } from '../../missions/catalog';
 import { exportJson, importJson, peek, resetUniverse, restore, saveTo } from '../../persistence/saveManager';
 import { SaveError, type SaveFile } from '../../persistence/schema';
 import type { Slot } from '../../persistence/adapter';
@@ -16,7 +16,10 @@ import { Button } from '../ui/Button';
 import { Dialog } from '../ui/Dialog';
 import { Slider } from '../ui/Slider';
 import { Toggle } from '../ui/Toggle';
+import type { Shown } from '../../store/albumStore';
+import { Album, AlbumPicture } from './Album';
 import { BeltGlyph } from './BeltInspector';
+import { CometGlyph } from './CometGlyph';
 import { TypeGlyph } from './TypeGlyph';
 
 const done = (title: string, body?: string) => {
@@ -146,7 +149,10 @@ function HelpDialog() {
     ['Add a belt', 'Rocks circle the star between your worlds, and make way for any world that comes close.'],
     ['Bring it to life', 'Find a mild orbit, add water, then seed life. Too cold? Thicker air holds in warmth.'],
     ['Stay for the night', 'Once life has settled everywhere, lights come on in the dark. See a world’s night side from its settings, and draw on the glowing sea.'],
-    ['Shortcuts', 'Space pauses, O shows orbits, H shows the habitable zone, S compares real sizes, R resets the camera.'],
+    ['Cast shadows', 'Drag a moon between its world and the star, and its shadow falls on the world.'],
+    ['Meet the visitors', 'Every few minutes something passes through. When you hear bells, tap the glint to go and see. If you miss one, it will be back.'],
+    ['Take pictures', 'Tap the camera to clear the view. Every picture is saved to your device, and a small copy goes in the album in Discoveries.'],
+    ['Shortcuts', 'Space pauses, O shows orbits, H shows the habitable zone, S compares real sizes, C takes out the camera, R resets the view.'],
   ];
   return (
     <Dialog title="How to play">
@@ -160,9 +166,13 @@ function HelpDialog() {
 
 function CollectionDialog() {
   const { unlocked, completed, discoveries, progress } = useMissions();
+  const [picture, setPicture] = useState<Shown | null>(null);
+  if (picture)
+    return <Dialog title="Discoveries" wide><AlbumPicture picture={picture} onBack={() => setPicture(null)} /></Dialog>;
   return (
     <Dialog title="Discoveries" wide>
-      <h3 className="mb-3 text-lg">Worlds</h3>
+      <Album onOpen={setPicture} />
+      <h3 className="mt-7 mb-3 text-lg">Worlds</h3>
       <ul className="grid grid-cols-3 gap-x-2 gap-y-4 sm:grid-cols-6">
         {(Object.keys(TYPE_INFO) as PlanetType[]).map((t) => {
           const has = unlocked.includes(t);
@@ -217,6 +227,7 @@ function AddPlanetDialog() {
   const close = useUi((s) => s.close);
   const full = useUniverse((s) => s.planets.length >= MAX_PLANETS);
   const beltsFull = useUniverse((s) => s.belts.length >= MAX_BELTS);
+  const comets = useMissions((s) => hasGift('comets', s.completed));
   return (
     <Dialog title="What will you create?" wide>
       {full && <p className="mb-3 text-soft">This system has all {MAX_PLANETS} of its worlds. Remove one to make room.</p>}
@@ -238,7 +249,7 @@ function AddPlanetDialog() {
           );
         })}
       </ul>
-      <div className="-mx-2 mt-3 border-t border-line pt-3">
+      <div className="-mx-2 mt-3 grid border-t border-line pt-3 sm:grid-cols-2">
         <button type="button" disabled={beltsFull} onClick={() => { close(); createAsteroidBelt(); }}
           className="flex w-full items-center gap-4 rounded-2xl p-2 text-left transition-colors enabled:hover:bg-raised">
           <BeltGlyph color="#a8957f" className={`size-15 shrink-0 ${beltsFull ? 'opacity-25 grayscale' : ''}`} />
@@ -246,6 +257,15 @@ function AddPlanetDialog() {
             <span className="block font-display text-lg leading-tight">Asteroid belt</span>
             <span className="text-sm text-soft">{beltsFull ? `${MAX_BELTS} is the limit. Remove one to make room.` : 'A wide ring of tumbling rock around the star.'}</span>
           </span>
+        </button>
+        <button type="button" disabled={!comets} onClick={startThrowing}
+          className="flex w-full items-center gap-4 rounded-2xl p-2 text-left transition-colors enabled:hover:bg-raised">
+          <CometGlyph className={`size-15 shrink-0 ${comets ? '' : 'opacity-25 grayscale'}`} />
+          <span className={comets ? '' : 'text-soft'}>
+            <span className="block font-display text-lg leading-tight">Comet</span>
+            <span className="text-sm text-soft">{comets ? 'Flick one across the sky and watch it swing round the star.' : `Complete ${giftFrom('comets')} to unlock.`}</span>
+          </span>
+          {!comets && <Lock size={16} className="mr-2 ml-auto shrink-0 text-soft" />}
         </button>
       </div>
     </Dialog>

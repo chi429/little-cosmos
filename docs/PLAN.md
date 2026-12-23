@@ -1,6 +1,6 @@
 # Development plan
 
-Written 23 December 2026. Chapters 0 and 1 are built. The rest is still a proposal.
+Written 23 December 2026. Chapters 0, 1 and 2 are built. The rest is still a proposal.
 
 ## The idea
 
@@ -81,10 +81,12 @@ These rules apply to every chapter.
 
 **How it is built**
 
-- A new `simulation/visitors.ts` decides what comes and when. Drawing it follows the pattern in `scene/effects/Wreck.tsx`.
-- Moon shadows are new: at present moons receive a shadow but don't cast one. Dragging moons already works.
-- Pictures are captured in the same frame they are drawn, or they come out blank. Album copies need roomier browser storage than the saves use.
-- Missions can only unlock kinds of world today, so rewards need a small extension.
+- `simulation/visitors.ts` decides what comes and when. A comet is always first, and every kind comes once before any comes twice. `scene/effects/Visitors.tsx` draws them.
+- `simulation/eclipse.ts` works out where moon shadows fall and when two of them share a face. A moon that is dragged now stays round its orbit where it was put.
+- One hand can't hold two moons, so time slows while they are lined up, a sunbeam shows where they go, and one dropped nearly right finds its own way in. "Show me how" places one without dragging.
+- Pictures are captured in the same frame they are drawn, or they come out blank (`scene/exposure.ts`). Album copies are kept in the browser's roomier storage (`persistence/album.ts`), on that device only, and are not part of a save file.
+- iPhones and iPads don't let a page save a picture by itself, so there the album copy is made at once and a button offers "Save to Photos".
+- A mission can give a gift as well as a kind of world.
 
 ## Chapter 3: Music of the orbits
 

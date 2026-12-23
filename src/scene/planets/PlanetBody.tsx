@@ -20,7 +20,7 @@ import { PORTRAIT_LAYER, quad, sphereFine, sphereHigh, sphereLow } from '../shar
 import { Axis } from './Axis';
 import { subjects } from './portraits';
 import { createGround } from './survey';
-import { createSurfaceMaterial, createSurfaceUniforms, easeAppearance, shiftBands, showWreck } from './appearance';
+import { createSurfaceMaterial, createSurfaceUniforms, castShadows, easeAppearance, shiftBands, showWreck } from './appearance';
 
 const ringGeometry = new THREE.RingGeometry(1.42, ringOuter('gas'), 160, 1);
 const wideRingGeometry = new THREE.RingGeometry(1.42, ringOuter('super-saturn'), 220, 1);
@@ -141,6 +141,7 @@ export const PlanetBody = memo(function PlanetBody({ planet, order }: { planet: 
     uniforms.uRadius.value = r;
     uniforms.uPole.value.set(0, 1, 0).applyEuler(tilt.current.rotation);
     showWreck(uniforms, latest.current, wreck, tilt.current.rotation);
+    castShadows(uniforms, id, tilt.current.rotation, 1 - runtime.gathered);
     ring.current.visible = uniforms.uRings.value > 0.01;
     ring.current.geometry = uniforms.uRingOut.value > ringOuter('gas') + 0.01 ? wideRingGeometry : ringGeometry;
 

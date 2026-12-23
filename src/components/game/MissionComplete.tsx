@@ -1,12 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { createWorld, startMission } from '../../app/actions';
+import { createWorld, startMission, startThrowing } from '../../app/actions';
 import { useInsets } from '../../hooks/useInsets';
 import { MISSIONS, nextMission } from '../../missions/catalog';
 import { TYPE_INFO } from '../../simulation/planetFactory';
 import { useMissions } from '../../store/missionStore';
 import { useUi } from '../../store/uiStore';
 import { useUniverse } from '../../store/universeStore';
+import { useAlbum } from '../../store/albumStore';
 import { Button } from '../ui/Button';
+import { Postcard } from '../ui/Postcard';
 import { TypeGlyph } from './TypeGlyph';
 
 /** The world keeps turning behind the message; nothing covers it. */
@@ -14,8 +16,9 @@ export function MissionComplete() {
   const close = useUi((s) => s.close);
   const def = MISSIONS[useMissions((s) => s.progress.missionId)]!;
   const next = nextMission(useMissions((s) => s.completed));
-  const type = def.rewards.unlocks[0]!;
-  const label = TYPE_INFO[type].label;
+  const type = def.rewards.unlocks[0];
+  const label = type ? TYPE_INFO[type].label : '';
+  const picture = useAlbum((s) => s.pictures[0]);
   // Frame the world in whatever height the message leaves free.
   const message = useRef<HTMLDivElement>(null);
   const [covered, setCovered] = useState(330);
@@ -32,13 +35,23 @@ export function MissionComplete() {
         <h2 className="fade-up text-[clamp(36px,7vw,80px)] leading-none" style={{ animationDelay: '1s' }}>{def.completion.title}</h2>
         <p className="fade-up mx-auto mt-4 max-w-md text-[17px] text-paper/85" style={{ animationDelay: '1.5s' }}>{def.completion.body}</p>
         <div className="fade-up mx-auto mt-5 flex w-fit items-center gap-3 text-left" style={{ animationDelay: '2s' }}>
-          <TypeGlyph type={type} className="size-14" />
-          <p>{label} unlocked<span className="block text-sm text-soft">Added to your discoveries.</span></p>
+          {type ? (
+            <>
+              <TypeGlyph type={type} className="size-14" />
+              <p>{label} unlocked<span className="block text-sm text-soft">Added to your discoveries.</span></p>
+            </>
+          ) : (
+            <>
+              {picture && <Postcard url={picture.url} title={picture.title} className="w-32 shrink-0 -rotate-3" />}
+              <p className="max-w-52">Comets of your own<span className="block text-sm text-soft">Flick one across the sky whenever you like.</span></p>
+            </>
+          )}
         </div>
         <div className="fade-up mt-6 flex flex-col justify-center gap-2.5 sm:flex-row" style={{ animationDelay: '2.3s' }}>
           {next && <Button ref={primary} tone="primary" className="min-h-12 px-6" onClick={() => startMission(next.id)}>Next: {next.title}</Button>}
-          <Button ref={next ? undefined : primary} tone={next ? 'plain' : 'primary'} className="min-h-12 px-6" onClick={free}>Continue in Free Play</Button>
-          <Button className="min-h-12 px-6" onClick={() => { free(); createWorld(type); }}>Create {/^[aeiou]/i.test(label) ? 'an' : 'a'} {label}</Button>
+          {!type && <Button ref={next ? undefined : primary} tone={next ? 'plain' : 'primary'} className="min-h-12 px-6" onClick={() => { free(); startThrowing(); }}>Send a comet</Button>}
+          <Button ref={next || !type ? undefined : primary} tone={next || !type ? 'plain' : 'primary'} className="min-h-12 px-6" onClick={free}>Continue in Free Play</Button>
+          {type && <Button className="min-h-12 px-6" onClick={() => { free(); createWorld(type); }}>Create {/^[aeiou]/i.test(label) ? 'an' : 'a'} {label}</Button>}
         </div>
       </div>
     </div>
