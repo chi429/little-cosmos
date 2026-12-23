@@ -11,7 +11,8 @@ import { flash, heat, showing, spread, winding, type Wreck } from '../../simulat
 import { sharedUniforms } from '../shared';
 import { FACES, facesOf } from '../../simulation/crystal';
 import { CRYSTAL_FRAGMENT, CRYSTAL_VERTEX } from '../../shaders/crystal';
-import { GAS_FRAGMENT, PLANET_VERTEX, SOLID_FRAGMENT, SOLID_VERTEX } from '../../shaders/planet';
+import { GAS_FRAGMENT, PLANET_VERTEX, RING_FRAGMENT, RING_VERTEX, SOLID_FRAGMENT, SOLID_VERTEX } from '../../shaders/planet';
+import { CORONA_VERTEX, GLINT_FRAGMENT } from '../../shaders/space';
 import type { LandKind, Planet, PlanetType } from '../../types/planet';
 import { clamp, damp, smoothstep } from '../../utils/math';
 import { seaLevel } from './seaLevel';
@@ -126,6 +127,18 @@ export function createSurfaceMaterial(p: Planet, surface: SurfaceUniforms) {
   };
   return new THREE.ShaderMaterial({ vertexShader, fragmentShader, uniforms });
 }
+
+export const createRingMaterial = (surface: SurfaceUniforms) => new THREE.ShaderMaterial({
+  vertexShader: RING_VERTEX, fragmentShader: RING_FRAGMENT, uniforms: surface,
+  transparent: true, depthWrite: false, side: THREE.DoubleSide,
+});
+
+/** The point of light that stands in for a world too far off to see. */
+export const createGlintMaterial = (surface: SurfaceUniforms) => new THREE.ShaderMaterial({
+  vertexShader: CORONA_VERTEX, fragmentShader: GLINT_FRAGMENT,
+  uniforms: { uColor: surface.uColor, uSize: { value: 1 }, uGlint: { value: 0 } },
+  transparent: true, depthWrite: false,
+});
 
 /**
  * Ease every visual property towards the simulated one. `land` is the terrain

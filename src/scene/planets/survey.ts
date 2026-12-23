@@ -8,7 +8,7 @@ const WIDE = 256;
 const HIGH = 128;
 
 /** Copies a world's terrain onto a small flat map that can be read back. */
-const material = new THREE.ShaderMaterial({
+export const surveyMaterial = new THREE.ShaderMaterial({
   vertexShader: 'varying vec2 vAt;void main(){vAt=uv;gl_Position=vec4(position.xy*2.,0.,1.);}',
   fragmentShader: /* glsl */ `
     precision highp float;
@@ -26,7 +26,7 @@ const material = new THREE.ShaderMaterial({
   depthTest: false,
   depthWrite: false,
 });
-const sheet = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), material);
+const sheet = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), surveyMaterial);
 sheet.frustumCulled = false;
 const scene = new THREE.Scene().add(sheet);
 const camera = new THREE.Camera();
@@ -35,10 +35,10 @@ const camera = new THREE.Camera();
 function survey(gl: THREE.WebGLRenderer, u: SurfaceUniforms, onlyHand = false): Uint8Array {
   const target = new THREE.WebGLRenderTarget(WIDE, HIGH, { depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
   const before = gl.getRenderTarget();
-  material.uniforms.uMap!.value = u.uMap.value;
-  material.uniforms.uHand!.value = u.uHand.value;
-  material.uniforms.uShaped!.value = u.uShaped.value;
-  material.uniforms.uOnlyHand!.value = onlyHand ? 1 : 0;
+  surveyMaterial.uniforms.uMap!.value = u.uMap.value;
+  surveyMaterial.uniforms.uHand!.value = u.uHand.value;
+  surveyMaterial.uniforms.uShaped!.value = u.uShaped.value;
+  surveyMaterial.uniforms.uOnlyHand!.value = onlyHand ? 1 : 0;
   gl.setRenderTarget(target);
   gl.render(scene, camera);
   const data = new Uint8Array(WIDE * HIGH * 4);

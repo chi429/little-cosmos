@@ -127,7 +127,7 @@ function SettingsDialog() {
               className={`min-h-11 flex-1 rounded-lg ${s.quality === v ? 'bg-paper font-medium text-void' : 'text-soft hover:text-paper'}`}>{label}</button>
           ))}
         </div>
-        <p className="mt-2 text-sm text-soft">Light turns off the glow and lowers surface detail to save battery. Automatic picks it on phones.</p>
+        <p className="mt-2 text-sm text-soft">Light turns off the glow and lowers surface detail to save battery. Automatic picks it on phones, and on computers that can’t keep up.</p>
       </fieldset>
       <div className="mt-5 flex flex-col gap-3 border-t border-line pt-4">
         <Toggle label="Sound" checked={s.soundOn} onChange={(soundOn) => s.set({ soundOn })} />

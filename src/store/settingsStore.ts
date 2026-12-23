@@ -11,6 +11,8 @@ interface SettingsState {
   music: boolean;
   autosave: boolean;
   showLabels: boolean;
+  /** This computer couldn't keep up with High, so Automatic means Light until the next visit. */
+  struggling: boolean;
   set: (patch: Partial<Omit<SettingsState, 'set'>>) => void;
 }
 
@@ -23,9 +25,10 @@ export const useSettings = create<SettingsState>()(
       music: false,
       autosave: true,
       showLabels: true,
+      struggling: false,
       set: (patch) => set(patch),
     }),
-    { name: 'little-cosmos:settings' },
+    { name: 'little-cosmos:settings', partialize: ({ struggling: _, ...kept }) => kept },
   ),
 );
 
@@ -34,4 +37,4 @@ export const isSmallDevice = () =>
   (window.matchMedia('(pointer: coarse)').matches || Math.min(innerWidth, innerHeight) < 600);
 
 export const useIsLowQuality = () =>
-  useSettings((s) => (s.quality === 'auto' ? isSmallDevice() : s.quality === 'low'));
+  useSettings((s) => (s.quality === 'auto' ? s.struggling || isSmallDevice() : s.quality === 'low'));

@@ -102,6 +102,8 @@ src/
 
 - **Terrain** is baked once per world into a cubemap. Sea level, ice, clouds and plants are thresholds over it in the shader, so every edit animates without re-baking.
 - **A mission** is a list of conditions on the universe. The current step is the first one not yet true, so undoing something moves you back. To add a mission, write a definition like [`frozenFrontier.ts`](src/missions/frozenFrontier.ts) and register it in [`catalog.ts`](src/missions/catalog.ts).
+- **Nothing is drawn for the first time in front of the player.** A graphics card stops everything to build a shader it hasn't met, so they are built behind the title ([`Curtain.tsx`](src/scene/Curtain.tsx)). Things already in the scene are found by themselves, even while hidden; anything that joins later needs a stand-in in [`understudies.ts`](src/scene/understudies.ts).
+- **Slow computers** get fewer pixels first, then Light, within a few seconds ([`pace.ts`](src/scene/pace.ts)). Automatic goes back to High on the next visit.
 - **Cloud saves** would be a new `PersistenceAdapter`; see [`adapter.ts`](src/persistence/adapter.ts).
 
 ## Deploy

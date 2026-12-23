@@ -1,5 +1,5 @@
 /**
- * All sound is synthesised here; there are no audio files. Nothing is created
+ * All sound is synthesised here; there are no audio files. Nothing is heard
  * until unlock() runs from a user gesture.
  */
 import { hertz } from '../simulation/music';
@@ -9,6 +9,7 @@ import { pluck, type Instrument } from './voices';
 
 class SoundEngine {
   private ctx: AudioContext | null = null;
+  private unlocked = false;
   private master!: GainNode;
   private wet!: ConvolverNode;
   private timer: ReturnType<typeof setTimeout> | null = null;
@@ -23,15 +24,20 @@ class SoundEngine {
   /** Call from a click, tap or key press. */
   unlock() {
     if (!useSettings.getState().soundOn) return;
-    if (this.ctx) {
-      void this.ctx.resume();
-      return;
-    }
+    this.prepare();
+    this.unlocked = true;
+    void this.ctx?.resume();
+  }
+
+  /** Sets everything up in silence. Finding the speakers can hold up the page, so this is best done while nothing moves. */
+  prepare() {
+    if (this.ctx || !useSettings.getState().soundOn) return;
     try {
       this.ctx = new AudioContext();
     } catch {
       return;
     }
+    if (!this.unlocked) void this.ctx.suspend();
     const { ctx } = this;
     this.master = ctx.createGain();
     this.master.gain.value = 0;
@@ -60,7 +66,7 @@ class SoundEngine {
     useSettings.subscribe(() => this.sync());
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) void ctx.suspend();
-      else if (useSettings.getState().soundOn) void ctx.resume();
+      else if (this.unlocked && useSettings.getState().soundOn) void ctx.resume();
     });
   }
 
@@ -69,7 +75,7 @@ class SoundEngine {
     const { soundOn, volume, music } = useSettings.getState();
     this.band?.gain.setTargetAtTime(music ? 1 : 0, this.ctx.currentTime, music ? 0.2 : 0.5);
     this.master.gain.setTargetAtTime(soundOn ? volume * volume * 0.9 : 0, this.ctx.currentTime, 0.35);
-    if (soundOn) void this.ctx.resume();
+    if (soundOn && this.unlocked) void this.ctx.resume();
   }
 
   private impulse(seconds: number) {

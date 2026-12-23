@@ -12,30 +12,35 @@ import { useUi } from '../../store/uiStore';
 import { useUniverse } from '../../store/universeStore';
 import { damp } from '../../utils/math';
 import { bakeCubemap } from '../bakeCubemap';
-import { sharedUniforms, sphereLow } from '../shared';
+import { ballFor, sharedUniforms, sphereLow, sphereTiny } from '../shared';
 
 const COUNT = MAX_WORLDS * MAX_MOONS;
 
-/** Every moon in the system, drawn in a single instanced call. */
+function createCrowd(ball: THREE.BufferGeometry) {
+  const geometry = ball.clone();
+  const parents = new THREE.InstancedBufferAttribute(new Float32Array(COUNT * 4), 4);
+  const tints = new THREE.InstancedBufferAttribute(new Float32Array(COUNT * 3), 3);
+  const strains = new THREE.InstancedBufferAttribute(new Float32Array(COUNT), 1);
+  geometry.setAttribute('aStrain', strains);
+  geometry.setAttribute('aParent', parents);
+  geometry.setAttribute('aTint', tints);
+  return { geometry, parents, tints, strains };
+}
+
+/** Every moon in the system, drawn in two instanced calls: those large enough to look round, and the rest. */
 export function Moons() {
   const gl = useThree((s) => s.gl);
-  const mesh = useRef<THREE.InstancedMesh>(null);
+  const large = useRef<THREE.InstancedMesh>(null);
+  const small = useRef<THREE.InstancedMesh>(null);
   const heard = useRef(0);
 
-  const { geometry, material, parents, tints, strains } = useMemo(() => {
-    const geometry = sphereLow.clone();
-    const parents = new THREE.InstancedBufferAttribute(new Float32Array(COUNT * 4), 4);
-    const tints = new THREE.InstancedBufferAttribute(new Float32Array(COUNT * 3), 3);
-    const strains = new THREE.InstancedBufferAttribute(new Float32Array(COUNT), 1);
-    geometry.setAttribute('aStrain', strains);
-    geometry.setAttribute('aParent', parents);
-    geometry.setAttribute('aTint', tints);
+  const { near, far, material } = useMemo(() => {
     const material = new THREE.ShaderMaterial({
       vertexShader: MOON_VERTEX,
       fragmentShader: MOON_FRAGMENT,
       uniforms: { ...sharedUniforms, uMap: { value: null }, uNeeded: { value: 0 } },
     });
-    return { geometry, material, parents, tints, strains };
+    return { near: createCrowd(sphereLow), far: createCrowd(sphereTiny), material };
   }, []);
 
   useEffect(() => {
@@ -43,26 +48,28 @@ export function Moons() {
     material.uniforms.uMap!.value = map.texture;
     return () => {
       map.dispose();
-      geometry.dispose();
+      near.geometry.dispose();
+      far.geometry.dispose();
       material.dispose();
     };
-  }, [gl, geometry, material]);
+  }, [gl, near, far, material]);
 
   const scratch = useMemo(
     () => ({ m: new THREE.Matrix4(), v: new THREE.Vector3(), q: new THREE.Quaternion(), s: new THREE.Matrix4(), e: new THREE.Euler(), t: new THREE.Color() }),
     [],
   );
 
-  useFrame((_, dt) => {
-    const inst = mesh.current;
-    if (!inst) return;
+  useFrame(({ camera, size: view, viewport }, dt) => {
+    if (!large.current || !small.current) return;
+    const nearby = { ...near, mesh: large.current, n: 0 };
+    const distant = { ...far, mesh: small.current, n: 0 };
+    const perPixel = (2 * Math.tan(((camera as THREE.PerspectiveCamera).fov * Math.PI) / 360)) / view.height / viewport.dpr;
     const { m, v, q, s, e, t } = scratch;
     const broken = moonMotion.advance(useUniverse.getState().planets, runtime.time, Math.min(dt, 0.05));
     if (broken) breakMoon(broken);
     material.uniforms.uNeeded!.value = damp(material.uniforms.uNeeded!.value, eclipses.lining && !useUi.getState().photo && !useUi.getState().spectacle ? 1 : 0, 3, Math.min(dt, 0.05));
     // The line-up compares worlds, so their moons slip away until it is over.
     const shown = 1 - runtime.gathered;
-    let n = 0;
     let loudest = 0;
     for (const p of useUniverse.getState().planets) {
       const b = runtime.bodies.get(p.id);
@@ -89,24 +96,33 @@ export function Moons() {
           0, 0, 0, 1,
         );
         m.makeRotationFromQuaternion(q.setFromEuler(e)).multiply(s).setPosition(v.x + b.x, v.y + b.y, v.z + b.z);
-        inst.setMatrixAt(n, m);
-        parents.setXYZW(n, b.x, b.y, b.z, b.radius);
+        const across = (w + pull) / (perPixel * v.setFromMatrixPosition(m).distanceTo(camera.position));
+        const crowd = ballFor(across, true) === sphereLow ? nearby : distant;
+        const n = crowd.n++;
+        crowd.mesh.setMatrixAt(n, m);
+        crowd.parents.setXYZW(n, b.x, b.y, b.z, b.radius);
         t.set(moonLook(p, i).color);
-        tints.setXYZ(n, t.r, t.g, t.b);
-        strains.setX(n, strain);
-        n++;
+        crowd.tints.setXYZ(n, t.r, t.g, t.b);
+        crowd.strains.setX(n, strain);
       });
     }
     if (Math.abs(loudest - heard.current) > 0.012 || (loudest === 0 && heard.current > 0)) {
       heard.current = loudest;
       sound.strain(loudest);
     }
-    inst.count = n;
-    inst.instanceMatrix.needsUpdate = true;
-    parents.needsUpdate = true;
-    tints.needsUpdate = true;
-    strains.needsUpdate = true;
+    for (const { mesh, n, parents, tints, strains } of [nearby, distant]) {
+      mesh.count = n;
+      mesh.instanceMatrix.needsUpdate = true;
+      parents.needsUpdate = true;
+      tints.needsUpdate = true;
+      strains.needsUpdate = true;
+    }
   });
 
-  return <instancedMesh ref={mesh} args={[geometry, material, COUNT]} frustumCulled={false} raycast={() => null} />;
+  return (
+    <>
+      <instancedMesh ref={large} args={[near.geometry, material, COUNT]} frustumCulled={false} raycast={() => null} />
+      <instancedMesh ref={small} args={[far.geometry, material, COUNT]} frustumCulled={false} raycast={() => null} />
+    </>
+  );
 }

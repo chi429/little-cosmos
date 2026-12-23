@@ -12,7 +12,7 @@ const LANDS: Record<LandKind, number> = {
 };
 /** Kept between bakes: compiling a shader takes far longer than running it. */
 const materials = new Map<BakeKind, THREE.ShaderMaterial>();
-const materialFor = (kind: BakeKind) => {
+export const bakeMaterial = (kind: BakeKind) => {
   let material = materials.get(kind);
   if (!material) {
     material = new THREE.ShaderMaterial({
@@ -40,7 +40,7 @@ export function bakeCubemap(
     magFilter: THREE.LinearFilter,
     depthBuffer: false,
   });
-  const material = materialFor(kind);
+  const material = bakeMaterial(kind);
   material.uniforms.uSeed!.value = seed % 997;
   material.uniforms.uLand!.value = LANDS[land.kind];
   material.uniforms.uDetail!.value = land.detail;

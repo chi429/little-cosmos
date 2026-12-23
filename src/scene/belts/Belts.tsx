@@ -11,16 +11,20 @@ import { useUniverse } from '../../store/universeStore';
 import type { AsteroidBelt } from '../../types/planet';
 import { damp, lerp, seeded } from '../../utils/math';
 import { ribbon } from '../orbits/Orbit';
-import { rock, sharedUniforms } from '../shared';
+import { rock, sharedUniforms, speck } from '../shared';
 
 /** A full turn of every rock's own lap; see the shader. */
 const WRAP = Math.PI * 2 * 64;
 
+/** The largest rock's size, and how many pixels that has to be for its shape to show. */
+const LARGEST = 0.217;
+const SHAPELY = 3;
+
 /** How much smaller rocks are when everything is at its real size. */
 const ROCK_REAL = 0.06;
 
-/** Rocks in random order, so drawing fewer of them thins the belt evenly. */
-function rockGeometry(count: number, seed: number) {
+/** Rocks in random order, so drawing fewer of them thins the belt evenly. The same ones twice: to see up close, and from afar. */
+export function rockGeometry(count: number, seed: number) {
   const place = new Float32Array(count * 4);
   const shape = new Float32Array(count * 4);
   let k = 0;
@@ -32,12 +36,39 @@ function rockGeometry(count: number, seed: number) {
     place.set([across, r() * Math.PI * 2, r() + r() - 1, 0.022 + 0.045 * r() + 0.15 * big], i * 4);
     shape.set([r() - 0.5, r() - 0.5, r() - 0.5 || 0.1, r()], i * 4);
   }
-  const g = new THREE.InstancedBufferGeometry();
-  g.setIndex(rock.getIndex()!.clone());
-  g.setAttribute('position', rock.getAttribute('position').clone());
-  g.setAttribute('aPlace', new THREE.InstancedBufferAttribute(place, 4));
-  g.setAttribute('aShape', new THREE.InstancedBufferAttribute(shape, 4));
-  return g;
+  const places = new THREE.InstancedBufferAttribute(place, 4);
+  const shapes = new THREE.InstancedBufferAttribute(shape, 4);
+  const made = (from: THREE.BufferGeometry) => {
+    const g = new THREE.InstancedBufferGeometry();
+    g.setIndex(from.getIndex()!.clone());
+    g.setAttribute('position', from.getAttribute('position').clone());
+    g.setAttribute('aPlace', places);
+    g.setAttribute('aShape', shapes);
+    return g;
+  };
+  return { near: made(rock), far: made(speck) };
+}
+
+const createBeltUniforms = (b: AsteroidBelt) => {
+  const [inner, outer] = beltEdges(b, runtime.room(useUniverse.getState().star));
+  return {
+    uTime: sharedUniforms.uTime, uDirect: sharedUniforms.uDirect, uSun: sharedUniforms.uSun,
+    uInner: { value: inner }, uOuter: { value: outer }, uTurn: { value: 0 }, uPerPixel: { value: 0.001 }, uScale: { value: 1 },
+    uDensity: { value: b.density }, uReveal: { value: 0 }, uSelected: { value: 0 },
+    uColor: { value: new THREE.Color(b.color) },
+    uWorlds: { value: Array.from({ length: MAX_WORLDS }, () => new THREE.Vector3()) },
+  };
+};
+export function createBeltMaterials(b: AsteroidBelt) {
+  const uniforms = createBeltUniforms(b);
+  return {
+    uniforms,
+    rocks: new THREE.ShaderMaterial({ vertexShader: ROCK_VERTEX, fragmentShader: ROCK_FRAGMENT, uniforms }),
+    dust: new THREE.ShaderMaterial({
+      vertexShader: DUST_VERTEX, fragmentShader: DUST_FRAGMENT, uniforms,
+      transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    }),
+  };
 }
 
 const Belt = memo(function Belt({ belt }: { belt: AsteroidBelt }) {
@@ -49,26 +80,10 @@ const Belt = memo(function Belt({ belt }: { belt: AsteroidBelt }) {
   const clock = useRef(runtime.time);
 
   const geometry = useMemo(() => rockGeometry(count, belt.seed), [count, belt.seed]);
-  useEffect(() => () => geometry.dispose(), [geometry]);
+  useEffect(() => () => { geometry.near.dispose(); geometry.far.dispose(); }, [geometry]);
+  const mesh = useRef<THREE.Mesh>(null);
 
-  const { uniforms, rocks, dust } = useMemo(() => {
-    const [inner, outer] = beltEdges(latest.current, runtime.room(useUniverse.getState().star));
-    const uniforms = {
-      uTime: sharedUniforms.uTime, uDirect: sharedUniforms.uDirect, uSun: sharedUniforms.uSun,
-      uInner: { value: inner }, uOuter: { value: outer }, uTurn: { value: 0 }, uPerPixel: { value: 0.001 }, uScale: { value: 1 },
-      uDensity: { value: latest.current.density }, uReveal: { value: 0 }, uSelected: { value: 0 },
-      uColor: { value: new THREE.Color(latest.current.color) },
-      uWorlds: { value: Array.from({ length: MAX_WORLDS }, () => new THREE.Vector3()) },
-    };
-    return {
-      uniforms,
-      rocks: new THREE.ShaderMaterial({ vertexShader: ROCK_VERTEX, fragmentShader: ROCK_FRAGMENT, uniforms }),
-      dust: new THREE.ShaderMaterial({
-        vertexShader: DUST_VERTEX, fragmentShader: DUST_FRAGMENT, uniforms,
-        transparent: true, depthWrite: false, side: THREE.DoubleSide,
-      }),
-    };
-  }, []);
+  const { uniforms, rocks, dust } = useMemo(() => createBeltMaterials(latest.current), []);
   useEffect(() => () => { rocks.dispose(); dust.dispose(); }, [rocks, dust]);
   const tint = useMemo(() => new THREE.Color(), []);
 
@@ -94,7 +109,11 @@ const Belt = memo(function Belt({ belt }: { belt: AsteroidBelt }) {
       if (body) v.set(body.x, body.z, clearing(p, body.radius));
       else v.setZ(0);
     });
-    geometry.instanceCount = Math.round(count * u.uDensity.value);
+    const out = Math.hypot(camera.position.x, camera.position.z);
+    const nearest = Math.hypot(Math.max(0, u.uInner.value - out, out - u.uOuter.value), camera.position.y);
+    const g = LARGEST * u.uScale.value > SHAPELY * u.uPerPixel.value * nearest ? geometry.near : geometry.far;
+    g.instanceCount = Math.round(count * u.uDensity.value);
+    if (mesh.current) mesh.current.geometry = g;
   });
 
   const raycast = useMemo(() => {
@@ -110,7 +129,7 @@ const Belt = memo(function Belt({ belt }: { belt: AsteroidBelt }) {
 
   return (
     <>
-      <mesh geometry={geometry} material={rocks} frustumCulled={false} raycast={() => null} />
+      <mesh ref={mesh} geometry={geometry.near} material={rocks} frustumCulled={false} raycast={() => null} />
       <mesh
         geometry={ribbon} material={dust} frustumCulled={false} raycast={raycast}
         onClick={(e) => {

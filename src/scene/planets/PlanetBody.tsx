@@ -2,8 +2,6 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { memo, useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { choosePlanet } from '../../hooks/useFocusPlanet';
-import { RING_FRAGMENT, RING_VERTEX } from '../../shaders/planet';
-import { CORONA_VERTEX, GLINT_FRAGMENT } from '../../shaders/space';
 import { firstLights } from '../../simulation/firstLights';
 import { facesOf, ringing } from '../../simulation/crystal';
 import { grounds, type Ground } from '../../simulation/ground';
@@ -19,11 +17,13 @@ import type { Planet, Stroke } from '../../types/planet';
 import { clamp, damp, easeOutBack, smoothstep } from '../../utils/math';
 import { Atmosphere } from '../atmosphere/Atmosphere';
 import { bakeCubemap } from '../bakeCubemap';
-import { PORTRAIT_LAYER, quad, sphereFine, sphereHigh, sphereLow } from '../shared';
+import { PORTRAIT_LAYER, ballFor, quad, sphereFine, sphereHigh, sphereLow } from '../shared';
 import { Axis } from './Axis';
 import { subjects } from './portraits';
 import { createGround } from './survey';
-import { createSurfaceMaterial, createSurfaceUniforms, castShadows, easeAppearance, familyOf, shiftBands, showWreck } from './appearance';
+import {
+  castShadows, createGlintMaterial, createRingMaterial, createSurfaceMaterial, createSurfaceUniforms, easeAppearance, familyOf, shiftBands, showWreck,
+} from './appearance';
 import { gemGeometry } from './gem';
 import { Handmade } from './handmade';
 
@@ -31,6 +31,8 @@ const ringGeometry = new THREE.RingGeometry(1.42, ringOuter('gas'), 160, 1);
 const wideRingGeometry = new THREE.RingGeometry(1.42, ringOuter('super-saturn'), 220, 1);
 const hitMaterial = new THREE.MeshBasicMaterial({ visible: false });
 const UNTOUCHED: readonly Stroke[] = [];
+/** The radius of a world in the small pictures of it, in pixels. */
+const THUMBNAIL = 45;
 const toPortraitLayer = (o: THREE.Object3D | null) => o?.layers.enable(PORTRAIT_LAYER);
 
 export const PlanetBody = memo(function PlanetBody({ planet, order }: { planet: Planet; order: number }) {
@@ -56,21 +58,8 @@ export const PlanetBody = memo(function PlanetBody({ planet, order }: { planet: 
     return {
       uniforms: u,
       material: createSurfaceMaterial(latest.current, u),
-      ringMaterial: new THREE.ShaderMaterial({
-        vertexShader: RING_VERTEX,
-        fragmentShader: RING_FRAGMENT,
-        uniforms: u,
-        transparent: true,
-        depthWrite: false,
-        side: THREE.DoubleSide,
-      }),
-      glintMaterial: new THREE.ShaderMaterial({
-        vertexShader: CORONA_VERTEX,
-        fragmentShader: GLINT_FRAGMENT,
-        uniforms: { uColor: u.uColor, uSize: { value: 1 }, uGlint: { value: 0 } },
-        transparent: true,
-        depthWrite: false,
-      }),
+      ringMaterial: createRingMaterial(u),
+      glintMaterial: createGlintMaterial(u),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [family, seed]);
@@ -169,9 +158,14 @@ export const PlanetBody = memo(function PlanetBody({ planet, order }: { planet: 
     easeAppearance(uniforms, latest.current, dt, currentWarmth(), shown.current);
     shape(Math.min(dt, 0.05));
     spin.current.scale.y = uniforms.uFlat.value;
+    const distance = state.camera.position.distanceTo(position.current.position);
+    const fov = (state.camera as THREE.PerspectiveCamera).fov;
+    const perPixel = (2 * distance * Math.tan((fov * Math.PI) / 360)) / state.size.height;
+    // It may be having its picture taken too, and the chosen world has a large one.
+    const across = useUniverse.getState().selectedId === id ? Infinity : Math.max(THUMBNAIL, (r / perPixel) * state.viewport.dpr);
     // Raised land needs a finer ball to stand out from.
     const raised = (uniforms.uLift.value > 0.001 || uniforms.uShaped.value > 0) && family === 'solid';
-    spin.current.geometry = gem ?? (low ? (raised ? sphereHigh : sphereLow) : raised ? sphereFine : sphereHigh);
+    spin.current.geometry = gem ?? (!raised ? ballFor(across, low) : low || across < 60 ? sphereHigh : sphereFine);
     if (gem) ringing.light(id, facesOf(seed), material.uniforms.uLit!.value);
     uniforms.uCenter.value.set(b.x, b.y, b.z);
     uniforms.uRadius.value = r;
@@ -182,9 +176,6 @@ export const PlanetBody = memo(function PlanetBody({ planet, order }: { planet: 
     ring.current.geometry = uniforms.uRingOut.value > ringOuter('gas') + 0.01 ? wideRingGeometry : ringGeometry;
 
     // Keep small, distant worlds easy to tap.
-    const distance = state.camera.position.distanceTo(position.current.position);
-    const fov = (state.camera as THREE.PerspectiveCamera).fov;
-    const perPixel = (2 * distance * Math.tan((fov * Math.PI) / 360)) / state.size.height;
     hit.current.scale.setScalar(Math.max(b.radius * 1.12, perPixel * 24));
     // Below a few pixels, a point of light keeps them from vanishing.
     if (glint.current) {

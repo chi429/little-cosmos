@@ -15,7 +15,7 @@ const LOOK: Record<PulseKind, { tint: string; seconds: number; swirl: number }> 
   life: { tint: '#b7f0a0', seconds: 6, swirl: 1 },
 };
 
-const cloud = (() => {
+export const cloud = (() => {
   const n = 220;
   const dir = new Float32Array(n * 3);
   const rand = new Float32Array(n);
@@ -33,22 +33,20 @@ const cloud = (() => {
   return g;
 })();
 
+export const createBurstMaterial = (kind: PulseKind) => new THREE.ShaderMaterial({
+  vertexShader: BURST_VERTEX, fragmentShader: BURST_FRAGMENT,
+  uniforms: {
+    uPixel: sharedUniforms.uPixel, uT: { value: 0 }, uRadius: { value: 1 },
+    uMode: { value: LOOK[kind].swirl }, uTint: { value: new THREE.Color(LOOK[kind].tint) },
+  },
+  transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
+});
+
 function Burst({ pulse }: { pulse: Pulse }) {
   const points = useRef<THREE.Points>(null);
   const t = useRef(0);
   const look = LOOK[pulse.kind];
-  const material = useMemo(
-    () =>
-      new THREE.ShaderMaterial({
-        vertexShader: BURST_VERTEX, fragmentShader: BURST_FRAGMENT,
-        uniforms: {
-          uPixel: sharedUniforms.uPixel, uT: { value: 0 }, uRadius: { value: 1 },
-          uMode: { value: look.swirl }, uTint: { value: new THREE.Color(look.tint) },
-        },
-        transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
-      }),
-    [look],
-  );
+  const material = useMemo(() => createBurstMaterial(pulse.kind), [pulse.kind]);
   useEffect(() => () => material.dispose(), [material]);
   useFrame((_, dt) => {
     t.current += dt / look.seconds;

@@ -10,32 +10,30 @@ import { sphereLow } from '../shared';
 const SHELL = 1.32;
 const goal = new THREE.Color();
 
+export const createAirMaterial = (p: Planet, surface: SurfaceUniforms) => new THREE.ShaderMaterial({
+  vertexShader: PLANET_VERTEX,
+  fragmentShader: ATMOSPHERE_FRAGMENT,
+  uniforms: {
+    uCenter: surface.uCenter,
+    uRadius: surface.uRadius,
+    uPole: surface.uPole,
+    uFlat: surface.uFlat,
+    uDensity: { value: 0 },
+    uShell: { value: SHELL },
+    uAir: { value: airColor(p, new THREE.Color(), currentWarmth()) },
+  },
+  side: THREE.BackSide,
+  transparent: true,
+  blending: THREE.AdditiveBlending,
+  depthWrite: false,
+});
+
 export function Atmosphere({ planet, surface }: { planet: Planet; surface: SurfaceUniforms }) {
   const mesh = useRef<THREE.Mesh>(null);
   const latest = useRef(planet);
   latest.current = planet;
 
-  const material = useMemo(
-    () =>
-      new THREE.ShaderMaterial({
-        vertexShader: PLANET_VERTEX,
-        fragmentShader: ATMOSPHERE_FRAGMENT,
-        uniforms: {
-          uCenter: surface.uCenter,
-          uRadius: surface.uRadius,
-          uPole: surface.uPole,
-          uFlat: surface.uFlat,
-          uDensity: { value: 0 },
-          uShell: { value: SHELL },
-          uAir: { value: airColor(latest.current, new THREE.Color(), currentWarmth()) },
-        },
-        side: THREE.BackSide,
-        transparent: true,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      }),
-    [surface],
-  );
+  const material = useMemo(() => createAirMaterial(latest.current, surface), [surface]);
   useEffect(() => () => material.dispose(), [material]);
 
   useFrame((_, dt) => {

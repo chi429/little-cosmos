@@ -1,6 +1,5 @@
-import { PerformanceMonitor } from '@react-three/drei';
 import { Canvas, addAfterEffect, useFrame, useThree } from '@react-three/fiber';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import * as THREE from 'three';
 import { endHearts } from '../app/actions';
 import { usePageVisible } from '../hooks/usePageVisible';
@@ -12,6 +11,7 @@ import { useIsLowQuality } from '../store/settingsStore';
 import { useUi } from '../store/uiStore';
 import { useUniverse } from '../store/universeStore';
 import { CameraRig, FOV } from './CameraRig';
+import { Curtain } from './Curtain';
 import { expose } from './exposure';
 import { LabelProjector } from './Labels';
 import { Belts } from './belts/Belts';
@@ -34,10 +34,11 @@ import { PlanetBody } from './planets/PlanetBody';
 import { SculptHandling } from './planets/SculptHandling';
 import { PortraitRenderer } from './planets/PortraitRenderer';
 import { sharedUniforms } from './shared';
+import { Steady } from './Steady';
 import { Sky } from './stars/Sky';
 import { Star } from './stars/Star';
 
-/** Climate runs at 10 Hz; that is plenty and keeps React quiet. */
+/** Climate runs at 10 Hz, however fast time goes; that is plenty and keeps React quiet. */
 const CLIMATE_STEP = 0.1;
 
 /** Time all but stands still while a picture is being framed, or land is being shaped. */
@@ -48,7 +49,7 @@ function Clock() {
   const low = useIsLowQuality();
   useEffect(() => { sharedUniforms.uPixel.value = dpr; }, [dpr]);
   useEffect(() => { sharedUniforms.uDirect.value = low ? 1 : 0; }, [low]);
-  const [climate] = useState({ due: 0 });
+  const [climate] = useState({ due: 0, since: 0 });
   useFrame((_, raw) => {
     const real = Math.min(raw, 0.1);
     const { planets, paused, speed, star, tick } = useUniverse.getState();
@@ -60,9 +61,11 @@ function Clock() {
     if (hearts.advance(real)) endHearts();
     runtime.advance(planets, dt, real, star, view === 'sizes', hearts.led, realSizes);
     climate.due += dt;
-    if (climate.due >= CLIMATE_STEP) {
+    climate.since += real;
+    if (climate.due >= CLIMATE_STEP && climate.since >= CLIMATE_STEP) {
       tick(climate.due);
       climate.due = 0;
+      climate.since = 0;
     }
   }, -3);
   return null;
@@ -91,16 +94,24 @@ export function UniverseCanvas({ onLost }: { onLost: () => void }) {
   const low = useIsLowQuality();
   const visible = usePageVisible();
   const ceiling = Math.min(window.devicePixelRatio || 1, low ? 1.5 : 2);
-  const [factor, setFactor] = useState(1);
+  // High and Light each start out as sharp as they go.
+  const [sharp, setSharp] = useState({ low, sharpness: 1 });
+  const sharpness = sharp.low === low ? sharp.sharpness : 1;
+  const onSharpness = useCallback((value: number) => setSharp({ low, sharpness: value }), [low]);
+  const [open, setOpen] = useState(false);
+  // This can't be changed later. The glow smooths edges by itself, but a computer may have to give it up,
+  // and on a screen with large pixels it would show.
+  const [antialias] = useState(low || window.devicePixelRatio < 1.5);
+  const onOpen = useCallback(() => setOpen(true), []);
 
   return (
     <Canvas
       className="touch-none"
-      style={{ position: 'absolute', inset: 0 }}
-      dpr={Math.max(0.85, ceiling * (0.6 + 0.4 * factor))}
-      frameloop={visible ? 'always' : 'never'}
+      style={{ position: 'absolute', inset: 0, opacity: open ? 1 : 0, transition: 'opacity .7s ease-out' }}
+      dpr={Math.max(0.85, ceiling * (0.6 + 0.4 * sharpness))}
+      frameloop={visible && open ? 'always' : 'never'}
       camera={{ fov: FOV, near: 0.1, far: 7600, position: [-38, 58, 92] }}
-      gl={{ antialias: low, powerPreference: 'high-performance', toneMapping: THREE.ACESFilmicToneMapping }}
+      gl={{ antialias, powerPreference: 'high-performance', toneMapping: THREE.ACESFilmicToneMapping }}
       onCreated={({ gl }) => {
         gl.setClearColor('#04060c');
         gl.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); onLost(); });
@@ -108,31 +119,33 @@ export function UniverseCanvas({ onLost }: { onLost: () => void }) {
       aria-label="Interactive planetary system. Drag to look around, scroll or pinch to zoom, select a world to edit it."
       role="img"
     >
-      <PerformanceMonitor factor={1} step={0.2} onChange={({ factor: f }) => setFactor(f)} />
-      <Clock />
-      <CameraRig />
-      <Sky />
-      <Star />
-      <Worlds />
-      <SculptHandling />
-      <MoonHandling />
-      <EclipseHandling />
-      <CometHandling />
-      <Music />
-      <NightHandling />
-      <CrystalHandling />
-      <Moons />
-      <Wreck />
-      <Visitors />
-      <Belts />
-      <HabitableZone /><MissionGoal />
-      <SelectionMarker />
-      <Bursts />
-      <LabelProjector />
-      <ZoneGrip />
-      <PortraitRenderer />
-      {!low && <PostEffects />}
-      <Exposure />
+      <Curtain open={open} onOpen={onOpen}>
+        <Steady onSharpness={onSharpness} />
+        <Clock />
+        <CameraRig />
+        <Sky />
+        <Star />
+        <Worlds />
+        <SculptHandling />
+        <MoonHandling />
+        <EclipseHandling />
+        <CometHandling />
+        <Music />
+        <NightHandling />
+        <CrystalHandling />
+        <Moons />
+        <Wreck />
+        <Visitors />
+        <Belts />
+        <HabitableZone /><MissionGoal />
+        <SelectionMarker />
+        <Bursts />
+        <LabelProjector />
+        <ZoneGrip />
+        <PortraitRenderer />
+        {!low && <PostEffects />}
+        <Exposure />
+      </Curtain>
     </Canvas>
   );
 }

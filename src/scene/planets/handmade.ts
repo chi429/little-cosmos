@@ -10,7 +10,7 @@ const CODES: Record<SculptTool, number> = { mountain: 0, volcano: 1, crater: 2, 
 const RISE = 0.7;
 
 const box = new THREE.BoxGeometry(2, 2, 2);
-const material = new THREE.ShaderMaterial({
+export const sculptMaterial = new THREE.ShaderMaterial({
   vertexShader: BAKE_VERTEX,
   fragmentShader: SCULPT_FRAGMENT,
   uniforms: {
@@ -22,7 +22,7 @@ const material = new THREE.ShaderMaterial({
   depthTest: false,
   depthWrite: false,
 });
-const scene = new THREE.Scene().add(new THREE.Mesh(box, material));
+const scene = new THREE.Scene().add(new THREE.Mesh(box, sculptMaterial));
 
 type Target = THREE.WebGLCubeRenderTarget;
 const createTarget = (size: number): Target => new THREE.WebGLCubeRenderTarget(size, {
@@ -31,7 +31,7 @@ const createTarget = (size: number): Target => new THREE.WebGLCubeRenderTarget(s
 
 /** Draws strokes on top of an earlier map, into another one. */
 function draw(gl: THREE.WebGLRenderer, before: Target | null, strokes: readonly Stroke[], ages: readonly number[][] | null, into: Target) {
-  const u = material.uniforms;
+  const u = sculptMaterial.uniforms;
   let n = 0;
   strokes.forEach(({ tool, size, path }, s) => {
     for (let i = 0; i < path.length && n < SCULPT_POINTS; i += 3, n++) {
