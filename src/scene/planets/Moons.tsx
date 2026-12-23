@@ -56,6 +56,8 @@ export function Moons() {
     const { m, v, q, s, e, t } = scratch;
     const broken = moonMotion.advance(useUniverse.getState().planets, runtime.time, Math.min(dt, 0.05));
     if (broken) breakMoon(broken);
+    // The line-up compares worlds, so their moons slip away until it is over.
+    const shown = 1 - runtime.gathered;
     let n = 0;
     let loudest = 0;
     for (const p of useUniverse.getState().planets) {
@@ -74,17 +76,17 @@ export function Moons() {
         const x = moon.x / away;
         const y = moon.y / away;
         const z = moon.z / away;
-        const w = b.radius * size * (1 - 0.1 * strain);
-        const pull = b.radius * size * 0.5 * strain;
+        const w = b.radius * size * (1 - 0.1 * strain) * shown;
+        const pull = b.radius * size * 0.5 * strain * shown;
         s.set(
           w + pull * x * x, pull * x * y, pull * x * z, 0,
           pull * x * y, w + pull * y * y, pull * y * z, 0,
           pull * x * z, pull * y * z, w + pull * z * z, 0,
           0, 0, 0, 1,
         );
-        m.makeRotationFromQuaternion(q.setFromEuler(e)).multiply(s).setPosition(v.x + b.x, v.y, v.z + b.z);
+        m.makeRotationFromQuaternion(q.setFromEuler(e)).multiply(s).setPosition(v.x + b.x, v.y + b.y, v.z + b.z);
         inst.setMatrixAt(n, m);
-        parents.setXYZW(n, b.x, 0, b.z, b.radius);
+        parents.setXYZW(n, b.x, b.y, b.z, b.radius);
         t.set(moonLook(p, i).color);
         tints.setXYZ(n, t.r, t.g, t.b);
         strains.setX(n, strain);

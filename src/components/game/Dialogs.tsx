@@ -141,17 +141,18 @@ function HelpDialog() {
     ['Look around', 'Drag to turn the system. Scroll or pinch to zoom.'],
     ['Visit a world', 'Tap a planet, or pick it from the list. Its settings open beside it.'],
     ['Shape it', 'Every change shows straight away, even while time is paused. Tilt a world, squash it, raise mountains on it, or send it far beyond Pluto.'],
+    ['Compare real sizes', 'Tap the ruler to line your worlds up side by side at their true sizes, next to the star. Tap Orbits to send them back.'],
     ['Change the star', 'Tap the star to swap it for a red dwarf, a blue giant or even a pulsar. Hotter stars push the warm zone outwards.'],
     ['Add a belt', 'Rocks circle the star between your worlds, and make way for any world that comes close.'],
     ['Bring it to life', 'Find a mild orbit, add water, then seed life. Too cold? Thicker air holds in warmth.'],
-    ['Shortcuts', 'Space pauses, O shows orbits, H shows the habitable zone, R resets the camera.'],
+    ['Shortcuts', 'Space pauses, O shows orbits, H shows the habitable zone, S compares real sizes, R resets the camera.'],
   ];
   return (
     <Dialog title="How to play">
       <dl className="flex flex-col gap-4">
         {items.map(([t, d]) => <div key={t}><dt className="font-display text-lg">{t}</dt><dd className="text-soft">{d}</dd></div>)}
       </dl>
-      <p className="mt-5 border-t border-line pt-4 text-sm text-soft">Orbits are guided and sizes are stylised. Temperature and habitability follow simplified game rules inspired by real science, not precise predictions.</p>
+      <p className="mt-5 border-t border-line pt-4 text-sm text-soft">Orbits are guided, and giants and stars in orbit are drawn smaller than life. Temperature and habitability follow simplified game rules inspired by real science, not precise predictions.</p>
     </Dialog>
   );
 }

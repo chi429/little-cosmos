@@ -1,6 +1,6 @@
-import { ArrowDownToDot, Droplets, Minus, Orbit, Plus, Sprout, Trash2, Undo2, Wind, ZoomIn } from 'lucide-react';
+import { ArrowDownToDot, Droplets, Minus, Orbit, Plus, Ruler, Sprout, Trash2, Undo2, Wind, ZoomIn } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { addWaterTo, removeWorld, seedLifeOn, sendMoonIn, thickenAirOn } from '../../app/actions';
+import { addWaterTo, removeWorld, seedLifeOn, sendMoonIn, thickenAirOn, toggleSizes } from '../../app/actions';
 import { useMissionStep } from '../../hooks/useMissionStep';
 import {
   ENVIRONMENT_COPY, LIFE_MIN_C, environmentNote, environmentState, habitabilityScore, habitableZone, surfaceTemperature,
@@ -16,7 +16,7 @@ import { useMissions } from '../../store/missionStore';
 import { useUi } from '../../store/uiStore';
 import { useUniverse, useWarmth } from '../../store/universeStore';
 import type { EnvironmentState, Planet, PlanetType } from '../../types/planet';
-import { formatAu } from '../../utils/math';
+import { formatAu, kmWide } from '../../utils/math';
 import { Button, IconButton } from '../ui/Button';
 import { PlanetPortrait } from '../ui/PlanetPortrait';
 import { Slider, trackPosition } from '../ui/Slider';
@@ -58,7 +58,7 @@ function useOrbitTuning() {
       clearTimeout(timer.current);
       const ui = useUi.getState();
       if (!ui.tuningOrbit) ui.setTuningOrbit(true);
-      if (ui.view === 'planet') ui.setView('system'); // step back to see the whole orbit
+      if (ui.view !== 'system') ui.setView('system'); // step back to see the whole orbit
       timer.current = setTimeout(() => useUi.getState().setTuningOrbit(false), 4000);
     },
     end: () => {
@@ -224,12 +224,13 @@ export function ColourField({ legend, prefix, colors, value, onChange }: {
   );
 }
 
-const kmAcross = (radius: number) => `${Number((radius * 2).toPrecision(3)).toLocaleString('en')} km across`;
+const kmAcross = (radius: number) => `${kmWide(radius)} across`;
 
 /** Size in real terms, with worlds the player knows as shortcuts. */
 function WorldSize({ planet }: { planet: Planet }) {
   const update = useUniverse((s) => s.updatePlanet);
   const km = radiusKm(planet.radius);
+  const comparing = useUi((s) => s.view === 'sizes');
   const set = (radius: number) => update(planet.id, { radius });
   return (
     <div>
@@ -246,6 +247,9 @@ function WorldSize({ planet }: { planet: Planet }) {
           );
         })}
       </div>
+      {!comparing && (
+        <Button tone="quiet" className="-ml-3 px-3 text-sm" icon={<Ruler size={16} />} onClick={toggleSizes}>Compare real sizes</Button>
+      )}
     </div>
   );
 }

@@ -43,10 +43,10 @@ export function PortraitRenderer() {
     // The widest rings run off the edges, so the world itself stays easy to see.
     const wide = world ? Math.min(1.35, ringScale(world)) : 1;
     const reach = b.radius * (world?.rings ? 11.7 * wide : 5.9);
-    camera.position.set(b.x + Math.cos(sun) * reach, reach * 0.24, b.z + Math.sin(sun) * reach);
+    camera.position.set(b.x + Math.cos(sun) * reach, b.y + reach * 0.24, b.z + Math.sin(sun) * reach);
     camera.near = reach - b.radius * 4.5;
     camera.far = reach + b.radius * 4.5;
-    camera.lookAt(b.x, 0, b.z);
+    camera.lookAt(b.x, b.y, b.z);
     camera.updateProjectionMatrix();
 
     const previous = gl.getRenderTarget();

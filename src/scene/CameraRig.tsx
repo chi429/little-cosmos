@@ -6,14 +6,18 @@ import type { OrbitControls as Controls } from 'three-stdlib';
 import { beltEdges } from '../simulation/belts';
 import { axialTilt, moonLook, moonOrbit, ringOuter, ringScale } from '../simulation/planetFactory';
 import { runtime } from '../simulation/runtime';
+import { LINEUP_POLAR, createLineup, exhibit, lineUp, standAt, trueRadius, trueStarRadius } from '../simulation/sizes';
 import { wrecks } from '../simulation/wreck';
 import { auToScene } from '../simulation/orbitalPhysics';
 import { STAR_INFO, orbitRoom, orbitSize } from '../simulation/stars';
 import { useUi, type Insets } from '../store/uiStore';
 import { useUniverse, type UniverseState } from '../store/universeStore';
-import { clamp, damp, easeInOutCubic } from '../utils/math';
+import { clamp, damp, easeInOutCubic, lerp } from '../utils/math';
 
 const FOV = 38;
+/** A long lens for comparing sizes: a wide one stretches whatever is near the edges. */
+const LONG_FOV = 14;
+const tanHalf = (fov: number) => Math.tan((fov * Math.PI) / 360);
 /** One distance for every star, so a giant looks giant and a dwarf looks tiny. */
 const STAR_SPAN = Math.max(...Object.values(STAR_INFO).map((s) => s.radius[2])) * 1.1;
 
@@ -39,6 +43,8 @@ interface Move {
   planetId: string | null;
   /** Bearing of the world from the star when the move was planned. */
   bearing: number;
+  /** To or from the line-up, so it keeps step with the worlds; holds how gathered they were at the start. */
+  fromGathered: number | null;
   /** Already with this world, so `fromTarget` is measured from it and the whole move travels along. */
   riding: boolean;
 }
@@ -73,6 +79,27 @@ function starDistance(width: number, height: number) {
   return (STAR_SPAN * height) / (free * 0.86 * Math.tan((FOV * Math.PI) / 360));
 }
 
+/** Lines the worlds up in the space there is. Returns the distance at which the line-up fills it. */
+function sizesDistance(width: number, height: number) {
+  const line = runtime.lineup;
+  if (!line) return 60;
+  const { insets: i } = useUi.getState();
+  const { planets, star } = useUniverse.getState();
+  const small = Math.min(width, height) < 540;
+  const worlds = planets.map((p) => {
+    const b = runtime.bodies.get(p.id);
+    return exhibit(p, trueRadius(b?.size ?? p.radius), b ?? axialTilt(p), line);
+  });
+  line.plan = lineUp(worlds, trueStarRadius(star), {
+    width: Math.max(200, width - i.left - i.right) - (small ? 16 : 40),
+    height: Math.max(130, height - i.top - i.bottom),
+    gap: small ? 8 : 22,
+    header: 38,
+    label: small ? { width: 76, height: 50 } : { width: 96, height: 56 },
+  });
+  return height / (2 * tanHalf(LONG_FOV) * line.plan.scale);
+}
+
 export function CameraRig() {
   const controls = useRef<Controls>(null);
   const { camera, size } = useThree();
@@ -88,7 +115,10 @@ export function CameraRig() {
   const rescale = useRef(1);
 
   /** Default distance for looking at the star or the whole system. */
-  const overview = () => (useUi.getState().view === 'star' ? starDistance : systemDistance)(size.width, size.height);
+  const overview = () => {
+    const { view } = useUi.getState();
+    return (view === 'sizes' ? sizesDistance : view === 'star' ? starDistance : systemDistance)(size.width, size.height);
+  };
 
   const start = (seconds: number) => {
     const c = controls.current;
@@ -102,10 +132,15 @@ export function CameraRig() {
     rescale.current = 1;
     const from = new THREE.Spherical().setFromVector3(camera.position.clone().sub(c.target));
     let to: THREE.Spherical;
-    if (b) {
+    if (view === 'sizes') {
+      // Straight ahead, unless the worlds are still on their way back from the last one.
+      if (!runtime.gathered || !runtime.lineup) runtime.lineup = createLineup(from.theta);
+      framed.current = overview();
+      to = new THREE.Spherical(framed.current, LINEUP_POLAR, runtime.lineup.heading);
+    } else if (b) {
       const planet = useUniverse.getState().planets.find((p) => p.id === selectedId);
       // Sunlit side, turned towards the terminator so the world keeps its volume.
-      const sun = new THREE.Vector3(-b.x, 0, -b.z).normalize();
+      const sun = new THREE.Vector3(-b.orbit.x, 0, -b.orbit.z).normalize();
       const offset = sun.applyAxisAngle(up, 0.92).setY(planet?.rings ? 0.42 : 0.3).normalize();
       if (planet?.rings) {
         // Rise clear of the ring plane; seen edge-on, rings all but vanish.
@@ -121,7 +156,7 @@ export function CameraRig() {
       let span = planet?.rings ? 2.15 * ringScale(planet) : 1.16;
       if (planet && moon !== null && moon < planet.moons)
         span = Math.max(span, moonOrbit(planet, moon) + moonLook(planet, moon).size);
-      const reach = b.radius * span;
+      const reach = b.size * span;
       const fit = (reach * size.height) / (free * 0.86 * Math.tan((FOV * Math.PI) / 360));
       to = new THREE.Spherical().setFromVector3(offset.multiplyScalar(Math.min(fit, 70)));
     } else {
@@ -133,8 +168,9 @@ export function CameraRig() {
     to.theta = from.theta + (spectacle ? clamp(swing, -0.7, 0.7) : swing);
     const riding = !!b && (last.current?.id === b.id || move.current?.planetId === b.id);
     const fromTarget = c.target.clone();
-    if (b && riding) fromTarget.sub(new THREE.Vector3(b.x, 0, b.z));
-    move.current = { t: 0, seconds, fromTarget, from, to, planetId: b ? selectedId : null, bearing: b ? bearingOf(b) : 0, riding };
+    if (b && riding) fromTarget.sub(new THREE.Vector3(b.x, b.y, b.z));
+    const fromGathered = view === 'sizes' || runtime.gathered > 0 ? runtime.gathered : null;
+    move.current = { t: 0, seconds, fromTarget, from, to, planetId: b ? selectedId : null, bearing: b ? bearingOf(b.orbit) : 0, fromGathered, riding };
     last.current = null;
   };
 
@@ -143,6 +179,20 @@ export function CameraRig() {
     const fit = overview();
     if (framed.current) rescale.current *= fit / framed.current;
     framed.current = fit;
+  };
+
+  /** Lets the picture slide only as far as zooming in has pushed parts of it off the screen. */
+  const keepInSight = (c: Controls) => {
+    const line = runtime.lineup;
+    if (!line?.plan) return;
+    offset.current.copy(c.target).sub(line.centre as THREE.Vector3);
+    const { right, up: rise, plan } = line;
+    const spare = clamp(1 - camera.position.distanceTo(c.target) / framed.current, 0, 1);
+    const x = clamp(offset.current.dot(right as THREE.Vector3), -plan.reach.x * spare, plan.reach.x * spare);
+    const y = clamp(offset.current.dot(rise as THREE.Vector3), -plan.reach.y * spare, plan.reach.y * spare);
+    offset.current.copy(standAt(line, { x, y }) as THREE.Vector3).sub(c.target);
+    c.target.add(offset.current);
+    camera.position.add(offset.current);
   };
 
   const nonce = useUi((s) => s.viewNonce);
@@ -167,12 +217,15 @@ export function CameraRig() {
   }, [spectacle]); // eslint-disable-line
   // Step back to the overview when the number of worlds changes.
   useEffect(() => {
-    if (useUi.getState().view !== 'planet') start(1.2);
+    const { view } = useUi.getState();
+    if (view === 'sizes') return; // the line-up makes room as it goes
+    if (view !== 'planet') start(1.2);
     else if (move.current) start(1.7);
   }, [count]); // eslint-disable-line
   // When the free space changes, a flight sets off again for the right place, but a resting camera must not:
   // the rise in a flight would make the whole system bounce on every resize.
   useEffect(() => {
+    if (useUi.getState().view === 'sizes') return; // set out afresh each frame anyway
     if (move.current) start(useUi.getState().view === 'planet' ? 1.7 : 1.2);
     else if (useUi.getState().view !== 'planet') reframe();
   }, [size.width, size.height, insets]); // eslint-disable-line
@@ -184,16 +237,25 @@ export function CameraRig() {
     const dt = Math.min(rawDt, 0.05);
     if (waiting.current) start(1.7);
     const m = move.current;
+    const comparing = view === 'sizes';
 
     if (m) {
       m.t = Math.min(1, m.t + dt / m.seconds);
-      const k = easeInOutCubic(m.t);
+      let k = easeInOutCubic(m.t);
+      if (m.fromGathered !== null) {
+        // The worlds are travelling too, so go exactly as fast as they do.
+        const goal = comparing ? 1 : 0;
+        k = m.fromGathered === goal ? k : clamp((runtime.gathered - m.fromGathered) / (goal - m.fromGathered), 0, 1);
+        m.t = k < 1 ? 0 : 1;
+        if (comparing) m.to.radius = framed.current = overview();
+      }
       const b = m.planetId ? runtime.bodies.get(m.planetId) : null;
       if (m.planetId && !b) {
         move.current = null;
       } else {
-        target.current.set(b?.x ?? 0, 0, b?.z ?? 0);
-        const turned = b ? shortest(bearingOf(b) - m.bearing) : 0;
+        if (comparing && runtime.lineup) target.current.copy(runtime.lineup.centre as THREE.Vector3);
+        else target.current.set(b?.x ?? 0, b?.y ?? 0, b?.z ?? 0);
+        const turned = b ? shortest(bearingOf(b.orbit) - m.bearing) : 0;
         // Rise slightly mid-flight so long moves arc instead of sliding.
         const arc = Math.sin(k * Math.PI) * 0.14;
         const s = new THREE.Spherical(
@@ -203,7 +265,7 @@ export function CameraRig() {
         );
         // Turn towards the subject as fast as the view closes in, so it stays on screen throughout.
         const zoom = m.from.radius - m.to.radius;
-        const left = Math.abs(zoom) > 0.01 ? (s.radius - m.to.radius) / zoom : 1 - k;
+        const left = Math.abs(zoom) > 0.01 && m.fromGathered === null ? (s.radius - m.to.radius) / zoom : 1 - k;
         if (m.riding) c.target.copy(m.fromTarget).multiplyScalar(left).add(target.current);
         else c.target.lerpVectors(target.current, m.fromTarget, left);
         camera.position.setFromSpherical(s).add(c.target);
@@ -226,16 +288,28 @@ export function CameraRig() {
         }
         last.current = { id: b.id, x: b.x, z: b.z };
       }
-    } else if (Math.abs(rescale.current - 1) > 1e-4) {
-      const step = Math.pow(rescale.current, 1 - Math.exp(-7 * dt));
-      camera.position.sub(c.target).multiplyScalar(step).add(c.target);
-      rescale.current /= step;
+    } else {
+      // Worlds may be growing, arriving or leaving, so the line-up is set out afresh each frame.
+      if (comparing) reframe();
+      if (Math.abs(rescale.current - 1) > 1e-4) {
+        const step = Math.pow(rescale.current, 1 - Math.exp(-7 * dt));
+        camera.position.sub(c.target).multiplyScalar(step).add(c.target);
+        rescale.current /= step;
+      }
+      if (comparing) keepInSight(c);
     }
     c.enabled = !move.current;
+    // The line-up is a flat picture: dragging slides it, and zooming heads for the pointer.
+    const flat = comparing && !move.current;
+    c.enableRotate = !flat;
+    c.enablePan = flat;
+    c.zoomToCursor = flat;
+    c.mouseButtons.LEFT = flat ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE;
+    c.touches.ONE = flat ? THREE.TOUCH.PAN : THREE.TOUCH.ROTATE;
     c.autoRotate = cinematic;
     const b = view === 'planet' && last.current ? runtime.bodies.get(last.current.id) : undefined;
-    c.minDistance = move.current ? 0 : b ? b.radius * 2.4 : Math.max(8, runtime.starRadius * 2.4);
-    c.maxDistance = move.current ? Infinity : b ? 90 : MAX_DISTANCE;
+    c.minDistance = move.current ? 0 : flat ? framed.current / 16 : b ? b.radius * 2.4 : Math.max(8, runtime.starRadius * 2.4);
+    c.maxDistance = move.current ? Infinity : flat ? framed.current * 1.15 : b ? 90 : MAX_DISTANCE;
 
     // Slide the picture so the subject sits in the space the interface leaves.
     const edge = covered();
@@ -246,6 +320,7 @@ export function CameraRig() {
     // A jolt when a moon breaks, unless the player has asked for less motion.
     const age = wrecks.current?.age ?? 9;
     const shake = age < 2 && !matchMedia('(prefers-reduced-motion: reduce)').matches ? size.height * 0.011 * Math.exp(-age * 3.2) : 0;
+    (camera as THREE.PerspectiveCamera).fov = lerp(FOV, LONG_FOV, runtime.gathered);
     (camera as THREE.PerspectiveCamera).setViewOffset(
       size.width, size.height, shift.current.x + shake * Math.sin(age * 61), shift.current.y + shake * Math.cos(age * 47), size.width, size.height,
     );

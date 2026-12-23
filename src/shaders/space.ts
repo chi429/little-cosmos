@@ -2,7 +2,10 @@ import { NOISE } from './noise';
 
 export const STAR_VERTEX = /* glsl */ `
 varying vec3 vObj;varying vec3 vN;varying vec3 vV;
-void main(){vObj=position;vec4 w=modelMatrix*vec4(position,1.);vN=normalize(mat3(modelMatrix)*normal);
+void main(){vObj=position;vec4 w=modelMatrix*vec4(position,1.);
+// Squashed in the line-up, so its normals need the inverse of that squash.
+vec3 s=vec3(dot(modelMatrix[0].xyz,modelMatrix[0].xyz),dot(modelMatrix[1].xyz,modelMatrix[1].xyz),dot(modelMatrix[2].xyz,modelMatrix[2].xyz));
+vN=normalize(mat3(modelMatrix)*(normal/s));
 vV=normalize(cameraPosition-w.xyz);gl_Position=projectionMatrix*viewMatrix*w;}
 `;
 export const STAR_FRAGMENT = /* glsl */ `

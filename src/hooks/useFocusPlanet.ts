@@ -1,4 +1,3 @@
-import { useCallback } from 'react';
 import { sound } from '../audio/engine';
 import { useUi } from '../store/uiStore';
 import { useUniverse } from '../store/universeStore';
@@ -11,6 +10,13 @@ export function focusPlanet(id: string) {
   ui.setView('planet');
   sound.select();
 }
+/** Select a world the player picked out. While sizes are being compared, it stays in line with the others. */
+export function choosePlanet(id: string) {
+  if (useUi.getState().view !== 'sizes') return focusPlanet(id);
+  useUniverse.getState().select(id);
+  if (useUi.getState().sheet === 'collapsed') useUi.getState().setSheet('half');
+  sound.select();
+}
 /** Select a belt and step back to see all of it. */
 export function focusBelt(id: string) {
   useUniverse.getState().selectBelt(id);
@@ -19,12 +25,11 @@ export function focusBelt(id: string) {
   ui.setView('system');
   sound.select();
 }
-/** Select the star and move in to see its surface. */
+/** Select the star and move in to see its surface, unless sizes are being compared. */
 export function focusStar() {
   useUniverse.getState().selectStar();
   const ui = useUi.getState();
   if (ui.sheet === 'collapsed') ui.setSheet('half');
-  ui.setView('star');
+  if (ui.view !== 'sizes') ui.setView('star');
   sound.select();
 }
-export const useFocusPlanet = () => useCallback(focusPlanet, []);

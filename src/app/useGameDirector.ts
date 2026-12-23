@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { sound } from '../audio/engine';
+import { toggleSizes } from './actions';
 import { focusPlanet } from '../hooks/useFocusPlanet';
 import { ACHIEVEMENTS } from '../missions/catalog';
 import { saveTo } from '../persistence/saveManager';
@@ -91,6 +92,7 @@ export function useGameDirector() {
       if (e.key === ' ') { e.preventDefault(); u.togglePaused(); }
       else if (e.key === 'o') u.toggleOrbits();
       else if (e.key === 'h') u.toggleHabitableZone();
+      else if (e.key === 's') toggleSizes();
       else if (e.key === 'r') useUi.getState().setView('system');
     };
     window.addEventListener('keydown', onKey);

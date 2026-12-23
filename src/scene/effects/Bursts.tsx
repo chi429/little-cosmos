@@ -55,7 +55,7 @@ function Burst({ pulse }: { pulse: Pulse }) {
     if (t.current >= 1) return useUi.getState().endPulse(pulse.id);
     const at = runtime.bodies.get(pulse.planetId) ?? pulse.at;
     if (!at || !points.current) return;
-    points.current.position.set(at.x, 0, at.z);
+    points.current.position.set(at.x, at.y, at.z);
     material.uniforms.uRadius!.value = at.radius;
     material.uniforms.uT!.value = t.current;
   });

@@ -6,9 +6,10 @@ import {
   BEAM_FRAGMENT, BEAM_VERTEX, CORONA_FRAGMENT, CORONA_VERTEX, STAR_FRAGMENT, STAR_VERTEX,
 } from '../../shaders/space';
 import { runtime } from '../../simulation/runtime';
+import { STAR_ID, standAt, trueStarRadius } from '../../simulation/sizes';
 import { useIsLowQuality } from '../../store/settingsStore';
 import { useUniverse } from '../../store/universeStore';
-import { damp } from '../../utils/math';
+import { damp, smoothstep } from '../../utils/math';
 import { quad, sharedUniforms, sphereHigh, sphereLow } from '../shared';
 import { STAR_LOOKS } from './looks';
 
@@ -35,6 +36,7 @@ export function Star() {
   const body = useRef<THREE.Mesh>(null);
   const beams = useRef<THREE.Group>(null);
   const hit = useRef<THREE.Mesh>(null);
+  const real = useRef<THREE.Mesh>(null);
   const { uniforms: u, surface, corona, beam } = useMemo(() => {
     const uniforms = createUniforms();
     const glowing = { uniforms, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false };
@@ -71,11 +73,34 @@ export function Star() {
     }
     const perPixel = (2 * camera.position.length() * Math.tan(((camera as THREE.PerspectiveCamera).fov * Math.PI) / 360)) / size.height;
     hit.current?.scale.setScalar(Math.max(r * 1.1, perPixel * 24));
+
+    // Its real size, once the worlds have lined up.
+    const line = runtime.gathered > 0 ? runtime.lineup : null;
+    if (!real.current) return;
+    real.current.visible = !!line?.plan;
+    if (!line?.plan) {
+      // Unseen things can still be tapped, so tuck it inside the star itself.
+      real.current.position.set(0, 0, 0);
+      real.current.scale.setScalar(0.01);
+      return;
+    }
+    const { towering, spots, scale } = line.plan;
+    const here = smoothstep(0.72, 1, runtime.lined);
+    // An edge this large slides in from the side.
+    const at = towering ? { x: towering.x - ((1 - here) * 260) / scale, y: 0 } : spots.get(STAR_ID)!;
+    real.current.position.copy(standAt(line, at) as THREE.Vector3);
+    // A pulsar is far too small to see, so it shows as a point of light.
+    const point = (1.8 * 2 * camera.position.distanceTo(real.current.position) * Math.tan(((camera as THREE.PerspectiveCamera).fov * Math.PI) / 360)) / size.height;
+    const wide = towering ? towering.radius : Math.max(trueStarRadius(useUniverse.getState().star), point) * Math.max(here, 0.001);
+    real.current.quaternion.copy(camera.quaternion);
+    // Squashed towards the camera, or the nearest part of a giant would hide the worlds beside it.
+    real.current.scale.set(wide, wide, Math.min(wide, 2));
   });
 
   return (
     <group>
       <mesh ref={body} geometry={sphereHigh} material={surface} raycast={() => null} />
+      <mesh ref={real} geometry={sphereHigh} material={surface} visible={false} frustumCulled={false} onClick={(e) => { if (e.delta <= 8) { e.stopPropagation(); focusStar(); } }} />
       <mesh geometry={quad} material={corona} frustumCulled={false} raycast={() => null} />
       <group ref={beams} visible={false}>
         <group rotation-z={0.95}>

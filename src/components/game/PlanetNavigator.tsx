@@ -1,6 +1,6 @@
 import { Plus, Sprout } from 'lucide-react';
 import { useEffect, useRef } from 'react';
-import { focusBelt, focusPlanet, focusStar } from '../../hooks/useFocusPlanet';
+import { choosePlanet, focusBelt, focusStar } from '../../hooks/useFocusPlanet';
 import { MAX_BELTS } from '../../simulation/belts';
 import { MAX_PLANETS, TYPE_INFO } from '../../simulation/planetFactory';
 import { STAR_INFO } from '../../simulation/stars';
@@ -52,7 +52,7 @@ export function PlanetNavigator({ compact }: { compact?: boolean }) {
                 type="button"
                 aria-pressed={selected}
                 aria-label={`Select ${p.name}, ${TYPE_INFO[p.type].label}${p.life > 0.01 ? ', life present' : ''}`}
-                onClick={() => focusPlanet(p.id)}
+                onClick={() => choosePlanet(p.id)}
                 className={`relative flex items-center rounded-xl transition-colors ${compact ? 'w-[70px] flex-col px-1 py-1.5' : 'gap-2 py-1 pr-3.5 pl-1.5'} ${selected ? 'bg-raised-2' : 'hover:bg-raised'} ${guided ? 'guide' : ''}`}
               >
                 <PlanetPortrait planetId={p.id} resolution={112} className={compact ? 'size-11' : 'size-13'} />

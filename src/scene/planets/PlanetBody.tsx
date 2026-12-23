@@ -1,7 +1,7 @@
 import { useFrame, useThree } from '@react-three/fiber';
 import { memo, useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { useFocusPlanet } from '../../hooks/useFocusPlanet';
+import { choosePlanet } from '../../hooks/useFocusPlanet';
 import { RING_FRAGMENT, RING_VERTEX } from '../../shaders/planet';
 import { CORONA_VERTEX, GLINT_FRAGMENT } from '../../shaders/space';
 import { isGiant, landSeed, ringOuter } from '../../simulation/planetFactory';
@@ -27,7 +27,6 @@ const toPortraitLayer = (o: THREE.Object3D | null) => o?.layers.enable(PORTRAIT_
 export const PlanetBody = memo(function PlanetBody({ planet, order }: { planet: Planet; order: number }) {
   const gl = useThree((s) => s.gl);
   const low = useIsLowQuality();
-  const focus = useFocusPlanet();
   const position = useRef<THREE.Group>(null);
   const tilt = useRef<THREE.Group>(null);
   const spin = useRef<THREE.Mesh>(null);
@@ -111,7 +110,7 @@ export const PlanetBody = memo(function PlanetBody({ planet, order }: { planet: 
     const grow = age.current <= 0 ? 0.001 : Math.max(0.001, easeOutBack(clamp(age.current / 1.3, 0, 1)));
     const r = b.radius * grow;
 
-    position.current.position.set(b.x, 0, b.z);
+    position.current.position.set(b.x, b.y, b.z);
     tilt.current.scale.setScalar(r);
     tilt.current.rotation.set(b.lean, 0, b.roll);
     spin.current.rotation.y = b.spin;
@@ -127,7 +126,7 @@ export const PlanetBody = memo(function PlanetBody({ planet, order }: { planet: 
     // Raised land needs a finer ball to stand out from.
     const raised = uniforms.uLift.value > 0.001 && !isGas;
     spin.current.geometry = low ? (raised ? sphereHigh : sphereLow) : raised ? sphereFine : sphereHigh;
-    uniforms.uCenter.value.set(b.x, 0, b.z);
+    uniforms.uCenter.value.set(b.x, b.y, b.z);
     uniforms.uRadius.value = r;
     uniforms.uPole.value.set(0, 1, 0).applyEuler(tilt.current.rotation);
     showWreck(uniforms, latest.current, wreck, tilt.current.rotation);
@@ -166,7 +165,7 @@ export const PlanetBody = memo(function PlanetBody({ planet, order }: { planet: 
         onClick={(e) => {
           if (e.delta > 8) return; // a drag, not a tap
           e.stopPropagation();
-          focus(id);
+          choosePlanet(id);
         }}
         onPointerOver={() => { gl.domElement.style.cursor = 'pointer'; }}
         onPointerOut={() => { gl.domElement.style.cursor = ''; }}

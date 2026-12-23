@@ -1,6 +1,6 @@
 /** Player actions that touch more than one system: state, effects and sound. */
 import { sound } from '../audio/engine';
-import { focusBelt, focusPlanet } from '../hooks/useFocusPlanet';
+import { choosePlanet, focusBelt, focusPlanet } from '../hooks/useFocusPlanet';
 import { MISSIONS } from '../missions/catalog';
 import type { MissionAction } from '../missions/missionEngine';
 import { MAX_PLANETS } from '../simulation/planetFactory';
@@ -25,16 +25,16 @@ export function createWorld(type: PlanetType) {
   const id = useUniverse.getState().addPlanet(type);
   if (!id) return isFull();
   useUi.getState().pulse({ kind: 'create', planetId: id });
-  focusPlanet(id);
+  choosePlanet(id);
   sound.create();
   return id;
 }
 
 export function removeWorld(id: string) {
   const b = runtime.bodies.get(id);
-  if (b) useUi.getState().pulse({ kind: 'remove', planetId: id, at: { x: b.x, z: b.z, radius: b.radius } });
+  if (b) useUi.getState().pulse({ kind: 'remove', planetId: id, at: { x: b.x, y: b.y, z: b.z, radius: b.radius } });
   useUniverse.getState().removePlanet(id);
-  useUi.getState().setView('system');
+  stepBack();
   sound.remove();
 }
 
@@ -59,7 +59,22 @@ export function changeStar(type: StarType) {
 
 export function closeInspector() {
   useUniverse.getState().select(null);
-  useUi.getState().setView('system');
+  stepBack();
+}
+
+/** Back to the whole system, or to the line-up if sizes are being compared. */
+function stepBack() {
+  const ui = useUi.getState();
+  if (ui.view !== 'sizes' || !useUniverse.getState().planets.length) ui.setView('system');
+}
+
+/** Lines the worlds up at their real sizes, or sends them back to their orbits. */
+export function toggleSizes() {
+  const ui = useUi.getState();
+  const { planets, selectedId } = useUniverse.getState();
+  if (ui.spectacle || (ui.view !== 'sizes' && !planets.length)) return;
+  ui.setView(ui.view !== 'sizes' ? 'sizes' : selectedId ? 'planet' : 'system');
+  sound.select();
 }
 
 export function addWaterTo(id: string) {
@@ -116,6 +131,7 @@ export function breakMoon({ planetId, index, look, x, y, z }: Break) {
   const edges = ringEdges(ringBands(p));
   wrecks.begin({ planetId, at: { x, y, z }, look, inner: edges.at(-2) ?? 0, seed: Math.random() * 100 });
   ui.setMoon(null);
+  if (ui.view === 'sizes') focusPlanet(planetId);
   sound.shatter();
   navigator.vibrate?.([40, 30, 160]);
 }
@@ -124,6 +140,7 @@ export function startMission(id: string) {
   useMissions.getState().start(id);
   useUniverse.getState().setMode('discovery');
   useUi.getState().close();
+  useUi.getState().setView('system');
   closeInspector();
 }
 

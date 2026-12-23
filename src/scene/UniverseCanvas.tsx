@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { usePageVisible } from '../hooks/usePageVisible';
 import { runtime } from '../simulation/runtime';
 import { useIsLowQuality } from '../store/settingsStore';
+import { useUi } from '../store/uiStore';
 import { useUniverse } from '../store/universeStore';
 import { CameraRig, FOV } from './CameraRig';
 import { LabelProjector } from './Labels';
@@ -37,7 +38,7 @@ function Clock() {
     const { planets, paused, speed, star, tick } = useUniverse.getState();
     const dt = paused ? 0 : real * speed;
     sharedUniforms.uTime.value += real * (paused ? 0.15 : 1);
-    runtime.advance(planets, dt, real, star);
+    runtime.advance(planets, dt, real, star, useUi.getState().view === 'sizes');
     climate.due += dt;
     if (climate.due >= CLIMATE_STEP) {
       tick(climate.due);

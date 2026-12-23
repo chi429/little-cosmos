@@ -60,3 +60,8 @@ export const seeded = (seed: number, channel: number) => {
 };
 export const uid = () =>
   `w${Date.now().toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`;
+/** The width of something this far across the middle, from its radius: "12,700 km", "1.39 million km". */
+export const kmWide = (radius: number) => {
+  const km = Math.round(Number((radius * 2).toPrecision(3)));
+  return km < 1e6 ? `${km.toLocaleString('en')} km` : `${(km / 1e6).toLocaleString('en')} million km`;
+};

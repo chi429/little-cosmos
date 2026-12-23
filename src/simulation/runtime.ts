@@ -3,20 +3,30 @@
  * reads it every frame; the store only holds what the interface needs.
  */
 import type { Planet } from '../types/planet';
-import { damp } from '../utils/math';
+import { clamp, damp, lerp } from '../utils/math';
 import { axialTilt } from './planetFactory';
+import { LINEUP_SECONDS, gather, lineupEase, standAt, trueRadius, type Lineup } from './sizes';
 import { DEFAULT_STAR, orbitSize, starRadius, type Star } from './stars';
 import { advancePhase, orbitOrientation, pointOnOrbit, solveKepler } from './orbitalPhysics';
 
 export interface Body {
   id: string;
   x: number;
+  /** Orbits are level, so this is 0 except in the line-up. */
+  y: number;
   z: number;
+  /** Where it is, or would be, on its orbit. */
+  orbit: { x: number; z: number };
+  /** Smoothed place in the line-up, once it has one. */
+  spot: { x: number; y: number } | null;
   phase: number;
   spin: number;
   /** Smoothed scene values, so edits glide rather than jump. */
   semiMajor: number;
   eccentricity: number;
+  /** Radius in orbit, where giants are drawn smaller than life. */
+  size: number;
+  /** Radius as drawn. */
   radius: number;
   /** Axial tilt, as rotations about x and z. */
   lean: number;
@@ -32,10 +42,17 @@ export class SimulationRuntime {
   time = 0;
   /** Smoothed radius of the star, in scene units. */
   starRadius = starRadius(DEFAULT_STAR);
+  /** Where worlds stand to compare sizes. The camera sets it out, as it knows the shape of the screen. */
+  lineup: Lineup | null = null;
+  /** How far worlds are from orbit (0) to the line-up (1), in time and in distance. */
+  lined = 0;
+  gathered = 0;
 
   /** `dt` is simulation time; `realDt` drives visual smoothing even when paused. */
-  advance(planets: readonly Planet[], dt: number, realDt: number, star: Star = DEFAULT_STAR) {
+  advance(planets: readonly Planet[], dt: number, realDt: number, star: Star = DEFAULT_STAR, comparing = false) {
     this.time += dt;
+    this.lined = clamp(this.lined + ((comparing ? 1 : -1) * realDt) / LINEUP_SECONDS, 0, 1);
+    this.gathered = lineupEase(this.lined);
     this.starRadius = damp(this.starRadius, starRadius(star), 3, realDt);
     const seen = new Set<string>();
     for (const p of planets) {
@@ -44,23 +61,40 @@ export class SimulationRuntime {
       let b = this.bodies.get(p.id);
       if (!b) {
         b = {
-          id: p.id, x: 0, z: 0, phase: p.phase, spin: 0, anomaly: 0,
+          id: p.id, x: 0, y: 0, z: 0, orbit: { x: 0, z: 0 }, spot: null, phase: p.phase, spin: 0, anomaly: 0,
           semiMajor: orbitSize(p, star), eccentricity: p.eccentricity,
-          radius: p.radius, ...tilt, omega: orbitOrientation(p.seed),
+          size: p.radius, radius: p.radius, ...tilt, omega: orbitOrientation(p.seed),
         };
         this.bodies.set(p.id, b);
       }
       b.semiMajor = damp(b.semiMajor, orbitSize(p, star), 5, realDt);
       b.eccentricity = damp(b.eccentricity, p.eccentricity, 5, realDt);
-      b.radius = damp(b.radius, p.radius, 6, realDt);
+      b.size = damp(b.size, p.radius, 6, realDt);
       b.lean = damp(b.lean, tilt.lean, 7, realDt);
       b.roll = damp(b.roll, tilt.roll, 7, realDt);
       b.phase = advancePhase(b.phase, dt, p);
       b.spin += dt * p.rotationSpeed;
       b.anomaly = solveKepler(b.phase, b.eccentricity);
-      pointOnOrbit(b.semiMajor, b.eccentricity, b.omega, b.anomaly, b);
+      pointOnOrbit(b.semiMajor, b.eccentricity, b.omega, b.anomaly, b.orbit);
+      b.x = b.orbit.x;
+      b.y = 0;
+      b.z = b.orbit.z;
+      b.radius = b.size;
+      this.compare(b, realDt);
     }
     for (const id of this.bodies.keys()) if (!seen.has(id)) this.bodies.delete(id);
+  }
+
+  /** Draws a world at its real size, in line with the others. */
+  private compare(b: Body, dt: number) {
+    const to = this.lineup?.plan?.spots.get(b.id);
+    if (!this.gathered || !this.lineup || !to) {
+      b.spot = null;
+      return;
+    }
+    b.spot = b.spot ? { x: damp(b.spot.x, to.x, 7, dt), y: damp(b.spot.y, to.y, 7, dt) } : { x: to.x, y: to.y };
+    gather(b, standAt(this.lineup, b.spot), this.gathered);
+    b.radius = lerp(b.size, trueRadius(b.size), this.gathered);
   }
 
   reset(time = 0) {
