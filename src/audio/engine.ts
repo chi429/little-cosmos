@@ -9,6 +9,8 @@ class SoundEngine {
   private master!: GainNode;
   private wet!: ConvolverNode;
   private timer: ReturnType<typeof setTimeout> | null = null;
+  private noise: AudioBuffer | null = null;
+  private rumble: { gain: GainNode; filter: BiquadFilterNode } | null = null;
 
   /** Call from a click, tap or key press. */
   unlock() {
@@ -111,6 +113,76 @@ class SoundEngine {
     g.connect(this.wet);
     o.start(t);
     o.stop(t + length + 0.05);
+  }
+
+  private static(): AudioBufferSourceNode {
+    const ctx = this.ctx!;
+    if (!this.noise) {
+      this.noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+      const d = this.noise.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    const s = ctx.createBufferSource();
+    s.buffer = this.noise;
+    s.loop = true;
+    return s;
+  }
+
+  /** Rock under pressure: a rumble that rises with how close a moon is to breaking, 0–1. */
+  strain(level: number) {
+    const { ctx } = this;
+    if (!ctx || (!this.rumble && level < 0.01)) return;
+    if (!this.rumble) {
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.Q.value = 5;
+      const gain = ctx.createGain();
+      gain.gain.value = 0;
+      const source = this.static();
+      source.connect(filter).connect(gain);
+      source.start();
+      gain.connect(this.master);
+      gain.connect(this.wet);
+      this.rumble = { gain, filter };
+    }
+    const t = ctx.currentTime;
+    this.rumble.gain.gain.setTargetAtTime(level * level * 0.34, t, 0.08);
+    this.rumble.filter.frequency.setTargetAtTime(55 + level * level * 260, t, 0.1);
+  }
+
+  /** The break, then the pieces ringing as they settle. */
+  shatter() {
+    const { ctx } = this;
+    this.strain(0);
+    if (!ctx || !useSettings.getState().soundOn) return;
+    const t = ctx.currentTime;
+    const boom = ctx.createOscillator();
+    boom.frequency.setValueAtTime(96, t);
+    boom.frequency.exponentialRampToValueAtTime(27, t + 1.6);
+    const low = ctx.createGain();
+    low.gain.setValueAtTime(0.42, t);
+    low.gain.exponentialRampToValueAtTime(0.0001, t + 2.6);
+    boom.connect(low).connect(this.master);
+    boom.start(t);
+    boom.stop(t + 2.7);
+    const crack = this.static();
+    const band = ctx.createBiquadFilter();
+    band.type = 'lowpass';
+    band.frequency.setValueAtTime(5200, t);
+    band.frequency.exponentialRampToValueAtTime(110, t + 2.4);
+    const burst = ctx.createGain();
+    burst.gain.setValueAtTime(0.3, t);
+    burst.gain.exponentialRampToValueAtTime(0.0001, t + 3);
+    crack.connect(band).connect(burst);
+    burst.connect(this.master);
+    burst.connect(this.wet);
+    crack.start(t);
+    crack.stop(t + 3.1);
+    // Glassy notes, close together at first, thinning out as the ring closes.
+    const glass = [1046.5, 1318.5, 1568, 1760, 2093, 2637];
+    for (let i = 0; i < 26; i++)
+      this.tone(glass[Math.floor(Math.random() * glass.length)]!, 0.5 + Math.pow(i / 26, 1.7) * 6.5 + Math.random() * 0.15, 2.4, 0.026);
+    [196, 293.7, 392, 493.9, 587.3].forEach((hz, i) => this.tone(hz, 3 + i * 0.5, 5.5, 0.055, 'triangle'));
   }
 
   select() {

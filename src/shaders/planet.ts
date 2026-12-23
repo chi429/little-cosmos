@@ -46,7 +46,7 @@ const COMMON = /* glsl */ `
 precision highp float;
 varying vec3 vObj;varying vec3 vWorld;varying vec3 vNormalW;
 uniform samplerCube uMap;uniform float uTime,uSeed,uEncode,uRings,uRadius,uAtmos,uTemp;
-uniform vec3 uColor,uCenter,uPole,uSun;
+uniform vec3 uColor,uCenter,uPole,uSun;uniform vec4 uBlast;
 #define SUN (vec3(1.,.955,.88)*uSun)
 ${RING}
 vec3 rotY(vec3 p,float a){float c=cos(a),s=sin(a);return vec3(c*p.x+s*p.z,p.y,-s*p.x+c*p.z);}
@@ -55,7 +55,14 @@ float ringShadow(vec3 L){
   float dn=dot(L,uPole);if(abs(dn)<1e-3)return 1.;
   float t=dot(uCenter-vWorld,uPole)/dn;if(t<0.)return 1.;
   float r=length(vWorld+L*t-uCenter)/uRadius;
-  return 1.-.78*uRings*ringDensity(r,uSeed);
+  float form=mix(1.,uWreck.w*min(1.,uWreck.z/6.),fresh((r-RING_IN)/(uRingOut-RING_IN)));
+  return 1.-.78*uRings*form*ringDensity(r,uSeed);
+}
+/** Light from a moon breaking up nearby. */
+vec3 blast(vec3 N){
+  if(uBlast.w<.003)return vec3(0.);
+  vec3 to=uBlast.xyz-vWorld;float d=length(to);float q=d/uRadius;
+  return vec3(1.,.62,.32)*uBlast.w*1.7*max(dot(N,to/d),0.)/(.3+q*q);
 }
 `;
 
@@ -196,6 +203,7 @@ void main(){
   vec3 cloudCol=mix(vec3(.90,.62,.45),vec3(1.),smoothstep(0.,.35,nlG))*SUN*cl*1.28*shade+vec3(.006,.009,.016);
   lit=mix(lit,cloudCol,cloud*.93);
   lit+=lava*(1.-cloud);
+  lit+=mix(col,vec3(.9),cloud)*blast(n);
   // Living worlds glimmer faintly along the night shore.
   lit+=mix(vec3(.05,.42,.34),vec3(.55,.18,.36),uBloom)*veg*shore*smoothstep(.12,-.15,nlG)
       *smoothstep(.55,.8,m.g+grain*.1)*uLife*.32*(1.-cloud);
@@ -228,7 +236,7 @@ void main(){
 
 export const GAS_FRAGMENT = /* glsl */ `
 ${COMMON}
-uniform float uFurnace,uMethane;
+uniform float uFurnace,uMethane,uPearl;
 float hash1(float n){return fract(sin(n*78.233+uSeed)*43758.5453);}
 float n1(float x){float i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(hash1(i),hash1(i+1.),f);}
 void main(){
@@ -257,6 +265,14 @@ void main(){
   calm=mix(calm,mix(uColor,vec3(.88,1.,1.),.42),smoothstep(.6,.98,abs(d.y))*.28);
   col=mix(col,calm,uMethane);
 
+  // ---- pearl giants: a thin film of cloud that splits the light, like the inside of a shell
+  float mu=max(dot(N,V),0.);
+  float film=mu*1.25+band*.34+m.r*.30+m.g*.16+d.y*.45;
+  vec3 nacre=.5+.5*cos(6.2831853*(film+vec3(0.,.36,.70)));
+  vec3 shell=mix(uColor,mix(uColor,nacre,.62)*1.12,.72)*(.80+.26*band);
+  shell=mix(shell,vec3(1.,.98,.95),smoothstep(.55,1.05,band)*.34);
+  col=mix(col,shell,uPearl);
+
   // ---- hot Jupiters: soot-dark cloud over a glowing furnace
   float heat=uFurnace*smoothstep(35.,95.,uTemp);
   col=mix(col,uColor*mix(.18,.62,band)*(1.+m.g*.5),heat);
@@ -264,8 +280,8 @@ void main(){
   float nl=dot(N,L);
   float day=smoothstep(-.10,1.05,nl)*1.18;
   float shade=ringShadow(L);
-  float mu=max(dot(N,V),0.);
   vec3 lit=col*(SUN*day*1.22*shade+vec3(.010,.012,.02))*mix(.55,1.,pow(mu,.55));
+  lit+=col*blast(N);
   float deep=clamp((1.-band)*.52+m.r*.62+m.g*.55+m.b*.18+.12,0.,1.);
   vec3 ember=mix(vec3(.16,.008,.003),vec3(1.15,.13,.018),smoothstep(.05,.6,deep));
   ember=mix(ember,vec3(2.7,.92,.20),smoothstep(.52,1.,deep));
@@ -307,13 +323,33 @@ void main(){vPos=position.xy;vec4 w=modelMatrix*vec4(position,1.);vWorld=w.xyz;g
 export const RING_FRAGMENT = /* glsl */ `
 precision highp float;
 varying vec2 vPos;varying vec3 vWorld;
-uniform vec3 uCenter,uColor,uSun,uPole;uniform float uRadius,uRings,uSeed,uEncode,uFlat;
+uniform vec3 uCenter,uSun,uPole;uniform float uRadius,uRings,uSeed,uEncode,uFlat,uHeat;
+uniform vec4 uBlast;
+#define BANDS 6
+uniform vec4 uBands[BANDS];      // colour, and 1 for a world's own ice
+uniform float uBandEnds[BANDS];  // outer edge of each, as a share of the way across
 ${ROUNDED}
 ${RING}
+/** Neighbouring bands fray into each other rather than meeting at a line. */
+vec4 band(float r,float t){
+  float at=t+(ringNoise(r*21.+uSeed)-.5)*.075+(ringNoise(r*70.+uSeed)-.5)*.03;
+  vec4 c=uBands[0];
+  for(int i=1;i<BANDS;i++)c=mix(c,uBands[i],smoothstep(-.014,.014,at-uBandEnds[i-1]));
+  return c;
+}
 void main(){
   float r=length(vPos);
   float reveal=smoothstep(0.,.2,uRings*1.25-(r-RING_IN)/(uRingOut-RING_IN));
   float dens=ringDensity(r,uSeed)*reveal;
+  float t=(r-RING_IN)/(uRingOut-RING_IN);
+  // A broken moon winds itself into place: every lane turns at its own speed.
+  float newer=fresh(t);
+  if(newer>.001){
+    float lead=atan(-vPos.y,vPos.x)-uWreck.x-uWreck.y*pow(r,-1.5);
+    float away=abs(mod(lead+3.14159265,6.2831853)-3.14159265);
+    float ragged=1.+.5*(ringNoise(r*34.)-.5);
+    dens*=mix(1.,smoothstep(uWreck.z*ragged,uWreck.z*.4,away)*uWreck.w,newer);
+  }
   if(dens<.004)discard;
   vec3 L=normalize(-uCenter);vec3 v=vWorld-uCenter;
   // The rings lie in the plane of the equator, so only the light needs rounding.
@@ -322,26 +358,29 @@ void main(){
   // Soft-edged and never black, or the planet's shadow looks like a piece missing from the ring.
   float soft=.05+.08*max(0.,-along/uRadius);
   float shadow=along<0.?smoothstep(1.-soft,1.+soft,off):1.;
-  float t=(r-RING_IN)/(uRingOut-RING_IN);
-  vec3 ice=mix(uColor*vec3(1.,.93,.84),vec3(1.,.93,.80),.34);
+  vec4 made=band(r,t);
+  vec3 ice=made.rgb;
   vec3 col=mix(ice*vec3(.60,.48,.40),ice,ringNoise(t*17.+uSeed));
   col=mix(col,ice*vec3(.72,.74,.82),smoothstep(.7,1.,t)*.6);
   // Wide rings shift from rust to ice blue, lane by lane.
   vec3 hue=mix(vec3(1.16,.84,.64),vec3(.74,.90,1.14),clamp(t*.8+ringNoise(r*2.6+uSeed*1.7)*.5-.12,0.,1.));
-  col*=mix(vec3(1.),hue,smoothstep(1.2,2.4,uRingOut-RING_IN)*.85);
+  col*=mix(vec3(1.),hue,smoothstep(1.2,2.4,uRingOut-RING_IN)*.85*made.a);
   // Light scattering forward through the ice when looking towards the star.
   float fwd=pow(max(dot(normalize(vWorld-cameraPosition),L),0.),5.);
   vec3 lit=col*uSun*(.72+fwd*.8)*mix(.22,1.,shadow);
+  if(uBlast.w>.003){float q=length(uBlast.xyz-vWorld)/uRadius;lit+=col*vec3(1.,.6,.3)*uBlast.w*1.6/(.2+q*q);}
+  // New rings are still warm.
+  lit+=mix(vec3(.9,.13,.02),vec3(1.9,.8,.25),uHeat)*uHeat*newer*(.35+.65*ringNoise(r*60.+uSeed));
   gl_FragColor=vec4(lit,clamp(dens*1.12,0.,.95));
   ${OUTPUT}
 }
 `;
 
 export const MOON_VERTEX = /* glsl */ `
-attribute vec4 aParent;attribute vec3 aTint;
-varying vec3 vObj;varying vec3 vWorld;varying vec3 vNormalW;varying vec4 vParent;varying vec3 vTint;
+attribute vec4 aParent;attribute vec3 aTint;attribute float aStrain;
+varying vec3 vObj;varying vec3 vWorld;varying vec3 vNormalW;varying vec4 vParent;varying vec3 vTint;varying float vStrain;
 void main(){
-  vObj=position;vParent=aParent;vTint=aTint;
+  vObj=position;vParent=aParent;vTint=aTint;vStrain=aStrain;
   mat4 M=modelMatrix*instanceMatrix;vec4 w=M*vec4(position,1.);
   vWorld=w.xyz;vNormalW=normalize(mat3(M)*normal);
   gl_Position=projectionMatrix*viewMatrix*w;
@@ -349,7 +388,7 @@ void main(){
 `;
 export const MOON_FRAGMENT = /* glsl */ `
 precision highp float;
-varying vec3 vObj;varying vec3 vWorld;varying vec3 vNormalW;varying vec4 vParent;varying vec3 vTint;
+varying vec3 vObj;varying vec3 vWorld;varying vec3 vNormalW;varying vec4 vParent;varying vec3 vTint;varying float vStrain;
 uniform samplerCube uMap;uniform float uEncode;uniform vec3 uSun;
 float hgt(vec3 d){vec4 m=textureCube(uMap,d);return m.r*.5+m.b*.55;}
 void main(){
@@ -362,7 +401,17 @@ void main(){
   vec3 v=vWorld-vParent.xyz;float along=dot(v,L);float off=length(v-L*along)/vParent.w;
   float eclipse=along<0.?smoothstep(.9,1.08,off):1.;
   vec3 col=vTint*mix(.42,1.05,smoothstep(.3,.7,m.r))*(1.+m.b*.9);
-  gl_FragColor=vec4(col*uSun*(max(dot(n,L),0.)*2.*eclipse+.012),1.);
+  vec3 lit=col*uSun*(max(dot(n,L),0.)*2.*eclipse+.012);
+  // Under strain it cracks, and the cracks open onto a molten heart.
+  if(vStrain>.004){
+    float w=.012+.085*vStrain*vStrain;
+    float open_=smoothstep(w,w*.12,abs(m.g-.5))+.8*smoothstep(w*.8,0.,abs(m.r-.5))+.6*smoothstep(w*.7,0.,abs(m.a-.48));
+    float seep=smoothstep(w*5.,0.,min(abs(m.g-.5),abs(m.r-.5)));
+    float on=smoothstep(.02,.35,vStrain);
+    lit+=mix(vec3(1.7,.24,.03),vec3(5.,2.3,.75),vStrain*min(open_,1.))*min(open_,1.4)*on;
+    lit+=vec3(1.1,.17,.02)*seep*vStrain*vStrain*1.1+vec3(1.3,.36,.08)*pow(vStrain,5.);
+  }
+  gl_FragColor=vec4(lit,1.);
   ${OUTPUT}
 }
 `;

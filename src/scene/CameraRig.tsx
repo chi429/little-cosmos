@@ -6,9 +6,10 @@ import type { OrbitControls as Controls } from 'three-stdlib';
 import { beltEdges } from '../simulation/belts';
 import { axialTilt, moonLook, moonOrbit, ringOuter, ringScale } from '../simulation/planetFactory';
 import { runtime } from '../simulation/runtime';
+import { wrecks } from '../simulation/wreck';
 import { auToScene } from '../simulation/orbitalPhysics';
 import { STAR_INFO, orbitRoom, orbitSize } from '../simulation/stars';
-import { useUi } from '../store/uiStore';
+import { useUi, type Insets } from '../store/uiStore';
 import { useUniverse, type UniverseState } from '../store/universeStore';
 import { clamp, damp, easeInOutCubic } from '../utils/math';
 
@@ -18,6 +19,10 @@ const STAR_SPAN = Math.max(...Object.values(STAR_INFO).map((s) => s.radius[2])) 
 
 /** As far back as the camera goes: enough to see a stretched orbit at 250 AU. */
 const MAX_DISTANCE = 460;
+
+const NOTHING_COVERED: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
+/** What the interface covers. It fades out completely for the biggest moments. */
+const covered = () => (useUi.getState().spectacle ? NOTHING_COVERED : useUi.getState().insets);
 
 const up = new THREE.Vector3(0, 1, 0);
 const TAU = Math.PI * 2;
@@ -34,6 +39,8 @@ interface Move {
   planetId: string | null;
   /** Bearing of the world from the star when the move was planned. */
   bearing: number;
+  /** Already with this world, so `fromTarget` is measured from it and the whole move travels along. */
+  riding: boolean;
 }
 
 /** How far the outermost world or belt gets from the star. */
@@ -79,7 +86,7 @@ export function CameraRig() {
   const start = (seconds: number) => {
     const c = controls.current;
     if (!c) return;
-    const { view, moon } = useUi.getState();
+    const { view, moon, spectacle } = useUi.getState();
     const { selectedId } = useUniverse.getState();
     const b = view === 'planet' && selectedId ? runtime.bodies.get(selectedId) : undefined;
     // A world created this instant has no position yet; go as soon as it does.
@@ -97,10 +104,11 @@ export function CameraRig() {
         const { lean, roll } = axialTilt(planet);
         const pole = up.clone().applyEuler(new THREE.Euler(lean, 0, roll));
         const height = offset.dot(pole);
-        if (Math.abs(height) < 0.38) offset.addScaledVector(pole, 0.38 - height).normalize();
+        const clear = spectacle ? 0.56 : 0.38;
+        if (Math.abs(height) < clear) offset.addScaledVector(pole, clear - height).normalize();
       }
       // Fill most of the space the interface leaves, whatever its shape.
-      const { insets: i } = useUi.getState();
+      const i = covered();
       const free = Math.max(130, Math.min(size.width - i.left - i.right, size.height - i.top - i.bottom));
       let span = planet?.rings ? 2.15 * ringScale(planet) : 1.16;
       if (planet && moon !== null && moon < planet.moons)
@@ -111,9 +119,13 @@ export function CameraRig() {
     } else {
       to = new THREE.Spherical((view === 'star' ? starDistance : systemDistance)(size.width, size.height), 1.1, from.theta);
     }
-    // Take the short way round.
-    to.theta = from.theta + shortest(to.theta - from.theta);
-    move.current = { t: 0, seconds, fromTarget: c.target.clone(), from, to, planetId: b ? selectedId : null, bearing: b ? bearingOf(b) : 0 };
+    // Take the short way round, and never swing far while there is something to watch.
+    const swing = shortest(to.theta - from.theta);
+    to.theta = from.theta + (spectacle ? clamp(swing, -0.7, 0.7) : swing);
+    const riding = !!b && (last.current?.id === b.id || move.current?.planetId === b.id);
+    const fromTarget = c.target.clone();
+    if (b && riding) fromTarget.sub(new THREE.Vector3(b.x, 0, b.z));
+    move.current = { t: 0, seconds, fromTarget, from, to, planetId: b ? selectedId : null, bearing: b ? bearingOf(b) : 0, riding };
     last.current = null;
   };
 
@@ -124,12 +136,19 @@ export function CameraRig() {
   const cinematic = useUi((s) => s.dialog === 'intro' || s.dialog === 'complete');
   const insets = useUi((s) => s.insets);
   const moon = useUi((s) => s.moon);
+  const spectacle = useUi((s) => s.spectacle);
   // Coarse, so the overview only reframes when the system has clearly grown or shrunk.
   const reach = useUniverse((s) => Math.round(systemReach(s) / 2));
 
   useEffect(() => start(nonce === 0 ? 3.2 : 1.7), [nonce]); // eslint-disable-line
   useEffect(() => { if (!introOpen && useUi.getState().view === 'system') start(2.4); }, [introOpen]); // eslint-disable-line
   useEffect(() => { if (useUi.getState().view === 'planet') start(1.4); }, [moon]); // eslint-disable-line
+  // Glide back to take in the whole ring; after the moon effect, so this move wins.
+  const seen = useRef(false);
+  useEffect(() => {
+    if (spectacle || seen.current) { if (useUi.getState().view === 'planet') start(spectacle ? 6 : 1.8); }
+    seen.current = spectacle;
+  }, [spectacle]); // eslint-disable-line
   // Reframe the overview when the free space or the number of worlds changes.
   useEffect(() => {
     if (useUi.getState().view !== 'planet') start(1.2);
@@ -152,15 +171,21 @@ export function CameraRig() {
         move.current = null;
       } else {
         target.current.set(b?.x ?? 0, 0, b?.z ?? 0);
-        c.target.lerpVectors(m.fromTarget, target.current, k);
+        const turned = b ? shortest(bearingOf(b) - m.bearing) : 0;
         // Rise slightly mid-flight so long moves arc instead of sliding.
         const arc = Math.sin(k * Math.PI) * 0.14;
         const s = new THREE.Spherical(
           Math.exp(THREE.MathUtils.lerp(Math.log(m.from.radius), Math.log(m.to.radius), k)),
           clamp(THREE.MathUtils.lerp(m.from.phi, m.to.phi, k) - arc, 0.1, 1.54),
-          THREE.MathUtils.lerp(m.from.theta, m.to.theta + (b ? shortest(bearingOf(b) - m.bearing) : 0), k),
+          THREE.MathUtils.lerp(m.from.theta + (m.riding ? turned : 0), m.to.theta + turned, k),
         );
+        // Turn towards the subject as fast as the view closes in, so it stays on screen throughout.
+        const zoom = m.from.radius - m.to.radius;
+        const left = Math.abs(zoom) > 0.01 ? (s.radius - m.to.radius) / zoom : 1 - k;
+        if (m.riding) c.target.copy(m.fromTarget).multiplyScalar(left).add(target.current);
+        else c.target.lerpVectors(target.current, m.fromTarget, left);
         camera.position.setFromSpherical(s).add(c.target);
+        camera.lookAt(c.target); // the controls are off during a move, so they won't
         if (m.t >= 1) {
           move.current = null;
           last.current = b ? { id: b.id, x: b.x, z: b.z } : null;
@@ -187,12 +212,16 @@ export function CameraRig() {
     c.maxDistance = move.current ? Infinity : b ? 90 : MAX_DISTANCE;
 
     // Slide the picture so the subject sits in the space the interface leaves.
-    const sx = (insets.right - insets.left) / 2;
-    const sy = (insets.bottom - insets.top) / 2;
+    const edge = covered();
+    const sx = (edge.right - edge.left) / 2;
+    const sy = (edge.bottom - edge.top) / 2;
     shift.current.x = damp(shift.current.x, sx, 4, dt);
     shift.current.y = damp(shift.current.y, sy, 4, dt);
+    // A jolt when a moon breaks, unless the player has asked for less motion.
+    const age = wrecks.current?.age ?? 9;
+    const shake = age < 2 && !matchMedia('(prefers-reduced-motion: reduce)').matches ? size.height * 0.011 * Math.exp(-age * 3.2) : 0;
     (camera as THREE.PerspectiveCamera).setViewOffset(
-      size.width, size.height, shift.current.x, shift.current.y, size.width, size.height,
+      size.width, size.height, shift.current.x + shake * Math.sin(age * 61), shift.current.y + shake * Math.cos(age * 47), size.width, size.height,
     );
   }, -2);
 

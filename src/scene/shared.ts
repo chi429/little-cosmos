@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 /** One uniform object shared by every scene material, updated once per frame. */
 export const sharedUniforms = {
@@ -20,3 +21,10 @@ export const sphereFine = new THREE.SphereGeometry(1, 320, 200);
 export const sphereHigh = new THREE.SphereGeometry(1, 128, 96);
 export const sphereLow = new THREE.SphereGeometry(1, 56, 40);
 export const quad = new THREE.PlaneGeometry(1, 1);
+/** A lump for shaders to turn into boulders. */
+export const rock = (() => {
+  const g = new THREE.IcosahedronGeometry(1, 1);
+  g.deleteAttribute('normal');
+  g.deleteAttribute('uv');
+  return mergeVertices(g); // 42 corners instead of 240
+})();

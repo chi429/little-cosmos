@@ -1,7 +1,6 @@
 import { useFrame, useThree } from '@react-three/fiber';
 import { memo, useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { focusBelt } from '../../hooks/useFocusPlanet';
 import { DUST_FRAGMENT, DUST_VERTEX, ROCK_FRAGMENT, ROCK_VERTEX } from '../../shaders/belt';
 import { beltEdges, beltSpeed, clearing } from '../../simulation/belts';
@@ -13,14 +12,8 @@ import { useUniverse } from '../../store/universeStore';
 import type { AsteroidBelt } from '../../types/planet';
 import { damp, seeded } from '../../utils/math';
 import { ribbon } from '../orbits/Orbit';
-import { sharedUniforms } from '../shared';
+import { rock, sharedUniforms } from '../shared';
 
-const rock = (() => {
-  const g = new THREE.IcosahedronGeometry(1, 1);
-  g.deleteAttribute('normal');
-  g.deleteAttribute('uv');
-  return mergeVertices(g); // 42 corners instead of 240
-})();
 /** A full turn of every rock's own lap; see the shader. */
 const WRAP = Math.PI * 2 * 64;
 

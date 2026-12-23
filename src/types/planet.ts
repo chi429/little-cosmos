@@ -1,12 +1,20 @@
 export type PlanetType =
   | 'rocky' | 'ocean' | 'gas' | 'ice'
   | 'dwarf' | 'hot-jupiter' | 'super-saturn' | 'ice-giant'
-  | 'bloom' | 'aurora';
+  | 'bloom' | 'aurora' | 'pearl';
 
 export interface MoonLook {
   /** Radius as a fraction of the world it circles. */
   size: number;
   color: string;
+}
+
+/** A stretch of a world's rings, left by one broken moon. */
+export interface RingBand {
+  /** null is the pale ice a world's own rings are made of. */
+  color: string | null;
+  /** Radius of the moon it came from, as a fraction of the world's; bigger moons leave more. */
+  size: number;
 }
 
 export type LandKind = 'natural' | 'mountains' | 'canyons' | 'craters' | 'volcanoes' | 'dunes' | 'islands';
@@ -51,6 +59,8 @@ export interface Planet {
   /** Coverage the world is filling (or draining) towards. */
   waterTarget: number;
   rings: boolean;
+  /** What the rings are made of, from the inside out. Empty for rings a world formed by itself. */
+  ringBands: RingBand[];
   moons: number;
   /** Moons the player has restyled, oldest first; null keeps the natural look. */
   moonLooks: (MoonLook | null)[];

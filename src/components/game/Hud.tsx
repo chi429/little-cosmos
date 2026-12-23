@@ -158,8 +158,9 @@ function LandscapeHud() {
 
 export function Hud() {
   const layout = useLayout();
+  const spectacle = useUi((s) => s.spectacle);
   return (
-    <div className="pointer-events-none absolute inset-0" data-layout={layout}>
+    <div className={`pointer-events-none absolute inset-0 transition-opacity ${spectacle ? 'opacity-0 duration-300' : 'duration-700'}`} data-layout={layout} inert={spectacle}>
       {layout === 'desktop' ? <DesktopHud /> : layout === 'portrait' ? <PortraitHud /> : <LandscapeHud />}
     </div>
   );

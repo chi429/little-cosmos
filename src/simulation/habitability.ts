@@ -40,7 +40,7 @@ export const isTemperate = (celsius: number) => celsius >= LIFE_MIN_C && celsius
 
 const TYPE_SCORE: Record<PlanetType, number> = {
   rocky: 8, ocean: 10, bloom: 10, ice: 6, aurora: 8, dwarf: 4,
-  gas: 0, 'hot-jupiter': 0, 'super-saturn': 0, 'ice-giant': 0,
+  gas: 0, 'hot-jupiter': 0, 'super-saturn': 0, 'ice-giant': 0, pearl: 0,
 };
 
 export function habitabilityScore(p: Planet, warmth = 1): number {
@@ -77,6 +77,7 @@ export function environmentNote(p: Planet, warmth = 1): string {
       : 'Out here it cools. Move it closer to make it glow.';
   if (p.type === 'super-saturn') return 'Its rings are far wider than the world itself.';
   if (p.type === 'ice-giant') return 'Fierce winds over a deep, slushy ocean.';
+  if (p.type === 'pearl') return 'Thin, high clouds split the light like a shell.';
   return 'No solid ground, only weather.';
 }
 

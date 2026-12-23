@@ -1,11 +1,13 @@
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
+import { breakMoon } from '../../app/actions';
+import { sound } from '../../audio/engine';
 import { MOON_FRAGMENT, MOON_VERTEX } from '../../shaders/planet';
-import { MAX_MOONS, MAX_PLANETS, moonLook, moonPosition } from '../../simulation/planetFactory';
+import { moonMotion } from '../../simulation/moons';
+import { MAX_MOONS, MAX_PLANETS, moonLook } from '../../simulation/planetFactory';
 import { runtime } from '../../simulation/runtime';
 import { useUniverse } from '../../store/universeStore';
-import { damp } from '../../utils/math';
 import { bakeCubemap } from '../bakeCubemap';
 import { sharedUniforms, sphereLow } from '../shared';
 
@@ -15,12 +17,14 @@ const COUNT = MAX_PLANETS * MAX_MOONS;
 export function Moons() {
   const gl = useThree((s) => s.gl);
   const mesh = useRef<THREE.InstancedMesh>(null);
-  const sizes = useRef(new Map<string, number>());
+  const heard = useRef(0);
 
-  const { geometry, material, parents, tints } = useMemo(() => {
+  const { geometry, material, parents, tints, strains } = useMemo(() => {
     const geometry = sphereLow.clone();
     const parents = new THREE.InstancedBufferAttribute(new Float32Array(COUNT * 4), 4);
     const tints = new THREE.InstancedBufferAttribute(new Float32Array(COUNT * 3), 3);
+    const strains = new THREE.InstancedBufferAttribute(new Float32Array(COUNT), 1);
+    geometry.setAttribute('aStrain', strains);
     geometry.setAttribute('aParent', parents);
     geometry.setAttribute('aTint', tints);
     const material = new THREE.ShaderMaterial({
@@ -28,7 +32,7 @@ export function Moons() {
       fragmentShader: MOON_FRAGMENT,
       uniforms: { ...sharedUniforms, uMap: { value: null } },
     });
-    return { geometry, material, parents, tints };
+    return { geometry, material, parents, tints, strains };
   }, []);
 
   useEffect(() => {
@@ -42,7 +46,7 @@ export function Moons() {
   }, [gl, geometry, material]);
 
   const scratch = useMemo(
-    () => ({ m: new THREE.Matrix4(), v: new THREE.Vector3(), q: new THREE.Quaternion(), s: new THREE.Vector3(), e: new THREE.Euler(), t: new THREE.Color() }),
+    () => ({ m: new THREE.Matrix4(), v: new THREE.Vector3(), q: new THREE.Quaternion(), s: new THREE.Matrix4(), e: new THREE.Euler(), t: new THREE.Color() }),
     [],
   );
 
@@ -50,40 +54,52 @@ export function Moons() {
     const inst = mesh.current;
     if (!inst) return;
     const { m, v, q, s, e, t } = scratch;
-    const live = new Set<string>();
+    const broken = moonMotion.advance(useUniverse.getState().planets, runtime.time, Math.min(dt, 0.05));
+    if (broken) breakMoon(broken);
     let n = 0;
+    let loudest = 0;
     for (const p of useUniverse.getState().planets) {
       const b = runtime.bodies.get(p.id);
       if (!b) continue;
       e.set(b.lean, 0, b.roll);
-      for (let i = 0; i < MAX_MOONS; i++) {
-        const key = `${p.id}:${i}`;
-        const look = moonLook(p, i);
-        const size = damp(sizes.current.get(key) ?? 0, i < p.moons ? look.size : 0, 4, dt);
-        if (size < 0.002 && i >= p.moons) {
-          sizes.current.delete(key);
-          continue;
-        }
-        live.add(key);
-        sizes.current.set(key, size);
-        const at = moonPosition(p, i, runtime.time);
-        v.set(at.x, at.y, at.z).multiplyScalar(b.radius).applyEuler(e);
-        v.x += b.x;
-        v.z += b.z;
-        q.setFromEuler(e);
-        m.compose(v, q, s.setScalar(b.radius * size));
+      moonMotion.of(p.id).forEach((moon, i) => {
+        const { size, strain } = moon;
+        loudest = Math.max(loudest, strain);
+        // Its world pulls hardest on the near side, so it stretches, and shudders near the end.
+        const shake = strain * strain * strain * size * 0.16;
+        const at = sharedUniforms.uTime.value * 60;
+        v.set(moon.x + Math.sin(at) * shake, moon.y + Math.sin(at * 1.3) * shake, moon.z + Math.cos(at * 0.9) * shake)
+          .multiplyScalar(b.radius).applyEuler(e);
+        const away = Math.hypot(moon.x, moon.y, moon.z) || 1;
+        const x = moon.x / away;
+        const y = moon.y / away;
+        const z = moon.z / away;
+        const w = b.radius * size * (1 - 0.1 * strain);
+        const pull = b.radius * size * 0.5 * strain;
+        s.set(
+          w + pull * x * x, pull * x * y, pull * x * z, 0,
+          pull * x * y, w + pull * y * y, pull * y * z, 0,
+          pull * x * z, pull * y * z, w + pull * z * z, 0,
+          0, 0, 0, 1,
+        );
+        m.makeRotationFromQuaternion(q.setFromEuler(e)).multiply(s).setPosition(v.x + b.x, v.y, v.z + b.z);
         inst.setMatrixAt(n, m);
         parents.setXYZW(n, b.x, 0, b.z, b.radius);
-        t.set(look.color);
+        t.set(moonLook(p, i).color);
         tints.setXYZ(n, t.r, t.g, t.b);
+        strains.setX(n, strain);
         n++;
-      }
+      });
     }
-    for (const k of sizes.current.keys()) if (!live.has(k)) sizes.current.delete(k);
+    if (Math.abs(loudest - heard.current) > 0.012 || (loudest === 0 && heard.current > 0)) {
+      heard.current = loudest;
+      sound.strain(loudest);
+    }
     inst.count = n;
     inst.instanceMatrix.needsUpdate = true;
     parents.needsUpdate = true;
     tints.needsUpdate = true;
+    strains.needsUpdate = true;
   });
 
   return <instancedMesh ref={mesh} args={[geometry, material, COUNT]} frustumCulled={false} raycast={() => null} />;

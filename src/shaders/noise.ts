@@ -37,7 +37,12 @@ vec3 hash33(vec3 p){
 
 /** Ring density at r (in planet radii); shared by the rings and their shadow. */
 export const RING = /* glsl */ `
-const float RING_IN=1.42;uniform float uRingOut;
+const float RING_IN=1.42;uniform float uRingOut,uRingFill;
+/** While a moon is breaking up: the angle it started from, how far its lanes have turned, how far it has spread and how solid it looks. */
+uniform vec4 uWreck;
+/** Where across the rings its band begins; above 1 when there is none. */
+uniform float uNewBand;
+float fresh(float t){return smoothstep(uNewBand-.012,uNewBand+.012,t);}
 float ringHash(float n){return fract(sin(n*91.345)*47453.5453);}
 float ringNoise(float x){float i=floor(x);float f=fract(x);f=f*f*(3.-2.*f);return mix(ringHash(i),ringHash(i+1.),f);}
 float ringDensity(float r,float seed){
@@ -53,7 +58,7 @@ float ringDensity(float r,float seed){
   for(int i=0;i<3;i++)lanes*=1.-.97*smoothstep(.2,.15,abs(r-2.75-.62*float(i)));
   d*=mix(gaps,lanes,smoothstep(1.2,2.4,uRingOut-RING_IN));
   d*=mix(.35,1.,smoothstep(.02,.26,t));          // thin inner ring
-  return d*smoothstep(0.,.03,t)*smoothstep(1.,.96,t);
+  return d*uRingFill*smoothstep(0.,.03,t)*smoothstep(1.,.96,t);
 }
 `;
 

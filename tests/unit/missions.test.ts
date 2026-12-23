@@ -3,7 +3,8 @@ import { MISSIONS, nextMission } from '../../src/missions/catalog';
 import { FRONTIER } from '../../src/missions/frozenFrontier';
 import { currentStepIndex } from '../../src/missions/missionEngine';
 import { surfaceTemperature } from '../../src/simulation/habitability';
-import { DISTANCE_SCALE, createEira, createNova } from '../../src/simulation/planetFactory';
+import { ringColors } from '../../src/simulation/rings';
+import { DISTANCE_SCALE, createEira, createNova, createOona, createPlanet } from '../../src/simulation/planetFactory';
 import { initialMissions, useMissions } from '../../src/store/missionStore';
 import { STAR_INFO, createStar, type StarType } from '../../src/simulation/stars';
 import { currentWarmth, initialUniverse, useUniverse } from '../../src/store/universeStore';
@@ -100,7 +101,8 @@ describe('The Frozen Frontier', () => {
   it('opens once First Life is complete', () => {
     expect(nextMission([])?.id).toBe('first-life');
     expect(nextMission(['first-life'])?.id).toBe('frozen-frontier');
-    expect(nextMission(['first-life', 'frozen-frontier'])).toBeNull();
+    expect(nextMission(['first-life', 'frozen-frontier'])?.id).toBe('ring-maker');
+    expect(nextMission(['first-life', 'frozen-frontier', 'ring-maker'])).toBeNull();
   });
 
   it('plays through from silent ice to a living world', () => {
@@ -209,4 +211,62 @@ it('caps the system at twelve worlds', () => {
   }
   expect(u().planets).toHaveLength(12);
   expect(new Set(u().planets.map((p) => p.name)).size).toBe(12);
+});
+
+describe('The Ring Maker', () => {
+  const meetOona = () => {
+    m().start('ring-maker');
+    const id = u().addWorld(createOona(currentWarmth()))!;
+    m().assignPlanet(id);
+    u().select(id);
+    evaluate();
+    return id;
+  };
+
+  it('asks for two moons of different colours', () => {
+    const id = meetOona();
+    expect(step()).toBe('break');
+    u().updatePlanet(id, { rings: true }); // plain rings are not made from a moon
+    evaluate();
+    expect(step()).toBe('break');
+    u().updatePlanet(id, { rings: false });
+    u().shatterMoon(id, 1);
+    evaluate();
+    expect(step()).toBe('band');
+    expect(m().discoveries).toContain('moonfall');
+    u().shatterMoon(id, 0);
+    evaluate();
+    expect(m().progress.status).toBe('complete');
+    expect(m().unlocked).toContain('pearl');
+    expect(m().discoveries).toContain('ring-maker');
+  });
+
+  it('can still be finished after two moons of the same colour, by adding another', () => {
+    const id = meetOona();
+    u().updatePlanet(id, { moonLooks: [{ size: 0.2, color: '#7fb8e4' }, { size: 0.2, color: '#7fb8e4' }] });
+    u().shatterMoon(id, 0);
+    u().shatterMoon(id, 0);
+    evaluate();
+    expect(step()).toBe('band');
+    u().updatePlanet(id, { moons: 2, moonLooks: [{ size: 0.2, color: '#e79a86' }] });
+    u().shatterMoon(id, 0);
+    evaluate();
+    expect(m().progress.status).toBe('complete');
+  });
+
+  it('starts with three moons of three colours under every star', () => {
+    for (const type of Object.keys(STAR_INFO) as StarType[]) {
+      u().setStar(createStar(type));
+      const oona = createOona(currentWarmth());
+      expect(new Set(oona.moonLooks.map((l) => l?.color)).size).toBe(3);
+      expect([oona.moons, oona.rings]).toEqual([3, false]);
+    }
+  });
+
+  it('gives no reward for the rings a Pearl giant arrives with', () => {
+    u().replace({ ...initialUniverse(), planets: [createPlanet('pearl')] });
+    expect(ringColors(u().planets[0]!)).toHaveLength(3);
+    evaluate();
+    expect(m().discoveries).not.toContain('moonfall');
+  });
 });

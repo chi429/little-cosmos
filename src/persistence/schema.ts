@@ -4,10 +4,11 @@ import { BELT_LIMITS, MAX_BELTS, createBelt } from '../simulation/belts';
 import {
   LAND_INFO, LIMITS, MAX_MOONS, MAX_PLANETS, MAX_SHUFFLES, NATURAL_LAND, TYPE_INFO, createPlanet,
 } from '../simulation/planetFactory';
+import { MAX_BANDS } from '../simulation/rings';
 import { STAR_INFO, createStar, resizeStar, type Star, type StarType } from '../simulation/stars';
 import { STARTER_TYPES, type MissionSnapshot } from '../store/missionStore';
 import { SPEEDS, type UniverseSnapshot } from '../store/universeStore';
-import type { AsteroidBelt, LandKind, Landscape, MoonLook, Planet, PlanetType } from '../types/planet';
+import type { AsteroidBelt, LandKind, Landscape, MoonLook, Planet, PlanetType, RingBand } from '../types/planet';
 import { clamp } from '../utils/math';
 
 export const SAVE_FORMAT = 'little-cosmos';
@@ -41,6 +42,10 @@ const isHex = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-f]{
 const moonLooks = (v: unknown): (MoonLook | null)[] =>
   (Array.isArray(v) ? v.slice(0, MAX_MOONS) : []).map((m) =>
     isObj(m) && isHex(m.color) ? { size: num(m.size, 0.16, LIMITS.moonSize), color: m.color } : null);
+
+const ringBands = (v: unknown): RingBand[] =>
+  (Array.isArray(v) ? v.slice(0, MAX_BANDS) : []).flatMap((b) =>
+    isObj(b) && (b.color === null || isHex(b.color)) ? [{ color: b.color, size: num(b.size, 0.16, [0.01, 10]) }] : []);
 
 const landscape = (v: unknown): Landscape => {
   if (!isObj(v)) return NATURAL_LAND;
@@ -83,6 +88,7 @@ function parsePlanet(raw: unknown, index: number): Planet {
     water,
     waterTarget: num(raw.waterTarget, water, unit),
     rings: bool(raw.rings, d.rings),
+    ringBands: ringBands(raw.ringBands),
     moons: Math.round(num(raw.moons, 0, [0, MAX_MOONS])),
     moonLooks: moonLooks(raw.moonLooks),
     life: num(raw.life, 0, unit),

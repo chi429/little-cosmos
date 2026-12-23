@@ -3,9 +3,12 @@ import { addWater, seedLife, stepEnvironment, thickenAir } from '../simulation/t
 import {
   MAX_PLANETS, convertPlanet, createPlanet, findOpenDistance, findOpenPhase, initialPlanets, suggestName,
 } from '../simulation/planetFactory';
+import { moonMotion } from '../simulation/moons';
+import { shatterMoon } from '../simulation/rings';
 import { runtime } from '../simulation/runtime';
 import { MAX_BELTS, createBelt } from '../simulation/belts';
 import { DEFAULT_STAR, orbitRoom, starWarmth, type Star } from '../simulation/stars';
+import { wrecks } from '../simulation/wreck';
 import type { AsteroidBelt, GameMode, Planet, PlanetType } from '../types/planet';
 
 export const SPEEDS = [0.25, 1, 3, 8] as const;
@@ -46,6 +49,8 @@ export interface UniverseState {
   addWater: (id: string) => void;
   thickenAir: (id: string) => void;
   seedLife: (id: string) => void;
+  /** Turns one of a world's moons into rings. */
+  shatterMoon: (id: string, moon: number) => void;
   tick: (dt: number) => void;
   togglePaused: () => void;
   setSpeed: (speed: number) => void;
@@ -135,6 +140,7 @@ export const useUniverse = create<UniverseState>()((set, get) => ({
   addWater: (id) => set((s) => ({ planets: mapOne(s.planets, id, (p) => addWater(p, warmthOf(s))) })),
   thickenAir: (id) => set((s) => ({ planets: mapOne(s.planets, id, (p) => thickenAir(p, warmthOf(s))) })),
   seedLife: (id) => set((s) => ({ planets: mapOne(s.planets, id, (p) => seedLife(p, warmthOf(s))) })),
+  shatterMoon: (id, moon) => set((s) => ({ planets: mapOne(s.planets, id, (p) => shatterMoon(p, moon)) })),
   tick: (dt) => {
     const { planets } = get();
     const warmth = warmthOf(get());
@@ -152,6 +158,8 @@ export const useUniverse = create<UniverseState>()((set, get) => ({
   toggleHabitableZone: () => set((s) => ({ showHabitableZone: !s.showHabitableZone })),
   replace: (next) => {
     runtime.reset();
+    moonMotion.reset();
+    wrecks.reset();
     set({ ...next, ...NOTHING });
   },
 }));

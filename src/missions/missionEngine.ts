@@ -5,8 +5,8 @@
  */
 import type { Planet, PlanetType } from '../types/planet';
 
-export type MissionAction = 'create-world' | 'select-world' | 'add-water' | 'thicken-air' | 'seed-life';
-export type ControlHighlight = 'distance' | 'eccentricity' | 'terraform' | null;
+export type MissionAction = 'create-world' | 'select-world' | 'add-water' | 'thicken-air' | 'seed-life' | 'show-moons';
+export type ControlHighlight = 'distance' | 'eccentricity' | 'terraform' | 'moons' | null;
 
 export interface MissionProgress {
   missionId: string;
@@ -37,6 +37,8 @@ export interface MissionStep {
   highlight?: ControlHighlight;
   /** The range to aim for on the highlighted slider. */
   target?: (ctx: MissionContext) => readonly [number, number];
+  /** Can be done while time is paused. */
+  timeless?: boolean;
   /** Set when reached; the step then stays complete. */
   latch?: boolean;
 }

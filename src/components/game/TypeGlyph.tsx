@@ -12,16 +12,25 @@ const P: Record<PlanetType, { base: string; dark: string; light: string }> = {
   'ice-giant': { base: '#4488cc', dark: '#1f4c8c', light: '#c5ecff' },
   bloom: { base: '#2f7480', dark: '#143f52', light: '#efa3b4' },
   aurora: { base: '#1d5a74', dark: '#0c2c44', light: '#eaf5f6' },
+  pearl: { base: '#ddd0da', dark: '#9a86ac', light: '#ffffff' },
 };
 
 /** Disc sizes that differ from the usual 20, so small and wide worlds read at a glance. */
-const R: Partial<Record<PlanetType, number>> = { dwarf: 12, 'super-saturn': 11 };
+const R: Partial<Record<PlanetType, number>> = { dwarf: 12, 'super-saturn': 11, pearl: 16 };
 const LANES = [[29, 11.5, 1.6], [24, 9.2, 3], [18.5, 6.8, 2.4]] as const;
 
 /** Half of the Super Saturn's rings: 0 behind the world, 1 in front. */
 const Lanes = ({ sweep, color }: { sweep: 0 | 1; color: string }) => (
   <g fill="none" stroke={color} strokeOpacity={sweep ? 1 : 0.5} transform="rotate(-18 32 32)">
     {LANES.map(([x, y, w]) => <path key={x} d={`M${32 - x} 32A${x} ${y} 0 0 ${sweep ? 0 : 1} ${32 + x} 32`} strokeWidth={w} />)}
+  </g>
+);
+
+const PEARL_BANDS = [[22, 7.4, '#e79a92'], [25, 8.6, '#f0d692'], [28, 9.8, '#8fc0e6']] as const;
+/** Half of the Pearl giant's rings, one colour for each moon it lost. */
+const Bands = ({ sweep }: { sweep: 0 | 1 }) => (
+  <g fill="none" strokeOpacity={sweep ? 1 : 0.5} strokeWidth="2.6" transform="rotate(-18 32 32)">
+    {PEARL_BANDS.map(([x, y, stroke]) => <path key={x} stroke={stroke} d={`M${32 - x} 32A${x} ${y} 0 0 ${sweep ? 0 : 1} ${32 + x} 32`} />)}
   </g>
 );
 
@@ -40,6 +49,7 @@ export function TypeGlyph({ type, className }: { type: PlanetType; className?: s
       </defs>
       {type === 'gas' && <path d="M5 40 A29 8 -18 0 1 59 24" fill="none" stroke={c.light} strokeOpacity=".5" strokeWidth="3" />}
       {type === 'super-saturn' && <Lanes sweep={0} color={c.light} />}
+      {type === 'pearl' && <Bands sweep={0} />}
       {type === 'hot-jupiter' && <circle cx="32" cy="32" r="24" fill={c.light} opacity=".22" />}
       <g clipPath={`url(#${id}c)`}>
         <rect width="64" height="64" fill={c.base} />
@@ -52,12 +62,14 @@ export function TypeGlyph({ type, className }: { type: PlanetType; className?: s
         {type === 'dwarf' && (<g><path d="M18 20h28v7c-7 4-11-2-17 1s-7 1-11 3z" fill={c.dark} opacity=".75" /><path d="M32 42c-7-5-9-8-8-11s5-4 8 0c3-4 7-3 8 0s-1 6-8 11z" fill={c.light} /></g>)}
         {type === 'hot-jupiter' && [[14, 4, 'dark'], [22, 3, 'light'], [28, 5, 'dark'], [36, 4, 'light'], [44, 5, 'dark']].map(([y, h, k]) => <path key={String(y)} d={`M8 ${y}q12 -3 24 0t24 -2v${h}q-12 3 -24 0t-24 2z`} fill={c[k as 'light' | 'dark']} opacity=".8" />)}
         {type === 'super-saturn' && <path d="M18 27q14 -4 28 -5v4q-14 1 -28 5zM18 37q14 -4 28 -5v3q-14 1 -28 5z" fill={c.dark} opacity=".6" />}
+        {type === 'pearl' && (<g><path d="M12 24q20 -8 40 0v6q-20 -7 -40 0z" fill="#efb9c4" opacity=".7" /><path d="M12 34q20 -7 40 0v6q-20 -6 -40 0z" fill="#a9cdea" opacity=".75" /><path d="M14 43q18 -5 36 0v6q-18 -5 -36 0z" fill={c.dark} opacity=".45" /><ellipse cx="26" cy="24" rx="5" ry="3.4" fill={c.light} opacity=".9" /></g>)}
         {type === 'ice-giant' && (<g><path d="M38 8q9 24 -2 48h8q10 -24 2 -48z" fill={c.light} opacity=".35" /><ellipse cx="27" cy="36" rx="4" ry="6.5" fill={c.dark} opacity=".85" /><path d="M21 27q1.5 -6 5 -9M33 46q3 -5 3 -11M31 24q2 -3 2 -7" stroke="#fff" strokeOpacity=".9" strokeWidth="1.8" fill="none" strokeLinecap="round" /></g>)}
         <circle cx="32" cy="32" r="20" fill={`url(#${id}s)`} />
       </g>
       {type === 'aurora' && (<g fill="none" strokeLinecap="round"><path d="M13 24c6-7 11 1 18-4s12-5 20 2" stroke="#4fe39a" strokeWidth="3.4" /><path d="M15 18c6-6 11 0 17-4s11-3 16 2" stroke="#a477f2" strokeWidth="2.2" opacity=".85" /></g>)}
       {type === 'gas' && <path d="M5 40 A29 8 -18 0 0 59 24" fill="none" stroke={c.light} strokeWidth="3" />}
       {type === 'super-saturn' && <Lanes sweep={1} color={c.light} />}
+      {type === 'pearl' && <Bands sweep={1} />}
     </svg>
   );
 }

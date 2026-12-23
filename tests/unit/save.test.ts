@@ -47,6 +47,25 @@ describe('saves', () => {
     expect({ ...after, savedAt: '' }).toEqual({ ...before, savedAt: '' });
   });
 
+  it('keeps rings made from moons, and repairs damaged ones', async () => {
+    const u = useUniverse.getState();
+    u.shatterMoon('maris', 0);
+    const made = useUniverse.getState().planets.find((p) => p.id === 'maris')!;
+    expect(made.ringBands).toHaveLength(1);
+    const json = exportJson().json;
+    await resetUniverse('empty');
+    await importJson(json);
+    expect(useUniverse.getState().planets.find((p) => p.id === 'maris')).toEqual(made);
+
+    const raw = JSON.parse(json);
+    const world = raw.universe.planets.find((p: { id: string }) => p.id === 'maris');
+    world.ringBands = [{ color: 'red', size: 1 }, { color: '#123456', size: -4 }, null, { color: null }, ...Array(9).fill({ color: '#ffffff', size: 0.1 })];
+    const bands = parseSave(raw).universe.planets.find((p) => p.id === 'maris')!.ringBands;
+    expect(bands).toEqual([{ color: '#123456', size: 0.01 }, { color: null, size: 0.16 }, { color: '#ffffff', size: 0.1 }, { color: '#ffffff', size: 0.1 }]);
+    delete world.ringBands; // as every older save
+    expect(parseSave(raw).universe.planets.find((p) => p.id === 'maris')!.ringBands).toEqual([]);
+  });
+
   it('keeps missions, thickening air and Aurora worlds', async () => {
     const m = useMissions.getState();
     m.start('first-life');

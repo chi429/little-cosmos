@@ -70,12 +70,15 @@ export const TYPE_INFO: Record<PlanetType, { label: string; blurb: string }> = {
   'ice-giant': { label: 'Ice giant', blurb: 'Blue, windy and tipped on its side.' },
   bloom: { label: 'Bloom world', blurb: 'Lush continents of pink blossom.' },
   aurora: { label: 'Aurora world', blurb: 'Ice and open sea under dancing light.' },
+  pearl: { label: 'Pearl giant', blurb: 'A shimmering giant, ringed by lost moons.' },
 };
 
-const GIANTS: ReadonlySet<PlanetType> = new Set(['gas', 'hot-jupiter', 'super-saturn', 'ice-giant']);
+const GIANTS: ReadonlySet<PlanetType> = new Set(['gas', 'hot-jupiter', 'super-saturn', 'ice-giant', 'pearl']);
 /** Giants are all weather: no ground to flood, plant or stand on. */
 export const isGiant = (type: PlanetType) => GIANTS.has(type);
 
+/** Inner edge of every world's rings, in planet radii. */
+export const RING_INNER = 1.42;
 /** Outer edge of a type's rings, in planet radii. */
 export const ringOuter = (type: PlanetType) => (type === 'super-saturn' ? 4.4 : 2.42);
 /** How much wider a world's rings are than ordinary ones, for framing it. */
@@ -113,6 +116,7 @@ const BASE: Planet = {
   water: 0,
   waterTarget: 0,
   rings: false,
+  ringBands: [],
   moons: 0,
   moonLooks: [],
   life: 0,
@@ -151,6 +155,10 @@ const TYPE_DEFAULTS: Record<PlanetType, Partial<Planet>> = {
     lifeSeeded: true,
     stability: 1,
   },
+  pearl: {
+    radius: 1.6, color: '#e3d6dc', atmosphere: 0.7, rings: true, moons: 1, rotationSpeed: 0.22,
+    ringBands: [{ color: '#e79a92', size: 0.16 }, { color: '#f0d692', size: 0.12 }, { color: '#8fc0e6', size: 0.18 }],
+  },
 };
 
 const TYPE_DISTANCE: Record<PlanetType, number> = {
@@ -163,6 +171,7 @@ const TYPE_DISTANCE: Record<PlanetType, number> = {
   'hot-jupiter': 0.45,
   'ice-giant': 3.1,
   'super-saturn': 4.4,
+  pearl: 3.3,
   dwarf: 4.5,
 };
 
@@ -193,7 +202,8 @@ export function convertPlanet(p: Planet, type: PlanetType): Planet {
   const radius =
     type === 'dwarf' ? Math.min(p.radius, d.radius) : isGiant(type) ? Math.max(p.radius, d.radius) : p.radius;
   return {
-    ...p, type, radius, rings: p.rings || type === 'super-saturn', color: d.color, atmosphere: d.atmosphere,
+    ...p, type, radius, rings: p.rings || type === 'super-saturn' || type === 'pearl',
+    ringBands: p.ringBands.length ? p.ringBands : d.ringBands, color: d.color, atmosphere: d.atmosphere,
     airTarget: d.airTarget, water: d.water, waterTarget: d.waterTarget, life: d.life, lifeSeeded: d.lifeSeeded,
   };
 }
@@ -218,16 +228,22 @@ export const moonLane = (i: number) => i % MOON_LANES;
 /** Radius of a moon's orbit, in planet radii. The widest rings have a clear lane at each one. */
 export const moonOrbit = (p: Pick<Planet, 'rings'>, i: number) => (p.rings ? 2.75 : 1.85) + moonLane(i) * 0.62;
 
-/** Where a moon is, relative to its world's centre and equator, in planet radii. */
-export function moonPosition(p: Pick<Planet, 'rings' | 'seed'>, i: number, time: number) {
+/** Where a moon belongs, around its world's equator: angle, then distance and height in planet radii. */
+export function moonHome(p: Pick<Planet, 'rings' | 'seed'>, i: number, time: number) {
   const lane = moonLane(i);
   const lap = Math.floor(i / MOON_LANES);
   // Moons in one lane keep pace, a third of a lap apart give or take.
   const apart = lap === 0 ? 0 : (lap * Math.PI * 2) / 3 + (seeded(p.seed, 60 + i) - 0.5) * 0.9;
   const angle = seeded(p.seed, 20 + lane) * 6.28 + apart + (time * 0.62) / Math.pow(1.5 + lane * 0.7, 1.5);
   const incline = (seeded(p.seed, 30 + lane) - 0.5) * 0.35;
-  const r = moonOrbit(p, i);
-  return { x: Math.cos(angle) * r, y: Math.sin(angle) * r * incline, z: Math.sin(angle) * r };
+  const reach = moonOrbit(p, i);
+  return { angle, reach, height: Math.sin(angle) * reach * incline };
+}
+
+/** The same place, relative to its world's centre. */
+export function moonPosition(p: Pick<Planet, 'rings' | 'seed'>, i: number, time: number) {
+  const { angle, reach, height } = moonHome(p, i, time);
+  return { x: Math.cos(angle) * reach, y: height, z: Math.sin(angle) * reach };
 }
 
 /** The lean and roll a world has until the player tilts it. Giants lean noticeably; ice giants roll on their side. */
@@ -337,6 +353,20 @@ export const createEira = (warmth = 1): Planet =>
     waterTarget: 0.58,
     seed: 655,
     phase: 5.6,
+  });
+
+/** The ringless giant of The Ring Maker, and three moons it could do without. */
+export const createOona = (warmth = 1): Planet =>
+  createPlanet('gas', {
+    name: 'Oona',
+    radius: 1.6,
+    distance: underStar(5.6, warmth),
+    color: '#b7a6d8',
+    rings: false,
+    moons: 3,
+    moonLooks: [{ size: 0.17, color: '#e79a86' }, { size: 0.2, color: '#ecd08a' }, { size: 0.18, color: '#7fb8e4' }],
+    seed: 303,
+    phase: 1.9,
   });
 
 export const initialPlanets = (): Planet[] => [

@@ -4,6 +4,7 @@ import { focusPlanet } from '../hooks/useFocusPlanet';
 import { ACHIEVEMENTS } from '../missions/catalog';
 import { saveTo } from '../persistence/saveManager';
 import { runtime } from '../simulation/runtime';
+import { wrecks } from '../simulation/wreck';
 import { useMissions } from '../store/missionStore';
 import { useSettings } from '../store/settingsStore';
 import { useUi } from '../store/uiStore';
@@ -16,6 +17,8 @@ const AUTOSAVE_MS = 1000;
 export function useGameDirector() {
   useEffect(() => {
     const check = () => {
+      // Let a big moment finish before announcing what it earned.
+      if (useUi.getState().spectacle) return;
       const { planets, selectedId, mode } = useUniverse.getState();
       const { completedMission, achievements } = useMissions
         .getState()
@@ -33,7 +36,8 @@ export function useGameDirector() {
     };
     const a = useUniverse.subscribe(check);
     const b = useMissions.subscribe((s, p) => { if (s.progress !== p.progress) check(); });
-    return () => { a(); b(); };
+    const c = useUi.subscribe((s, p) => { if (p.spectacle && !s.spectacle) check(); });
+    return () => { a(); b(); c(); };
   }, []);
 
   useEffect(() => {
@@ -61,6 +65,20 @@ export function useGameDirector() {
       clearInterval(timer);
       document.removeEventListener('visibilitychange', onHide);
       window.removeEventListener('pagehide', save);
+    };
+  }, []);
+
+  // Anyone who has seen a moon break before can bring the interface back early.
+  useEffect(() => {
+    const skip = (e: Event) => {
+      if (!useUi.getState().spectacle || (e instanceof KeyboardEvent && e.key !== 'Escape')) return;
+      if ((wrecks.current?.age ?? Infinity) > 2.5) useUi.getState().setSpectacle(false);
+    };
+    window.addEventListener('pointerdown', skip);
+    window.addEventListener('keydown', skip);
+    return () => {
+      window.removeEventListener('pointerdown', skip);
+      window.removeEventListener('keydown', skip);
     };
   }, []);
 

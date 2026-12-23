@@ -10,12 +10,14 @@ A relaxing 3D sandbox where you build a miniature solar system and bring its wor
 
 - **Discovery** guides you through *First Life*: create a scorched rock called Nova, find it a mild orbit, fill its seas, and seed life until it covers the land. Finishing unlocks the Bloom world.
   Next comes *The Frozen Frontier*: wake Eira, an ice world, without bringing it into the warm zone. Finishing unlocks the Aurora world.
+  Then comes *The Ring Maker*: pull Oona's moons in until they break, and give her rings in their colours. Finishing unlocks the Pearl giant.
 - **Free Play** has no goals. Keep up to twelve worlds, from 0.4 to 250 AU out, and change anything about them.
-- **Ten kinds of world**: rocky worlds, ocean worlds, ice worlds, dwarf planets, gas giants, ice giants, hot Jupiters and Super Saturns, plus Bloom and Aurora worlds to unlock.
+- **Eleven kinds of world**: rocky worlds, ocean worlds, ice worlds, dwarf planets, gas giants, ice giants, hot Jupiters and Super Saturns, plus Bloom worlds, Aurora worlds and Pearl giants to unlock.
 - **Eight kinds of star**: yellow, orange and white stars, red dwarfs, blue giants, red giants, white dwarfs and pulsars, each in its real range of sizes. A brighter star pushes the warm zone outwards.
 - **Real sizes**: set a world anywhere from smaller than Ceres to twice as wide as Jupiter, or match a real one with a tap. Flatten it from a ball to a disc.
 - **Landscapes**: cover a solid world in mountains, canyons, craters, volcanoes, dunes or islands, then set how high and how fine the land is, or shuffle it.
 - **Moons**: give a world up to ten, then pick a size and colour for each.
+- **Rings from moons**: drag a moon inside the glowing line and it breaks up. The pieces wind into a band of rings in that moon's colour.
 - **Tilt**: lean a world anywhere from upright to upside down. Its rings, moons and ice caps lean with it.
 - **Asteroid belts**: add up to three, and set how far out, how wide and how crowded each one is. A world that comes close sweeps a gap in the rocks.
 
@@ -24,6 +26,7 @@ A relaxing 3D sandbox where you build a miniature solar system and bring its wor
 | Look around | Drag | One finger |
 | Zoom | Scroll | Pinch |
 | Visit a world | Click it, or pick it from the list | Tap it, or pick it from the list |
+| Move a moon | Visit its world, then drag the moon | The same, with one finger |
 | Resize the inspector | – | Drag its handle: peek, half, full |
 
 Shortcuts: `Space` pauses, `O` shows orbits, `H` shows the habitable zone, `R` resets the camera.
@@ -39,6 +42,7 @@ Orbits are guided ellipses that follow Kepler's third law. Worlds don't pull on 
 
 ![Life spreading on Nova](docs/screenshots/desktop-life.jpg)
 ![An Aurora world](docs/screenshots/desktop-aurora.jpg)
+![A moon breaking up into rings](docs/screenshots/desktop-rings.jpg)
 ![Little Cosmos on a phone](docs/screenshots/phone.jpg)
 
 ## Saving

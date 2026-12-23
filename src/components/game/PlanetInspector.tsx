@@ -1,6 +1,6 @@
-import { Droplets, Minus, Orbit, Plus, Sprout, Trash2, Wind, ZoomIn } from 'lucide-react';
+import { ArrowDownToDot, Droplets, Minus, Orbit, Plus, Sprout, Trash2, Undo2, Wind, ZoomIn } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { addWaterTo, removeWorld, seedLifeOn, thickenAirOn } from '../../app/actions';
+import { addWaterTo, removeWorld, seedLifeOn, sendMoonIn, thickenAirOn } from '../../app/actions';
 import { useMissionStep } from '../../hooks/useMissionStep';
 import {
   ENVIRONMENT_COPY, LIFE_MIN_C, environmentNote, environmentState, habitabilityScore, habitableZone, surfaceTemperature,
@@ -9,6 +9,8 @@ import {
   DISTANCE_SCALE, LIMITS, MAX_MOONS, MOON_SCALE, SIZE_SCALE, TYPE_INFO, compareSize, familiarSizes, isGiant, moonLook, radiusKm,
   restyleMoon, sceneRadius, tiltDegrees,
 } from '../../simulation/planetFactory';
+import { moonMotion } from '../../simulation/moons';
+import { ringBands, ringEdges } from '../../simulation/rings';
 import { canAddWater, canSeedLife, canThickenAir } from '../../simulation/terraforming';
 import { useMissions } from '../../store/missionStore';
 import { useUi } from '../../store/uiStore';
@@ -36,6 +38,7 @@ const SWATCHES: Record<PlanetType, string[]> = {
   'ice-giant': ['#4f8fd0', '#6fc3cf', '#3f66c4', '#7fb4e0', '#5fb39a', '#8a86d6'],
   bloom: ['#8fa06a', '#a08a72', '#7f94a0', '#b08a8a', '#9a9a5e', '#77907c'],
   aurora: ['#a9b8a8', '#8fa3a8', '#b4a98f', '#8d95a8', '#a8918f', '#7f9484'],
+  pearl: ['#e3d6dc', '#d3dfea', '#ecdcc2', '#cfe3d8', '#dccbea', '#cbc6cf'],
 };
 
 const MOON_SWATCHES = ['#c9c2b8', '#d9825a', '#e0c25e', '#6fb1d8', '#c68ad0'];
@@ -247,9 +250,33 @@ function WorldSize({ planet }: { planet: Planet }) {
   );
 }
 
-function Moons({ planet }: { planet: Planet }) {
+/** The rings switch, and what they are made of once moons have gone into them. */
+function Rings({ planet }: { planet: Planet }) {
+  const update = useUniverse((s) => s.updatePlanet);
+  const bands = ringBands(planet);
+  const moons = planet.ringBands.filter((b) => b.color !== null).length;
+  const edges = ringEdges(bands);
+  const stripes = bands.map((b, i) => `${b.color ?? planet.color} ${(edges[i - 1] ?? 0) * 100}% ${edges[i]! * 100}%`);
+  return (
+    <div>
+      <Toggle label="Rings" checked={planet.rings} onChange={(rings) => update(planet.id, { rings })} />
+      {planet.rings && moons > 0 && (
+        <div className="pb-1">
+          <div aria-hidden="true" className="h-2 rounded-full" style={{ background: `linear-gradient(90deg, ${stripes.join(', ')})` }} />
+          <div className="flex items-center justify-between gap-2 text-sm">
+            <span className="text-soft" data-testid="ring-note">Made from {moons === 1 ? 'a moon' : `${moons} moons`}</span>
+            <Button tone="quiet" className="-mr-3 px-3 text-sm text-soft" onClick={() => update(planet.id, { ringBands: [] })}>Use plain rings</Button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Moons({ planet, guide }: { planet: Planet; guide: boolean }) {
   const update = useUniverse((s) => s.updatePlanet);
   const moon = useUi((s) => s.moon);
+  const falling = useUi((s) => s.falling);
   const setMoon = useUi((s) => s.setMoon);
   useEffect(() => () => setMoon(null), [planet.id, setMoon]);
   const set = (patch: Partial<Planet>) => update(planet.id, patch);
@@ -266,7 +293,7 @@ function Moons({ planet }: { planet: Planet }) {
     set({ moons: planet.moons - 1 });
   };
   return (
-    <div>
+    <div className={guide ? 'guide -m-2 p-2' : ''}>
       <div className="flex min-h-11 items-center justify-between">
         <span className="text-soft">Moons</span>
         <div className="flex items-center rounded-xl bg-raised">
@@ -296,6 +323,10 @@ function Moons({ planet }: { planet: Planet }) {
             onChange={(size) => set({ moonLooks: restyleMoon(planet, open, { size }) })} />
           <ColourField legend={`Moon ${open + 1} colour`} prefix="Moon colour" colors={MOON_SWATCHES} value={look.color}
             onChange={(color) => set({ moonLooks: restyleMoon(planet, open, { color }) })} />
+          {falling === open
+            ? <Button icon={<Undo2 size={17} />} className="bg-raised-2 enabled:hover:bg-line" onClick={() => moonMotion.release()}>Let it go</Button>
+            : <Button icon={<ArrowDownToDot size={17} />} className="bg-raised-2 enabled:hover:bg-line" onClick={() => sendMoonIn(planet.id, open)}>Pull it in</Button>}
+          <p className="text-sm text-soft">Or drag it towards {planet.name}. Inside the glowing line it breaks into rings.</p>
         </div>
       )}
     </div>
@@ -380,8 +411,8 @@ export function PlanetControls({ planet }: { planet: Planet }) {
             <Slider label="Water" value={planet.water} range={LIMITS.water} display={`${Math.round(planet.water * 100)}%`} onChange={(water) => set({ water, waterTarget: water })} />
           )}
           <ColourField legend={solid ? 'Surface colour' : 'Cloud colour'} prefix="Colour" colors={SWATCHES[planet.type]} value={planet.color} onChange={(color) => set({ color })} />
-          <Toggle label="Rings" checked={planet.rings} onChange={(rings) => set({ rings })} />
-          <Moons planet={planet} />
+          <Rings planet={planet} />
+          <Moons planet={planet} guide={guided === 'moons'} />
         </div>
       </section>
 

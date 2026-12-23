@@ -5,7 +5,9 @@ import { useFocusPlanet } from '../../hooks/useFocusPlanet';
 import { RING_FRAGMENT, RING_VERTEX } from '../../shaders/planet';
 import { CORONA_VERTEX, GLINT_FRAGMENT } from '../../shaders/space';
 import { isGiant, landSeed, ringOuter } from '../../simulation/planetFactory';
+import { MAX_BANDS } from '../../simulation/rings';
 import { runtime } from '../../simulation/runtime';
+import { wrecks } from '../../simulation/wreck';
 import { useIsLowQuality } from '../../store/settingsStore';
 import { currentWarmth } from '../../store/universeStore';
 import type { Planet } from '../../types/planet';
@@ -15,7 +17,7 @@ import { bakeCubemap } from '../bakeCubemap';
 import { PORTRAIT_LAYER, quad, sphereFine, sphereHigh, sphereLow } from '../shared';
 import { Axis } from './Axis';
 import { subjects } from './portraits';
-import { createSurfaceMaterial, createSurfaceUniforms, easeAppearance } from './appearance';
+import { createSurfaceMaterial, createSurfaceUniforms, easeAppearance, shiftBands, showWreck } from './appearance';
 
 const ringGeometry = new THREE.RingGeometry(1.42, ringOuter('gas'), 160, 1);
 const wideRingGeometry = new THREE.RingGeometry(1.42, ringOuter('super-saturn'), 220, 1);
@@ -35,6 +37,7 @@ export const PlanetBody = memo(function PlanetBody({ planet, order }: { planet: 
   const age = useRef(-order * 0.14);
   const latest = useRef(planet);
   latest.current = planet;
+  const bands = useRef(planet.ringBands);
 
   const isGas = isGiant(planet.type);
   const { id, seed } = planet;
@@ -113,6 +116,12 @@ export const PlanetBody = memo(function PlanetBody({ planet, order }: { planet: 
     tilt.current.rotation.set(b.lean, 0, b.roll);
     spin.current.rotation.y = b.spin;
 
+    const wreck = wrecks.of(id);
+    const { ringBands } = latest.current;
+    if (ringBands !== bands.current) {
+      if (wreck && bands.current.length === MAX_BANDS && ringBands.length === MAX_BANDS) shiftBands(uniforms);
+      bands.current = ringBands;
+    }
     easeAppearance(uniforms, latest.current, dt, currentWarmth(), shown.current);
     spin.current.scale.y = uniforms.uFlat.value;
     // Raised land needs a finer ball to stand out from.
@@ -121,6 +130,7 @@ export const PlanetBody = memo(function PlanetBody({ planet, order }: { planet: 
     uniforms.uCenter.value.set(b.x, 0, b.z);
     uniforms.uRadius.value = r;
     uniforms.uPole.value.set(0, 1, 0).applyEuler(tilt.current.rotation);
+    showWreck(uniforms, latest.current, wreck, tilt.current.rotation);
     ring.current.visible = uniforms.uRings.value > 0.01;
     ring.current.geometry = uniforms.uRingOut.value > ringOuter('gas') + 0.01 ? wideRingGeometry : ringGeometry;
 

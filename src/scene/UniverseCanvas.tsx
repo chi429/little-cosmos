@@ -12,8 +12,10 @@ import { Belts } from './belts/Belts';
 import { Bursts } from './effects/Bursts';
 import { PostEffects } from './effects/PostEffects';
 import { SelectionMarker } from './effects/SelectionMarker';
+import { Wreck } from './effects/Wreck';
 import { HabitableZone, MissionGoal } from './orbits/HabitableZone';
 import { Orbit } from './orbits/Orbit';
+import { MoonHandling } from './planets/MoonHandling';
 import { Moons } from './planets/Moons';
 import { PlanetBody } from './planets/PlanetBody';
 import { PortraitRenderer } from './planets/PortraitRenderer';
@@ -84,7 +86,9 @@ export function UniverseCanvas({ onLost }: { onLost: () => void }) {
       <Sky />
       <Star />
       <Worlds />
+      <MoonHandling />
       <Moons />
+      <Wreck />
       <Belts />
       <HabitableZone /><MissionGoal />
       <SelectionMarker />

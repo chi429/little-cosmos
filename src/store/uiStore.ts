@@ -34,6 +34,10 @@ interface UiState {
   tuningTilt: boolean;
   /** Moon being restyled, oldest first; the camera steps back to show it. */
   moon: number | null;
+  /** Moon spiralling in by itself, if one is. */
+  falling: number | null;
+  /** A moon is breaking up: the interface fades out and rewards wait their turn. */
+  spectacle: boolean;
   insets: Insets;
   pulses: Pulse[];
   toasts: Toast[];
@@ -44,6 +48,8 @@ interface UiState {
   setTuningOrbit: (on: boolean) => void;
   setTuningTilt: (on: boolean) => void;
   setMoon: (moon: number | null) => void;
+  setFalling: (moon: number | null) => void;
+  setSpectacle: (on: boolean) => void;
   setInsets: (insets: Insets) => void;
   pulse: (p: Omit<Pulse, 'id'>) => void;
   endPulse: (id: number) => void;
@@ -61,6 +67,8 @@ export const useUi = create<UiState>()((set) => ({
   tuningOrbit: false,
   tuningTilt: false,
   moon: null,
+  falling: null,
+  spectacle: false,
   insets: { top: 0, right: 0, bottom: 0, left: 0 },
   pulses: [],
   toasts: [],
@@ -71,6 +79,8 @@ export const useUi = create<UiState>()((set) => ({
   setTuningOrbit: (tuningOrbit) => set({ tuningOrbit }),
   setTuningTilt: (tuningTilt) => set({ tuningTilt }),
   setMoon: (moon) => set({ moon }),
+  setFalling: (falling) => set({ falling }),
+  setSpectacle: (spectacle) => set({ spectacle }),
   setInsets: (insets) =>
     set((s) =>
       (Object.keys(insets) as (keyof Insets)[]).every((k) => s.insets[k] === insets[k]) ? s : { insets },

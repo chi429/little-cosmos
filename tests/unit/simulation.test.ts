@@ -150,7 +150,7 @@ it('gives new Aurora worlds a climate they can live in', () => {
 });
 
 describe('dwarf planets and giants', () => {
-  const giants = ['gas', 'hot-jupiter', 'super-saturn', 'ice-giant'] as const;
+  const giants = ['gas', 'hot-jupiter', 'super-saturn', 'ice-giant', 'pearl'] as const;
 
   it('never lets a giant hold an ocean or life, however mild', () => {
     for (const type of giants) {

@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { surfaceTemperature } from '../../simulation/habitability';
 import { orbitOrientation, pointOnOrbit, solveKepler } from '../../simulation/orbitalPhysics';
 import { isGiant, ringOuter } from '../../simulation/planetFactory';
+import { MAX_BANDS, ringBands, ringEdges, ringFill } from '../../simulation/rings';
+import { flash, heat, showing, spread, winding, type Wreck } from '../../simulation/wreck';
 import { sharedUniforms } from '../shared';
 import { GAS_FRAGMENT, PLANET_VERTEX, SOLID_FRAGMENT, SOLID_VERTEX } from '../../shaders/planet';
 import type { LandKind, Planet, PlanetType } from '../../types/planet';
@@ -29,6 +31,19 @@ const landHeight = (p: Planet) => Math.max(0.1, p.land.height);
 /** How far the land stands out from the edge of the world. Worlds left as they formed are perfectly smooth. */
 const lift = (p: Planet) => 0.075 * (p.land.kind === 'natural' ? clamp(p.land.height - 1, 0, 1) : 1);
 
+const cream = new THREE.Color().setRGB(1, 0.93, 0.8);
+/** Colour of a stretch of ring: a world's own ice takes after the world, the rest after the moons it was. */
+function bandColor(p: Planet, i: number, out: THREE.Vector4) {
+  const moon = p.ringBands[Math.min(i, p.ringBands.length - 1)]?.color ?? null;
+  const own = moon === null;
+  target.set(moon ?? p.color);
+  if (own) target.setRGB(target.r, target.g * 0.93, target.b * 0.84);
+  target.lerp(cream, own ? 0.34 : 0.12);
+  return out.set(target.r, target.g, target.b, own ? 1 : 0);
+}
+const bandEnd = (p: Planet, edges: readonly number[], i: number) => (p.ringBands.length ? (edges[i] ?? 1) : 1);
+const settledRing = { angle: 0, wind: 0, spread: 9, showing: 1 };
+
 export const createSurfaceUniforms = (p: Planet, warmth: number) => ({
   ...sharedUniforms,
   uMap: { value: null as THREE.CubeTexture | null },
@@ -39,6 +54,13 @@ export const createSurfaceUniforms = (p: Planet, warmth: number) => ({
   uRadius: { value: p.radius },
   uRings: { value: p.rings ? 1 : 0 },
   uRingOut: { value: ringOuter(p.type) },
+  uRingFill: { value: ringFill(ringBands(p)) },
+  uBands: { value: Array.from({ length: MAX_BANDS }, (_, i) => bandColor(p, i, new THREE.Vector4())) },
+  uBandEnds: { value: Array.from({ length: MAX_BANDS }, (_, i) => bandEnd(p, ringEdges(p.ringBands), i)) },
+  uWreck: { value: new THREE.Vector4(settledRing.angle, settledRing.wind, settledRing.spread, settledRing.showing) },
+  uNewBand: { value: 2 },
+  uHeat: { value: 0 },
+  uBlast: { value: new THREE.Vector4() },
   uAtmos: { value: p.atmosphere },
   uFlat: { value: 1 - p.flattening },
   uTemp: { value: surfaceTemperature(p, warmth) },
@@ -56,6 +78,7 @@ export const createSurfaceUniforms = (p: Planet, warmth: number) => ({
   uHeart: { value: heartBearing(p) },
   uFurnace: { value: is(p, 'hot-jupiter') },
   uMethane: { value: is(p, 'ice-giant') },
+  uPearl: { value: is(p, 'pearl') },
   uIce: { value: icy(p) },
   uAurora: { value: auroraStrength(p) },
 });
@@ -90,18 +113,61 @@ export function easeAppearance(u: SurfaceUniforms, p: Planet, dt: number, warmth
   u.uTemp.value = damp(u.uTemp.value, surfaceTemperature(p, warmth), k, dt);
   u.uRings.value = damp(u.uRings.value, p.rings ? 1 : 0, 4, dt);
   u.uRingOut.value = damp(u.uRingOut.value, ringOuter(p.type), 4, dt);
+  easeRings(u, p, dt);
   u.uBloom.value = damp(u.uBloom.value, is(p, 'bloom'), k, dt);
   u.uDwarf.value = damp(u.uDwarf.value, is(p, 'dwarf'), k, dt);
   u.uFurnace.value = damp(u.uFurnace.value, is(p, 'hot-jupiter'), k, dt);
   u.uMethane.value = damp(u.uMethane.value, is(p, 'ice-giant'), k, dt);
+  u.uPearl.value = damp(u.uPearl.value, is(p, 'pearl'), k, dt);
   u.uIce.value = damp(u.uIce.value, icy(p), k, dt);
   u.uAurora.value = damp(u.uAurora.value, auroraStrength(p), k, dt);
 }
+
+const wanted = new THREE.Vector4();
+function easeRings(u: SurfaceUniforms, p: Planet, dt: number) {
+  const edges = ringEdges(p.ringBands);
+  u.uRingFill.value = damp(u.uRingFill.value, ringFill(ringBands(p)), 2, dt);
+  for (let i = 0; i < MAX_BANDS; i++) {
+    u.uBands.value[i]!.lerp(bandColor(p, i, wanted), 1 - Math.exp(-6 * dt));
+    // Older bands make room slowly, while the new one is still in pieces.
+    u.uBandEnds.value[i] = damp(u.uBandEnds.value[i]!, bandEnd(p, edges, i), 1.3, dt);
+  }
+}
+
+/** The innermost bands have mixed to make room for one more, so the rest move up a place. */
+export function shiftBands(u: SurfaceUniforms) {
+  const { value: bands } = u.uBands;
+  const { value: ends } = u.uBandEnds;
+  for (let i = 0; i < MAX_BANDS - 1; i++) {
+    bands[i]!.copy(bands[i + 1]!);
+    ends[i] = ends[i + 1]!;
+  }
+}
+
+/** Winds a broken moon into its place in the rings, and lights the world with it. */
+export function showWreck(u: SurfaceUniforms, p: Planet, wreck: Wreck | null, rotation: THREE.Euler) {
+  const ring = u.uWreck.value;
+  if (!wreck) {
+    ring.set(settledRing.angle, settledRing.wind, settledRing.spread, settledRing.showing);
+    u.uNewBand.value = 2;
+    u.uHeat.value = 0;
+    u.uBlast.value.w = 0;
+    return;
+  }
+  const { age, at } = wreck;
+  ring.set(Math.atan2(at.z, at.x), winding(age), spread(age), showing(age));
+  u.uNewBand.value = p.ringBands.length > 1 ? u.uBandEnds.value[p.ringBands.length - 2]! : -1;
+  u.uHeat.value = heat(age);
+  const { x, y, z } = blastAt.set(at.x, at.y, at.z).applyEuler(rotation).multiplyScalar(u.uRadius.value).add(u.uCenter.value);
+  u.uBlast.value.set(x, y, z, flash(age));
+}
+const blastAt = new THREE.Vector3();
 
 export function airColor(p: Planet, out: THREE.Color, warmth: number) {
   const t = surfaceTemperature(p, warmth);
   if (p.type === 'hot-jupiter' && t > 45) return out.set('#ff7a3c');
   if (p.type === 'ice-giant') return out.set(p.color).lerp(target.set('#a8e6ff'), 0.5);
+  if (p.type === 'pearl') return out.set(p.color).lerp(target.set('#e2ccff'), 0.6);
   if (isGiant(p.type)) return out.set(p.color).lerp(target.set('#ffdfae'), 0.5);
   if (t > 60) return out.set('#ff9a5c');
   if (icy(p)) return out.set('#a9dcff').lerp(target.set('#6ff0c0'), auroraStrength(p) * 0.75);

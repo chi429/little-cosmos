@@ -13,13 +13,16 @@ import { Button } from '../ui/Button';
 function StepAction({ compact }: { compact?: boolean }) {
   const { step, world } = useMissionStep();
   const warmth = useWarmth();
+  const watching = useUi((s) => s.moon !== null && s.view === 'planet');
+  const selectedId = useUniverse((s) => s.selectedId);
   if (!step?.action) return null;
   const { kind, label } = step.action;
+  if (kind === 'show-moons' && world && ((watching && selectedId === world.id) || !world.moons)) return null;
   // Once started, water, air and life take care of themselves.
   const check = { 'add-water': canAddWater, 'thicken-air': canThickenAir, 'seed-life': canSeedLife }[kind as string];
   if (check && world && !check(world, warmth).ok) return null;
   return (
-    <Button tone="primary" className={compact ? 'shrink-0 px-3.5 text-sm' : 'w-full'} onClick={() => runMissionAction(kind)}>
+    <Button tone="primary" className={compact ? 'ml-auto shrink-0 px-3.5 text-sm' : 'w-full'} onClick={() => runMissionAction(kind)}>
       {label}
     </Button>
   );
@@ -36,7 +39,8 @@ function Progress({ value }: { value: number }) {
 function PausedNote() {
   const paused = useUniverse((s) => s.paused);
   const toggle = useUniverse((s) => s.togglePaused);
-  if (!paused) return null;
+  const { step } = useMissionStep();
+  if (!paused || step?.timeless) return null;
   return <button type="button" onClick={toggle} className="min-h-11 text-left text-sm text-star underline underline-offset-4">Time is paused. Resume it to continue.</button>;
 }
 
@@ -159,9 +163,9 @@ export function MissionStrip() {
   const needsInspector = (highlight === 'distance' || highlight === 'eccentricity') && planetId && (selectedId !== planetId || sheet === 'collapsed');
   return (
     <section aria-label="Mission" className="panel py-2.5 pr-2.5 pl-3">
-      <div className="flex items-center gap-2.5">
+      <div className="flex flex-wrap items-center gap-2.5">
         <StepRing index={index} total={def.steps.length} />
-        <div className="min-w-0 flex-1">
+        <div className="min-w-32 flex-1">
           <p className="text-sm leading-snug font-medium" data-testid="objective">{objective}</p>
           <p className="mt-0.5 text-[13px] leading-snug text-soft" aria-live="polite">{hint}</p>
         </div>

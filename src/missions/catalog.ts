@@ -1,12 +1,15 @@
+import { ringColors } from '../simulation/rings';
 import type { Planet, PlanetType } from '../types/planet';
 import { firstLife } from './firstLife';
 import { frozenFrontier } from './frozenFrontier';
 import type { MissionDefinition } from './missionEngine';
+import { ringMaker } from './ringMaker';
 
 /** Playable missions, in order. Add a definition here and the engine and UI pick it up. */
 export const MISSIONS: Record<string, MissionDefinition> = {
   [firstLife.id]: firstLife,
   [frozenFrontier.id]: frozenFrontier,
+  [ringMaker.id]: ringMaker,
 };
 
 export const isAvailable = (m: MissionDefinition, completed: readonly string[]) =>
@@ -22,7 +25,6 @@ export const unlockedBy = (type: PlanetType) =>
 
 export const UPCOMING_MISSIONS = [
   'A World with Two Moons',
-  'The Ring Maker',
   'Ocean of Life',
   'A Stable Solar System',
   'The Red Giant',
@@ -49,6 +51,19 @@ export const ACHIEVEMENTS: Achievement[] = [
     title: 'Moonrise',
     description: 'Give one world three moons.',
     test: (ps) => ps.some((p) => p.moons === 3),
+  },
+  {
+    id: 'moonfall',
+    title: 'Moonfall',
+    description: 'Break a moon into rings.',
+    // Pearl giants arrive with rings of this kind already made.
+    test: (ps) => ps.some((p) => p.type !== 'pearl' && ringColors(p).length > 0),
+  },
+  {
+    id: 'painted-rings',
+    title: 'Painted rings',
+    description: 'Make rings in four colours.',
+    test: (ps) => ps.some((p) => ringColors(p).length >= 4),
   },
   {
     id: 'garden-pair',

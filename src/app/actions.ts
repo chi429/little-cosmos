@@ -4,12 +4,15 @@ import { focusBelt, focusPlanet } from '../hooks/useFocusPlanet';
 import { MISSIONS } from '../missions/catalog';
 import type { MissionAction } from '../missions/missionEngine';
 import { MAX_PLANETS } from '../simulation/planetFactory';
+import { moonMotion, type Break } from '../simulation/moons';
+import { ringBands, ringEdges } from '../simulation/rings';
 import { runtime } from '../simulation/runtime';
 import { canAddWater, canSeedLife, canThickenAir } from '../simulation/terraforming';
 import { useMissions } from '../store/missionStore';
 import { useUi } from '../store/uiStore';
 import { currentWarmth, useUniverse } from '../store/universeStore';
 import { createStar, type StarType } from '../simulation/stars';
+import { wrecks } from '../simulation/wreck';
 import type { PlanetType } from '../types/planet';
 
 const planet = (id: string | null) => useUniverse.getState().planets.find((p) => p.id === id);
@@ -86,6 +89,37 @@ export function seedLifeOn(id: string) {
   sound.life();
 }
 
+/** Steps back far enough to see a world's moons. The furthest out decides how far. */
+export function showMoons(id: string) {
+  const p = planet(id);
+  if (!p) return;
+  focusPlanet(id);
+  useUi.getState().setMoon(p.moons ? p.moons - 1 : null);
+}
+
+/** Sends a moon spiralling in by itself, for anyone who would rather not drag it. */
+export function sendMoonIn(id: string, moon: number) {
+  const ui = useUi.getState();
+  if (ui.spectacle || !moonMotion.sendIn(id, moon)) return;
+  if (ui.view !== 'planet') ui.setView('planet');
+  ui.setMoon(moon);
+}
+
+/** A moon has come too close. Its world gains a band of rings, and everything else steps aside to watch. */
+export function breakMoon({ planetId, index, look, x, y, z }: Break) {
+  const ui = useUi.getState();
+  ui.setSpectacle(true); // first, so whatever this earns is announced afterwards
+  useUniverse.getState().shatterMoon(planetId, index);
+  moonMotion.remove(planetId, index);
+  const p = planet(planetId);
+  if (!p) return;
+  const edges = ringEdges(ringBands(p));
+  wrecks.begin({ planetId, at: { x, y, z }, look, inner: edges.at(-2) ?? 0, seed: Math.random() * 100 });
+  ui.setMoon(null);
+  sound.shatter();
+  navigator.vibrate?.([40, 30, 160]);
+}
+
 export function startMission(id: string) {
   useMissions.getState().start(id);
   useUniverse.getState().setMode('discovery');
@@ -113,5 +147,7 @@ export function runMissionAction(kind: MissionAction) {
       return void (planetId && thickenAirOn(planetId));
     case 'seed-life':
       return void (planetId && seedLifeOn(planetId));
+    case 'show-moons':
+      return void (planetId && showMoons(planetId));
   }
 }
