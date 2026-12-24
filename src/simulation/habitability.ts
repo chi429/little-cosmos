@@ -39,7 +39,7 @@ export function habitableZone(atmosphere = 0.45, warmth = 1) {
 export const isTemperate = (celsius: number) => celsius >= LIFE_MIN_C && celsius <= LIFE_MAX_C;
 
 const TYPE_SCORE: Record<PlanetType, number> = {
-  rocky: 8, ocean: 10, bloom: 10, lantern: 10, ice: 6, aurora: 8, dwarf: 4, crystal: 0,
+  rocky: 8, ocean: 10, bloom: 10, lantern: 10, reef: 10, ice: 6, aurora: 8, dwarf: 4, crystal: 0,
   gas: 0, 'hot-jupiter': 0, 'super-saturn': 0, 'ice-giant': 0, pearl: 0,
 };
 

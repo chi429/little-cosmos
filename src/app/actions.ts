@@ -30,8 +30,9 @@ import { DEFAULT_STAR, createStar, type StarType } from '../simulation/stars';
 import { visitors, type VisitorKind } from '../simulation/visitors';
 import { wrecks } from '../simulation/wreck';
 import type { PlanetType } from '../types/planet';
+import { DEEP_SKY } from '../missions/deepSky';
 import { FIRST_FOOTPRINTS } from '../missions/firstFootprints';
-import { goDown, helpAlong } from './wildlife';
+import { followSong, goDown, helpAlong, singBack } from './wildlife';
 import type { Scale } from '../utils/math';
 import { turned } from '../utils/sphere';
 
@@ -531,7 +532,7 @@ export function drewOnSea(id: string, length: number) {
 export function startMission(id: string) {
   useMissions.getState().start(id);
   // There would be nobody to meet.
-  if (id === FIRST_FOOTPRINTS) useSettings.getState().set({ showAnimals: true });
+  if (id === FIRST_FOOTPRINTS || id === DEEP_SKY) useSettings.getState().set({ showAnimals: true });
   useUniverse.getState().setMode('discovery');
   useUi.getState().close();
   useUi.getState().setRealSizes(false);
@@ -603,6 +604,10 @@ export function runMissionAction(kind: MissionAction, everyoneElse = false) {
     case 'say-hello':
     case 'follow-home':
       return planetId ? helpAlong(kind, planetId) : undefined;
+    case 'follow-song':
+      return planetId ? followSong(planetId) : undefined;
+    case 'sing-back':
+      return void (planetId && singBack(planetId));
     case 'open-camera':
       if (!planetId) return;
       // First, so the camera knows what it is there for.

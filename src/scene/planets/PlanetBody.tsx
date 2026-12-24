@@ -3,8 +3,8 @@ import { memo, useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { choosePlanet } from '../../hooks/useFocusPlanet';
 import { firstLights } from '../../simulation/firstLights';
-import { facesOf, ringing } from '../../simulation/crystal';
-import { grounds, type Ground } from '../../simulation/ground';
+import { facesOf, gemGround, ringing } from '../../simulation/crystal';
+import { cloudTops, grounds, type Ground } from '../../simulation/ground';
 import { landSeed, ringOuter } from '../../simulation/planetFactory';
 import { MAX_BANDS } from '../../simulation/rings';
 import { runtime } from '../../simulation/runtime';
@@ -23,7 +23,7 @@ import { Axis } from './Axis';
 import { subjects } from './portraits';
 import { createGround } from './survey';
 import {
-  castShadows, createGlintMaterial, createRingMaterial, createSurfaceMaterial, createSurfaceUniforms, easeAppearance, familyOf, shiftBands, showWreck, surfaces,
+  castShadows, createGlintMaterial, createRingMaterial, createSurfaceMaterial, createSurfaceUniforms, easeAppearance, familyOf, giants, shiftBands, showWreck, surfaces,
 } from './appearance';
 import { gemGeometry } from './gem';
 import { Handmade } from './handmade';
@@ -139,11 +139,12 @@ export const PlanetBody = memo(function PlanetBody({ planet, order }: { planet: 
   };
   const walking = () => useUi.getState().down && useUniverse.getState().selectedId === id;
   useEffect(() => {
-    if (family !== 'solid') return;
-    grounds.set(id, () => (ground.current ??= createGround(gl, uniforms)));
-    surfaces.set(id, uniforms);
-    return () => { grounds.delete(id); surfaces.delete(id); };
-  }, [gl, id, family, uniforms]);
+    const own = family === 'gas' ? cloudTops : family === 'crystal' ? gemGround(seed) : null;
+    grounds.set(id, () => own ?? (ground.current ??= createGround(gl, uniforms)));
+    if (!own) surfaces.set(id, uniforms);
+    if (family === 'gas') giants.set(id, uniforms);
+    return () => { grounds.delete(id); surfaces.delete(id); giants.delete(id); };
+  }, [gl, id, family, seed, uniforms]);
 
   useEffect(() => {
     subjects.set(id, position.current!);

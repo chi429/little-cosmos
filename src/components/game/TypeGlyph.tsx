@@ -15,6 +15,7 @@ const P: Record<PlanetType, { base: string; dark: string; light: string }> = {
   lantern: { base: '#1c4f9c', dark: '#081d4a', light: '#ffc46b' },
   pearl: { base: '#ddd0da', dark: '#9a86ac', light: '#ffffff' },
   crystal: { base: '#9a7fe0', dark: '#4b3596', light: '#efe6ff' },
+  reef: { base: '#23b5b8', dark: '#0d5f8c', light: '#f3e2ba' },
 };
 
 /** Disc sizes that differ from the usual 20, so small and wide worlds read at a glance. */
@@ -74,6 +75,7 @@ export function TypeGlyph({ type, className }: { type: PlanetType; className?: s
         {type === 'bloom' && (<g><path d="M12 24c7-9 18-6 20 0s10 1 9 8-11 4-14 9-10 1-12-6-5-8-3-11zM42 38c6-3 11 0 10 5s-9 7-13 4-2-7 3-9z" fill="#4f8a57" /><path d="M17 24c4-5 10-4 11 0s-5 5-8 8-6-4-3-8zM43 40c3-1 6 0 5 3s-6 3-7 1 0-3 2-4zM33 29c3-1 5 1 4 3s-5 2-5 0 0-2 1-3z" fill={c.light} /></g>)}
         {type === 'aurora' && (<g><path d="M10 10h44v9c-8 5-15-1-23 2s-13 1-21 3z" fill={c.light} /><path d="M12 53c9-5 15-1 22-3s12-2 18 0v8H12z" fill={c.light} /><path d="M15 34c6-4 12-1 14 2s-4 6-8 5-9-4-6-7zM40 38c5-2 9 0 8 4s-7 3-9 1 0-4 1-5z" fill="#7d9a80" /></g>)}
         {type === 'lantern' && (<g><path d="M17 22c4-5 11-3 12 1s-4 5-7 7-7-4-5-8zM31 33c5-5 13-3 14 2s-6 5-8 9-8 2-8-3 0-6 2-8zM39 18c4-2 8 0 7 3s-5 3-7 2-2-4 0-5zM18 40c3-2 7 0 6 3s-5 3-6 1-1-3 0-4z" fill="#5c7f93" /></g>)}
+        {type === 'reef' && (<g><path d="M13 21c6-7 15-7 19-2s9 2 11 8-6 8-13 7-9 6-15 3-8-9-2-16zM36 41c5-4 14-2 15 3s-6 9-12 8-8-7-3-11z" fill="#7fe3d2" opacity=".7" /><path d="M18 24c3-4 9-4 11-1s-3 5-6 6-7-1-5-5zM41 45c3-1 6 0 6 2s-4 3-6 2-2-3 0-4z" fill={c.light} />{[[36, 22, 2.4, '#ff7e6b'], [40, 25.5, 1.7, '#ffb14e'], [33, 27, 1.6, '#f56aa6'], [16, 38, 2.2, '#ff7e6b'], [20.5, 41, 1.6, '#c07bea'], [24, 38.5, 1.5, '#ffb14e'], [35, 47, 1.7, '#f56aa6'], [45, 38, 2, '#ff7e6b'], [27, 47.5, 1.5, '#c07bea']].map(([x, y, r, fill]) => <circle key={`${x} ${y}`} cx={x} cy={y} r={r} fill={String(fill)} />)}</g>)}
         {type === 'dwarf' && (<g><path d="M18 20h28v7c-7 4-11-2-17 1s-7 1-11 3z" fill={c.dark} opacity=".75" /><path d="M32 42c-7-5-9-8-8-11s5-4 8 0c3-4 7-3 8 0s-1 6-8 11z" fill={c.light} /></g>)}
         {type === 'hot-jupiter' && [[14, 4, 'dark'], [22, 3, 'light'], [28, 5, 'dark'], [36, 4, 'light'], [44, 5, 'dark']].map(([y, h, k]) => <path key={String(y)} d={`M8 ${y}q12 -3 24 0t24 -2v${h}q-12 3 -24 0t-24 2z`} fill={c[k as 'light' | 'dark']} opacity=".8" />)}
         {type === 'super-saturn' && <path d="M18 27q14 -4 28 -5v4q-14 1 -28 5zM18 37q14 -4 28 -5v3q-14 1 -28 5z" fill={c.dark} opacity=".6" />}

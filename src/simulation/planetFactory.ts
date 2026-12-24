@@ -90,6 +90,7 @@ export const TYPE_INFO: Record<PlanetType, { label: string; blurb: string }> = {
   pearl: { label: 'Pearl giant', blurb: 'A shimmering giant, ringed by lost moons.' },
   lantern: { label: 'Lantern world', blurb: 'Deep blue by day, traced in light by night.' },
   crystal: { label: 'Crystal world', blurb: 'One enormous gem. It rings when touched.' },
+  reef: { label: 'Reef world', blurb: 'Warm, bright shallows, full of colour.' },
 };
 
 const GIANTS: ReadonlySet<PlanetType> = new Set(['gas', 'hot-jupiter', 'super-saturn', 'ice-giant', 'pearl']);
@@ -192,6 +193,18 @@ const TYPE_DEFAULTS: Record<PlanetType, Partial<Planet>> = {
     lights: 1,
     stability: 1,
   },
+  reef: {
+    radius: 0.94,
+    color: '#e8cfa4',
+    land: { ...NATURAL_LAND, kind: 'islands', height: 0.7 },
+    atmosphere: 0.5,
+    water: 0.8,
+    waterTarget: 0.8,
+    life: 1,
+    lifeSeeded: true,
+    lights: 0.25,
+    stability: 1,
+  },
   pearl: {
     radius: 1.6, color: '#e3d6dc', atmosphere: 0.7, rings: true, moons: 1, rotationSpeed: 0.22,
     ringBands: [{ color: '#e79a92', size: 0.16 }, { color: '#f0d692', size: 0.12 }, { color: '#8fc0e6', size: 0.18 }],
@@ -206,6 +219,7 @@ const TYPE_DISTANCE: Record<PlanetType, number> = {
   ocean: 1.2,
   bloom: 1.2,
   lantern: 1.2,
+  reef: 1.13, // as warm as the sea is where coral grows on Earth
   aurora: 1.55,
   gas: 5.2, // Jupiter
   ice: 3.8,
@@ -222,6 +236,7 @@ const TYPE_RANGE: Partial<Record<PlanetType, readonly [number, number]>> = {
   ocean: [1.02, 1.42],
   bloom: [1.02, 1.42],
   lantern: [1.02, 1.42],
+  reef: [1.1, 1.3],
   aurora: [1.25, 1.65],
   'hot-jupiter': [0.4, 0.8],
 };
@@ -249,7 +264,7 @@ export function convertPlanet(p: Planet, type: PlanetType): Planet {
     airTarget: d.airTarget, water: d.water, waterTarget: d.waterTarget, life: d.life, lifeSeeded: d.lifeSeeded,
     // Lights already burning carry on, as long as there is still somebody to keep them.
     lights: d.life ? Math.max(p.lights, d.lights) : 0,
-    land: type === 'lantern' && p.land.kind === 'natural' ? d.land : p.land,
+    land: d.land !== NATURAL_LAND && p.land.kind === 'natural' ? { ...d.land, ...(p.land.shaped && { shaped: p.land.shaped }) } : p.land,
   };
 }
 
@@ -490,6 +505,19 @@ export const createTansy = (warmth = 1): Planet =>
     stability: 1,
     seed: 733,
     phase: 2.3,
+  });
+
+/** A golden giant that nobody has ever had a reason to visit. Its rings go right across the sky for anybody who is down there. */
+export const createAria = (warmth = 1): Planet =>
+  createPlanet('gas', {
+    name: 'Aria',
+    radius: 2.1,
+    distance: underStar(4.6, warmth),
+    color: '#dfae78',
+    rings: true,
+    moons: 2,
+    seed: 418,
+    phase: 0.7,
   });
 
 /** The three worlds of A Stable Solar System, from the star outwards. */

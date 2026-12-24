@@ -1,7 +1,7 @@
 export type PlanetType =
   | 'rocky' | 'ocean' | 'gas' | 'ice'
   | 'dwarf' | 'hot-jupiter' | 'super-saturn' | 'ice-giant'
-  | 'bloom' | 'aurora' | 'pearl' | 'lantern' | 'crystal';
+  | 'bloom' | 'aurora' | 'pearl' | 'lantern' | 'crystal' | 'reef';
 
 /** What a world plays on as it goes round. */
 export type Voice = 'wood' | 'bell' | 'harp' | 'glass' | 'horn' | 'crystal';
@@ -50,8 +50,20 @@ export interface Landscape {
   shaped?: readonly Stroke[];
 }
 
-/** Herds on land, whales in the sea and flocks in the sky. */
-export type Creature = 'grazer' | 'whale' | 'flyer';
+/** Herds on land, whales in the sea and flocks in the sky; and those who only live on one sort of world. */
+export type Creature = 'grazer' | 'whale' | 'flyer' | 'ray' | 'petal' | 'firefly' | 'beetle' | 'skywhale';
+
+/** What a world was like on the day an egg was laid there; see nature.ts. */
+export interface Upbringing {
+  /** The world's radius, which says how hard it pulls. */
+  size: number;
+  /** In °C. */
+  warm: number;
+  air: number;
+  water: number;
+  /** The light of its star, from a dim red (-1) to a fierce blue (1). */
+  light: number;
+}
 
 /** An egg, and the family it belongs to. */
 export interface Nest {
@@ -60,6 +72,8 @@ export interface Nest {
   place: readonly [number, number, number];
   /** Still an egg, out and on its way to its family, or home with them. */
   stage: 'egg' | 'out' | 'home';
+  /** What the family has grown up to suit. Those from before anybody kept note of it are as plain as can be. */
+  raised?: Upbringing;
 }
 
 export interface Planet {

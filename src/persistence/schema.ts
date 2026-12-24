@@ -12,7 +12,7 @@ import { PLAIN_SKY, SKY_TINTS, type NightSky, type SkyTint } from '../simulation
 import { STAR_INFO, createStar, heatStar, resizeStar, type Star, type StarType } from '../simulation/stars';
 import { STARTER_TYPES, type MissionSnapshot } from '../store/missionStore';
 import { SPEEDS, type UniverseSnapshot } from '../store/universeStore';
-import type { AsteroidBelt, Creature, LandKind, Landscape, MoonLook, Nest, Planet, PlanetType, RingBand, SculptTool, Stroke, Voice } from '../types/planet';
+import type { AsteroidBelt, Creature, LandKind, Landscape, MoonLook, Nest, Planet, PlanetType, RingBand, SculptTool, Stroke, Upbringing, Voice } from '../types/planet';
 import { clamp } from '../utils/math';
 
 export const SAVE_FORMAT = 'little-cosmos';
@@ -94,6 +94,12 @@ const landscape = (v: unknown): Landscape => {
   };
 };
 
+/** What a family grew up with. Without all of it, they are as plain as those from before anybody kept note. */
+const raised = (v: unknown): Upbringing | undefined => {
+  if (!isObj(v) || ![v.size, v.warm, v.air, v.water, v.light].every((x) => typeof x === 'number' && Number.isFinite(x))) return;
+  return { size: num(v.size, 1, LIMITS.radius), warm: num(v.warm, 20, [-273, 2000]), air: num(v.air, 0, [0, 1]), water: num(v.water, 0, [0, 1]), light: num(v.light, 0, [-1, 1]) };
+};
+
 /** An empty list is kept, as it means that eggs have been laid here before. Nests that make no sense are left out. */
 const nests = (v: unknown): { nests?: Nest[] } => {
   if (!Array.isArray(v)) return {};
@@ -105,7 +111,7 @@ const nests = (v: unknown): { nests?: Nest[] } => {
     const long = Math.hypot(x, y, z);
     const kind = n.kind as Creature;
     if (long < 0.5 || long > 2 || familiesOf(found, kind) >= MAX_FAMILIES) continue;
-    found.push(createNest(kind, { x: x / long, y: y / long, z: z / long }, n.stage === 'out' || n.stage === 'home' ? n.stage : 'egg'));
+    found.push(createNest(kind, { x: x / long, y: y / long, z: z / long }, n.stage === 'out' || n.stage === 'home' ? n.stage : 'egg', raised(n.raised)));
   }
   return { nests: found };
 };

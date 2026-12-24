@@ -7,6 +7,7 @@ import { useUniverse } from '../store/universeStore';
 import { bakeMaterial, type BakeKind } from './bakeCubemap';
 import { glowMaterials } from './effects/PostEffects';
 import { sculptMaterial } from './planets/handmade';
+import { billowsMaterial, seaMaterial } from './planets/billows';
 import { surveyMaterial } from './planets/survey';
 import { cast, drawOnce, holding, oneOfEach, prepare, type CanvasKind } from './prepare';
 import { createUnderstudies } from './understudies';
@@ -65,7 +66,7 @@ function Stagehand({ open, onOpen }: { open: boolean; onOpen: () => void }) {
       await wait(250);
       const { worlds, others } = createUnderstudies();
       const later: [CanvasKind, Object3D[]][] = [
-        ['portrait', worlds], [kind, worlds], [kind, [...others, ...cast(scene).waiting]], ['map', [sculptMaterial, surveyMaterial, bakeMaterial('cloud')].map(holding)],
+        ['portrait', worlds], [kind, worlds], [kind, [...others, ...cast(scene).waiting]], ['map', [sculptMaterial, surveyMaterial, bakeMaterial('cloud'), billowsMaterial, seaMaterial].map(holding)],
       ];
       for (const [where, things] of later) {
         if (gone) return;

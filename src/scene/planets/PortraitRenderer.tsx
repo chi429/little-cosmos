@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { ringScale } from '../../simulation/planetFactory';
 import { runtime } from '../../simulation/runtime';
 import { useUniverse } from '../../store/universeStore';
+import { develop } from '../develop';
 import { PORTRAIT_LAYER, sharedUniforms } from '../shared';
 import { portraits, subjects, type Portrait } from './portraits';
 
@@ -62,25 +63,7 @@ export function PortraitRenderer() {
     gl.setClearAlpha(alpha);
     gl.setRenderTarget(previous);
 
-    const { size } = p;
-    const pixels = new Uint8Array(size * size * 4);
-    await gl.readRenderTargetPixelsAsync(target, 0, 0, size, size, pixels);
-    const ctx = p.canvas.getContext('2d');
-    if (!ctx) return;
-    const image = ctx.createImageData(size, size);
-    for (let y = 0; y < size; y++) {
-      const from = (size - 1 - y) * size * 4;
-      for (let i = 0; i < size * 4; i += 4) {
-        const a = pixels[from + i + 3]!;
-        const k = a ? 255 / a : 0; // undo premultiplied edges
-        const to = y * size * 4 + i;
-        image.data[to] = pixels[from + i]! * k;
-        image.data[to + 1] = pixels[from + i + 1]! * k;
-        image.data[to + 2] = pixels[from + i + 2]! * k;
-        image.data[to + 3] = a;
-      }
-    }
-    ctx.putImageData(image, 0, 0);
+    if (!(await develop(gl, target, p.canvas))) return;
     p.drawn = true;
   };
 

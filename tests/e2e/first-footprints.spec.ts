@@ -72,7 +72,7 @@ for (const [label, viewport] of [
       // Once to wake it, and once more to see it hatch, which takes the whole screen.
       await mission(page).getByRole('button', { name: 'Tap the egg' }).click();
       await expect(objective).toBeVisible();
-      await page.waitForTimeout(2500);
+      await page.waitForTimeout(5000); // to read what to do: it waits for them
       await down.getByRole('toolbar').getByRole('button', { name: 'Tap egg' }).click();
       await expect(down).toHaveAttribute('inert', '', { timeout: 6000 });
       await page.waitForTimeout(7000);
@@ -150,7 +150,7 @@ test('eggs come by themselves to a world that is all alive, and one can be hatch
   await expect(hud(page)).not.toHaveAttribute('inert', '');
   await page.waitForTimeout(1500);
   const now = await nests(page, 'Petal');
-  expect(now.map((n) => n.kind).sort()).toEqual(['flyer', 'grazer', 'whale']);
+  expect(now.map((n) => n.kind).sort()).toEqual(['grazer', 'petal', 'whale']); // birds on a Bloom world have wings like petals
   expect(now.filter((n) => n.stage !== 'egg')).toHaveLength(1);
   clean();
 });

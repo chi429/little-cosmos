@@ -3,12 +3,14 @@
  * hungry or is hunted. When a world stops being mild they curl up in their
  * eggs and sleep until somebody makes it mild again.
  */
-import type { Creature, Nest, Planet } from '../types/planet';
+import type { Creature, Nest, Planet, PlanetType, Upbringing } from '../types/planet';
 import { clamp } from '../utils/math';
 import { apart, dot, level, towards, turn, unit, walk, type Point } from '../utils/sphere';
 import { FIRST_LIGHT, MAX_WATER_FOR_LIGHTS, supportsLife } from './terraforming';
-import { distanceForTemperature, surfaceTemperature } from './habitability';
+import { LIFE_MAX_C, LIFE_MIN_C, MIN_WATER_FOR_LIFE, distanceForTemperature, surfaceTemperature } from './habitability';
 import type { Ground, Spot } from './ground';
+import { natureOf, unlike } from './nature';
+import { hasGround, isGiant } from './planetFactory';
 import { explore } from './ways';
 
 export interface Kind {
@@ -29,30 +31,99 @@ export const KINDS: Record<Creature, Kind> = {
   grazer: { family: 'herd', egg: 'Herd egg', where: 'on grass', many: 8, size: 0.03, pace: 0.013 },
   whale: { family: 'pod', egg: 'Whale egg', where: 'in the sea', many: 3, size: 0.045, pace: 0.026 },
   flyer: { family: 'flock', egg: 'Bird egg', where: 'on land', many: 7, size: 0.013, pace: 0.034 },
+  ray: { family: 'shoal', egg: 'Ray egg', where: 'in the sea', many: 6, size: 0.021, pace: 0.024 },
+  petal: { family: 'flutter', egg: 'Petal egg', where: 'on land', many: 9, size: 0.0115, pace: 0.021 },
+  firefly: { family: 'sparkle', egg: 'Lamp egg', where: 'on land', many: 26, size: 0.0042, pace: 0.012 },
+  beetle: { family: 'chime', egg: 'Glass egg', where: 'on the crystal', many: 7, size: 0.03, pace: 0.02 },
+  skywhale: { family: 'choir', egg: 'Sky egg', where: 'in the clouds', many: 3, size: 0.085, pace: 0.03 },
 };
 export const CREATURES = Object.keys(KINDS) as Creature[];
 /** As many families of one kind as a world has room for. */
-export const MAX_FAMILIES = 4;
+export const MAX_FAMILIES = 6;
 
-/** An egg has to be at least this warm to hatch. */
+/** Whether a kind can be on a world like this at all, whatever the weather. If not, its eggs wait out of sight until the world is changed back. */
+export const belongs = (kind: Creature, type: PlanetType) =>
+  kind === 'skywhale' ? isGiant(type) : kind === 'beetle' ? type === 'crystal' : hasGround(type);
+/** Everybody who comes to live on a world like this by themselves, once it is ready for them. */
+export const dwellers = (type: PlanetType): readonly Creature[] =>
+  isGiant(type) ? ['skywhale'] : type === 'crystal' ? ['beetle']
+    : ['grazer', 'whale', type === 'bloom' ? 'petal' : type === 'lantern' ? 'firefly' : 'flyer', ...(type === 'reef' ? ['ray'] as const : [])];
+/** Those who are at home on one sort of world only, and come there however many others have already. */
+const PARTICULAR: ReadonlySet<Creature> = new Set(['ray', 'petal', 'firefly', 'beetle', 'skywhale']);
+
+/** A sea under the ice. A moon keeps it from freezing right through: its pull kneads the world, which warms it from inside. */
+export const hasHiddenSea = (p: Planet, warmth: number) =>
+  hasGround(p.type) && p.moons > 0 && p.water >= MIN_WATER_FOR_LIFE && surfaceTemperature(p, warmth) < LIFE_MIN_C;
+/** Whether a kind can be up and about here. If not, they are curled up in their eggs, asleep. */
+export const thrives = (kind: Creature, p: Planet, warmth: number) => {
+  if (!belongs(kind, p.type)) return false;
+  if (kind === 'skywhale' || kind === 'beetle') return true;
+  if (kind !== 'ray') return supportsLife(p, warmth);
+  const t = surfaceTemperature(p, warmth);
+  return hasHiddenSea(p, warmth) || (p.water >= MIN_WATER_FOR_LIFE && t >= LIFE_MIN_C && t <= LIFE_MAX_C);
+};
+
+/** An egg has to be at least this warm to hatch, unless it was laid somewhere colder. */
 export const EGG_WARM_C = 10;
-export const isWarm = (p: Planet, warmth: number) => supportsLife(p, warmth) && surfaceTemperature(p, warmth) >= EGG_WARM_C;
+/** Those laid in the cold are made for it, and hatch as long as it gets no colder than they are used to. */
+export const hatchesAt = (raised: Upbringing | undefined) => (raised ? clamp(raised.warm - 2, LIFE_MIN_C, EGG_WARM_C) : EGG_WARM_C);
+/** Whether an egg would hatch here. */
+export const isWarm = (p: Planet, warmth: number, { kind = 'grazer', raised }: Partial<Nest> = {}) =>
+  thrives(kind, p, warmth) && (kind === 'ray' || kind === 'beetle' || kind === 'skywhale' || surfaceTemperature(p, warmth) >= hatchesAt(raised));
 /** How near or far a world can be for its eggs to hatch, with a little to spare. */
 export const hatchingRange = (atmosphere: number, warmth: number) =>
   [distanceForTemperature(32, atmosphere, warmth), distanceForTemperature(EGG_WARM_C + 1, atmosphere, warmth)] as const;
 
-/** Whether this is a place where they can walk, swim or fly. */
-export const livesOn = (kind: Creature, { above, icy }: Spot) =>
-  kind === 'flyer' || (!icy && (kind === 'whale' ? above < -0.02 : above > 0.01 && above < 0.2));
-/** Whether an egg can lie here. Whale eggs float. */
-export const canLay = (kind: Creature, { above, icy }: Spot) => !icy && (kind === 'whale' ? above < -0.012 : above > 0.004 && above < 0.2);
+/** Swimmers keep out of coral gardens as thick as this. */
+const THICKET = 0.3;
+/** Whether this is a place where they can walk, swim or fly. Rays go under the ice as well as beside it. */
+export const livesOn = (kind: Creature, { above, icy, coral = 0 }: Spot) => {
+  if (kind === 'grazer' || kind === 'petal' || kind === 'firefly') return !icy && above > 0.01 && above < 0.2;
+  if (kind === 'whale') return !icy && above < -0.02 && coral < THICKET;
+  return kind !== 'ray' || (above < -0.018 && coral < THICKET);
+};
+/** Whether an egg can lie here. Those of whales float, and so do those of rays, under the ice if there is any. */
+export const canLay = (kind: Creature, { above, icy, coral = 0 }: Spot) => {
+  if (kind === 'beetle' || kind === 'skywhale') return true;
+  if (kind === 'ray' || kind === 'whale') return above < -0.012 && coral < THICKET && (kind === 'ray' || !icy);
+  return !icy && above > 0.004 && above < 0.2;
+};
 
-/** Life has settled everywhere, its lights have had their moment, and nobody has laid any eggs yet. */
-export const isExpecting = (p: Planet, warmth: number) =>
-  !p.nests && p.life >= 1 && (p.lights >= FIRST_LIGHT || p.water > MAX_WATER_FOR_LIGHTS) && supportsLife(p, warmth);
+/** What some of them wait for before they show themselves. */
+export interface Signs {
+  /** Somebody has followed the song of The Deep Sky. */
+  song: boolean;
+  /** Somebody has rung enough of this crystal to be heard inside. */
+  rung: boolean;
+}
+/** Whoever is about to lay their first eggs here. Life has to have settled everywhere, and its lights to have had their moment. */
+export function expected(p: Planet, warmth: number, signs: Signs = { song: false, rung: false }): Creature[] {
+  const isNew = (kind: Creature) => !p.nests?.some((n) => n.kind === kind);
+  if (!hasGround(p.type)) return (p.type === 'crystal' ? signs.rung : signs.song) ? dwellers(p.type).filter(isNew) : [];
+  if (isNew('ray') && hasHiddenSea(p, warmth)) return ['ray'];
+  const settled = p.life >= 1 && (p.lights >= FIRST_LIGHT || p.water > MAX_WATER_FOR_LIGHTS) && supportsLife(p, warmth);
+  // The first time, everybody comes at once.
+  return settled ? dwellers(p.type).filter((kind) => !p.nests || (PARTICULAR.has(kind) && isNew(kind))) : [];
+}
+
+/** How much a world has to have changed from what every family is used to before one of them lays another egg. */
+const CHANGED = 0.34;
+/** Who would lay again, now that the world is different: a family whose next little one would be somebody new. */
+export function layingAgain(p: Planet, warmth: number, now: Upbringing): Nest | undefined {
+  const nests = p.nests ?? [];
+  for (const kind of CREATURES) {
+    const kin = nests.filter((n) => n.kind === kind);
+    if (!kin.length || kin.length >= MAX_FAMILIES || kin.some((n) => n.stage !== 'home') || !thrives(kind, p, warmth)) continue;
+    const next = natureOf(kind, now);
+    const far = (n: Nest) => unlike(natureOf(kind, n.raised), next);
+    const closest = kin.reduce((a, b) => (far(b) < far(a) ? b : a));
+    if (far(closest) >= CHANGED) return closest;
+  }
+}
 
 export const placeOf = (n: Nest): Point => unit({ x: n.place[0], y: n.place[1], z: n.place[2] });
-export const createNest = (kind: Creature, at: Point, stage: Nest['stage'] = 'egg'): Nest => ({ kind, place: [at.x, at.y, at.z].map((v) => Number(v.toFixed(4))) as [number, number, number], stage });
+export const createNest = (kind: Creature, at: Point, stage: Nest['stage'] = 'egg', raised?: Upbringing): Nest =>
+  ({ kind, place: [at.x, at.y, at.z].map((v) => Number(v.toFixed(4))) as [number, number, number], stage, ...(raised && { raised }) });
 export const familiesOf = (nests: readonly Nest[], kind: Creature) => nests.filter((n) => n.kind === kind).length;
 
 const LAPS = [0, 1, 2, 3, 4, 5, 6, 7];
@@ -63,6 +134,10 @@ const room = (ground: Ground, at: Point, kind: Creature, reach: number) => {
   for (const far of [0.5, 1]) for (const i of LAPS) if (livesOn(kind, ground(walk(at, turn(north, at, (i * Math.PI) / 4), reach * far).at))) good++;
   return good / (LAPS.length * 2);
 };
+
+/** Whether swimmers can get out into open water from here, rather than being shut in by land or coral. */
+const opensOut = (ground: Ground, at: Point, kind: Creature) =>
+  (kind !== 'whale' && kind !== 'ray') || explore(ground, at, (spot) => livesOn(kind, spot)).some(({ far }) => far > 0.45);
 
 const ROWS = 72;
 /** Highest and lowest places worth going to; nearer the poles the ice is never far off. */
@@ -89,31 +164,44 @@ const JOURNEY = 0.28;
 /**
  * Lays a world's first eggs, one for each kind that can live there, along the
  * shore nearest to where the player is looking (`view`, from its centre).
+ * `others` are there already, and `raised` is what the world is like today.
  */
-export function layEggs(ground: Ground, view: Point, kinds: readonly Creature[] = CREATURES): Nest[] {
-  const shore: (Point & Spot)[] = [];
-  const inland: typeof shore = [];
-  const shallows: typeof shore = [];
-  for (const p of places()) {
-    const spot = ground(p);
-    if (spot.icy) continue;
-    if (spot.above > 0.006) (spot.above < 0.045 ? shore : inland).push({ ...p, ...spot });
-    else if (spot.above < -0.016 && spot.above > -0.075) shallows.push({ ...p, ...spot });
-  }
+export function layEggs(ground: Ground, view: Point, kinds: readonly Creature[] = dwellers('rocky'), others: readonly Nest[] = [], raised?: Upbringing): Nest[] {
+  const all: (Point & Spot)[] = [];
+  for (const p of places()) all.push({ ...p, ...ground(p) });
+  const shore = all.filter((s) => !s.icy && s.above > 0.006 && s.above < 0.045);
+  const suited = (kind: Creature) => {
+    if (kind === 'beetle' || kind === 'skywhale') return all;
+    if (kind === 'ray') return all.filter((s) => s.above < -0.022 && s.above > -0.1 && canLay(kind, s));
+    if (kind === 'whale') return all.filter((s) => s.above < -0.016 && s.above > -0.075 && canLay(kind, s));
+    return shore.length ? shore : all.filter((s) => !s.icy && s.above >= 0.045);
+  };
   const laid: Nest[] = [];
   for (const kind of kinds) {
-    const pool = kind === 'whale' ? shallows : shore.length ? shore : inland;
-    const near = pool.filter((p) => laid.every((n) => apart(placeOf(n), p) > SPREAD))
+    const near = suited(kind).filter((p) => [...others, ...laid].every((n) => apart(placeOf(n), p) > SPREAD))
       .sort((a, b) => dot(b, view) - b.cloud * 0.3 - (dot(a, view) - a.cloud * 0.3));
     // Looking round every last place would take too long, and the nearest are the ones that matter.
     const likely = near.slice(0, 900).filter((_, n) => n % 7 === 0)
       .map((p) => { const space = room(ground, p, kind, 0.2); return { p, space, score: space * 1.4 + dot(p, view) }; })
       .filter(({ space }) => space > 0.3).sort((a, b) => b.score - a.score);
     // Following somebody home is only a journey if home is some way off.
-    const best = (kind === 'grazer' && likely.filter((_, n) => n % 3 === 0).slice(0, 10).find(({ p }) => apart(p, findHome(ground, p, kind)) > JOURNEY)?.p) || likely[0]?.p;
-    if (best) laid.push(createNest(kind, best));
+    const good = kind === 'grazer' ? (p: Point) => apart(p, findHome(ground, p, kind)) > JOURNEY : (p: Point) => opensOut(ground, p, kind);
+    const best = likely.filter((_, n) => n % 3 === 0).slice(0, 10).find(({ p }) => good(p))?.p ?? likely[0]?.p;
+    if (best) laid.push(createNest(kind, best, 'egg', raised));
   }
   return laid;
+}
+
+/** Somewhere close to its family for another egg, but not so close to anybody else's that they could be mixed up. */
+export function layNear(ground: Ground, home: Point, kind: Creature, others: readonly Nest[]): Point | null {
+  const north = level({ x: 0, y: 1, z: 0 }, home);
+  for (const space of [0.4, 0])
+    for (let far = 0.1; far < 0.5; far += 0.03)
+      for (let i = 0; i < 16; i++) {
+        const p = walk(home, turn(north, home, (i * Math.PI) / 8 + far * 30), far).at;
+        if (canLay(kind, ground(p)) && others.every((n) => apart(placeOf(n), p) > 0.09) && room(ground, p, kind, 0.1) >= space && (!space || opensOut(ground, p, kind))) return p;
+      }
+  return null;
 }
 
 /** The nearest place to put this egg down, or null if there is nowhere within reach of a finger. */
@@ -139,7 +227,7 @@ export function wayHome(ground: Ground, place: Point, kind: Creature): Point[] {
   const all = explore(ground, place, (spot) => livesOn(kind, spot));
   let best = all[0]!;
   let most = -Infinity;
-  // The first look is at how far it is, and only then at how much room there is.
+  // The first look is at how far it is, and only then at how much room there is. Birds could live over the sea, but would rather come home to land.
   const likely = all.filter(({ at, far }, i) => i && (all.length < 60 || i % 5 === 0) && far < 0.62 && Math.abs(at.y) < STEEPEST)
     .map((r) => ({ r, score: Math.min(apart(place, r.at), 0.3) * 4 - Math.abs(r.far - WALK) * 1.4 }))
     .sort((a, b) => b.score - a.score).slice(0, 90);

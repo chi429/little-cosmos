@@ -1,9 +1,10 @@
-import { ArrowDownToDot, Droplets, Eclipse, Footprints, Minus, Moon, Orbit, Plus, Ruler, Sprout, Sun, Trash2, Undo2, Wind, ZoomIn } from 'lucide-react';
+import { ArrowDownToDot, Cloud, Droplets, Eclipse, Footprints, Minus, Moon, Orbit, Plus, Ruler, Sprout, Sun, Trash2, Undo2, Wind, ZoomIn } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { addWaterTo, castShadow, moveWorld, removeWorld, seedLifeOn, sendMoonIn, showNight, thickenAirOn, toggleSizes } from '../../app/actions';
 import { canUseBasket, goDown } from '../../app/wildlife';
 import { useMissionStep } from '../../hooks/useMissionStep';
-import { CREATURES, KINDS } from '../../simulation/creatures';
+import { KINDS, belongs } from '../../simulation/creatures';
+import { hasMet, pageOf } from '../../simulation/fieldGuide';
 import {
   ENVIRONMENT_COPY, LIFE_MIN_C, environmentNote, environmentState, habitabilityScore, habitableZone, surfaceTemperature,
 } from '../../simulation/habitability';
@@ -12,6 +13,7 @@ import {
   restyleMoon, sceneRadius, tiltDegrees,
 } from '../../simulation/planetFactory';
 import { partnerWanted } from '../../missions/catalog';
+import { isStillSecret } from '../../missions/deepSky';
 import { distanceNote } from '../../simulation/farAway';
 import { partnerOf } from '../../simulation/harmony';
 import { moonMotion } from '../../simulation/moons';
@@ -49,6 +51,7 @@ const SWATCHES: Record<PlanetType, string[]> = {
   lantern: ['#6f7f9c', '#7d7a8f', '#86937f', '#a08d78', '#5f7f86', '#8f8a80'],
   pearl: ['#e3d6dc', '#d3dfea', '#ecdcc2', '#cfe3d8', '#dccbea', '#cbc6cf'],
   crystal: ['#a98cf0', '#6fd3d8', '#f093b0', '#f0c264', '#78d79c', '#d5e2f2'],
+  reef: ['#e8cfa4', '#d9a77e', '#c9d3a8', '#e6b3a0', '#b9c4bd', '#a98f7c'],
 };
 
 const MOON_SWATCHES = ['#c9c2b8', '#d9825a', '#e0c25e', '#6fb1d8', '#c68ad0'];
@@ -170,13 +173,38 @@ export function Conditions({ planet }: { planet: Planet }) {
   );
 }
 
-/** Who lives here, once somebody does. */
-function Residents({ planet: { nests } }: { planet: Planet }) {
-  if (!nests?.length) return null;
-  const home = CREATURES.map((k) => [k, nests.filter((n) => n.kind === k && n.stage !== 'egg').length] as const).filter(([, n]) => n);
-  const eggs = nests.filter((n) => n.stage === 'egg').length;
-  const parts = [...home.map(([k, n]) => (n > 1 ? `${n} ${KINDS[k].family}s` : `a ${KINDS[k].family}`)), ...(eggs ? [eggs > 1 ? `${eggs} eggs` : 'an egg'] : [])];
+/** Who lives here, once somebody does. They are only called by name once the player has met them. */
+function Residents({ planet: { id, type, nests } }: { planet: Planet }) {
+  const discoveries = useMissions((s) => s.discoveries);
+  const secret = useMissions((s) => isStillSecret(s.progress, id));
+  const here = nests?.filter((n) => belongs(n.kind, type)) ?? [];
+  if (!here.length || secret) return null;
+  const home = new Map<string, number>();
+  for (const { kind, raised, stage } of here) {
+    if (stage === 'egg') continue;
+    const { id: sort, many } = pageOf(kind, raised);
+    const who = hasMet(sort, discoveries) ? `${KINDS[kind].family}| of ${many}` : `${KINDS[kind].family}|`;
+    home.set(who, (home.get(who) ?? 0) + 1);
+  }
+  const eggs = here.filter((n) => n.stage === 'egg').length;
+  const parts = [...[...home].map(([who, n]) => (n > 1 ? `${n} ${who.replace('|', 's')}` : `a ${who.replace('|', '')}`)), ...(eggs ? [eggs > 1 ? `${eggs} eggs` : 'an egg'] : [])];
   return <p className="mt-1 text-sm text-soft" data-testid="residents">Living here: {parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0]}.</p>;
+}
+
+/** What there is to do on worlds with no ground: giants, which are cloud all the way down, and crystals. */
+function Visit({ planet }: { planet: Planet }) {
+  const warmth = useWarmth();
+  const completed = useMissions((s) => s.completed);
+  const discoveries = useMissions((s) => s.discoveries);
+  const animals = useSettings((s) => s.showAnimals);
+  if (hasGround(planet.type)) return null;
+  return (
+    <section aria-label="Visit">
+      {animals && <Residents planet={planet} />}
+      <Button className="mt-2 w-full" icon={isGiant(planet.type) ? <Cloud size={17} /> : <Footprints size={17} />} onClick={() => goDown()}>{isGiant(planet.type) ? 'Go down into the clouds' : 'Go down'}</Button>
+      {animals && canUseBasket(planet, warmth, completed, discoveries) && <EggTray planet={planet} className="mt-3 rounded-xl bg-raised/50 p-2" />}
+    </section>
+  );
 }
 
 /** Where a settled world is on its way from dark to fully lit. */
@@ -199,6 +227,7 @@ function Terraforming({ planet, guide, aside }: { planet: Planet; guide: boolean
   const filling = planet.waterTarget > planet.water + 0.005;
   const growing = planet.lifeSeeded && planet.life < 1;
   const completed = useMissions((s) => s.completed);
+  const discoveries = useMissions((s) => s.discoveries);
   const animals = useSettings((s) => s.showAnimals);
   if (!hasGround(planet.type)) return null;
   const message = paused && (filling || growing || thickening)
@@ -221,13 +250,13 @@ function Terraforming({ planet, guide, aside }: { planet: Planet; guide: boolean
       </div>
       <p className="mt-2 text-sm text-soft" aria-live="polite">{message}</p>
       {animals && <Residents planet={planet} />}
-      <Button className="mt-2 w-full" icon={<Footprints size={17} />} onClick={goDown}>Go down</Button>
+      <Button className="mt-2 w-full" icon={<Footprints size={17} />} onClick={() => goDown()}>Go down</Button>
       {planet.life > 0.1 && (
         <Button tone="quiet" className="mt-1 -ml-3 px-3 text-sm" icon={night ? <Sun size={16} /> : <Moon size={16} />} onClick={() => showNight(planet.id, !night)}>
           {night ? 'See its day side' : 'See its night side'}
         </Button>
       )}
-      {animals && planet.life > 0.1 && canUseBasket(planet, completed) && <EggTray planet={planet} className="mt-3 rounded-xl bg-raised/50 p-2" />}
+      {animals && canUseBasket(planet, warmth, completed, discoveries) && <EggTray planet={planet} className="mt-3 rounded-xl bg-raised/50 p-2" />}
     </section>
   );
 }
@@ -457,6 +486,7 @@ export function PlanetControls({ planet }: { planet: Planet }) {
     <div ref={root} className="flex flex-col gap-6">
       <Conditions planet={planet} />
       <Terraforming planet={planet} guide={guided === 'terraform'} aside={!!guided && guided !== 'terraform'} />
+      <Visit planet={planet} />
 
       <section aria-label="Orbit">
         <div className="mb-2 flex items-center justify-between">

@@ -35,7 +35,7 @@ export function tuftGeometry(blades = BLADES) {
   return g;
 }
 
-const SKIN = ['uShaped', 'uHeight', 'uSea', 'uLift', 'uWater', 'uLife', 'uBloom', 'uIce', 'uLantern', 'uTemp', 'uSeed', 'uAtmos', 'uPeaks', 'uClear'] as const;
+const SKIN = ['uShaped', 'uHeight', 'uSea', 'uLift', 'uWater', 'uLife', 'uBloom', 'uIce', 'uLantern', 'uReef', 'uTemp', 'uSeed', 'uAtmos', 'uPeaks', 'uClear'] as const;
 /** Everything the grass takes from the world it grows on. */
 export const FROM_WORLD = ['uMap', 'uHand', ...SKIN] as const;
 

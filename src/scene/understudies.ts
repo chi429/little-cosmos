@@ -9,6 +9,7 @@ import { cloud, createBurstMaterial } from './effects/Bursts';
 import { ribbon } from './orbits/Orbit';
 import { createAxisMaterial, rod } from './planets/Axis';
 import { createGlintMaterial, createRingMaterial, createSurfaceMaterial, createSurfaceUniforms } from './planets/appearance';
+import { OWN, seaMaterial } from './planets/billows';
 import { gemGeometry } from './planets/gem';
 import { quad, sphereLow } from './shared';
 
@@ -22,6 +23,8 @@ export function createUnderstudies() {
     const surface = createSurfaceUniforms(p, currentWarmth());
     return { p, surface, material: createSurfaceMaterial(p, surface) };
   }) as [World, World, World];
+  // Until somebody goes down into real clouds, theirs are the clouds of the stand-in.
+  for (const k of OWN) seaMaterial.uniforms[k]!.value ??= gas.surface[k].value;
   const { rocks, dust } = createBeltMaterials(createBelt([], []));
   return {
     /** Worlds and their rings, which also have their picture taken. */

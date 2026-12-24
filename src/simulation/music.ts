@@ -53,7 +53,7 @@ export const ACCENTS = [1, 0.5, 0.68, 0.5, 0.84, 0.5, 0.68, 0.58] as const;
 export const VOICES: Record<PlanetType, Voice> = {
   rocky: 'wood', dwarf: 'wood',
   ocean: 'bell', lantern: 'bell',
-  bloom: 'harp', crystal: 'crystal',
+  bloom: 'harp', reef: 'harp', crystal: 'crystal',
   ice: 'glass', aurora: 'glass',
   gas: 'horn', 'hot-jupiter': 'horn', 'super-saturn': 'horn', 'ice-giant': 'horn', pearl: 'horn',
 };

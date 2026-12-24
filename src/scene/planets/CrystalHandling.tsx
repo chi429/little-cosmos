@@ -81,7 +81,7 @@ export function CrystalHandling() {
       if (face === f.face) continue;
       f.face = face;
       if (face < 0) continue;
-      ringing.strike(planet.id, face, 1);
+      ringing.knock(planet.id, face);
       sound.play('crystal', faceStep(faces[face]!), 0.2, ndc.x * 0.6, true);
       navigator.vibrate?.(8);
     }

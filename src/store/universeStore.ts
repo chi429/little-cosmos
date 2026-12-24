@@ -18,6 +18,8 @@ import { ringing } from '../simulation/crystal';
 import { firstLights } from '../simulation/firstLights';
 import { hatching } from '../simulation/hatching';
 import { herds } from '../simulation/herds';
+import { rising } from '../simulation/rising';
+import { songs } from '../simulation/songs';
 import { stroll } from '../simulation/stroll';
 import { loom } from '../simulation/harmony';
 import { hearts } from '../simulation/hearts';
@@ -196,6 +198,8 @@ export const useUniverse = create<UniverseState>()((set, get) => ({
     wrecks.reset();
     firstLights.reset();
     hatching.reset();
+    rising.reset();
+    songs.reset();
     herds.leave();
     stroll.leave();
     seaGlow.reset();

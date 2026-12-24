@@ -5,8 +5,9 @@
  */
 
 export type V = readonly [number, number, number];
-export type Bone = 'body' | 'neck' | 'head' | 'ear' | 'tail' | 'legFront' | 'legBack' | 'wing' | 'fluke' | 'fin';
-export const BONES: readonly Bone[] = ['body', 'neck', 'head', 'ear', 'tail', 'legFront', 'legBack', 'wing', 'fluke', 'fin'];
+export type Bone = 'body' | 'neck' | 'head' | 'ear' | 'tail' | 'legFront' | 'legBack' | 'wing' | 'fluke' | 'fin' | 'legMid' | 'shade' | 'isle';
+/** The coats know them by where they come in this list. */
+export const BONES: readonly Bone[] = ['body', 'neck', 'head', 'ear', 'tail', 'legFront', 'legBack', 'wing', 'fluke', 'fin', 'legMid', 'shade', 'isle'];
 
 /** Everything is mirrored left to right, so shapes are only described on the right (x ≥ 0). */
 interface Shape { d: (x: number, y: number, z: number) => number; k: number; bone: Bone; /** What it is made of. */ mat: number; carve?: boolean }
@@ -42,6 +43,24 @@ export const limb = (a: V, b: V, r1: number, r2: number, bone: Bone, k = 0.08, m
     return long(x - a[0] - bx * t, y - a[1] - by * t, z - a[2] - bz * t) - (r1 + (r2 - r1) * s);
   },
 });
+
+/**
+ * Something thin and flat, such as a petal or a fin: `wide` is how far it reaches to either side of its
+ * middle line, from where it grows (0) to its tip (1), and `rise` how it curls.
+ */
+export const leaf = (at: V, rot: V, length: number, thick: number, wide: (t: number) => number, bone: Bone, k: number, mat = 0, rise: (t: number, out: number) => number = () => 0, lean: (t: number) => number = () => 0): Shape => {
+  const m = turn(rot);
+  return {
+    k, bone, mat, d: (px, py, pz) => {
+      const x = px - at[0], y = py - at[1], z = pz - at[2];
+      const a = m[0]! * x + m[3]! * y + m[6]! * z, b = m[1]! * x + m[4]! * y + m[7]! * z, c = m[2]! * x + m[5]! * y + m[8]! * z;
+      const t = a / length, u = Math.max(0, Math.min(1, t));
+      const across = c - lean(u);
+      const out = Math.max(Math.abs(across) - wide(u) + thick, 0), past = Math.max(a - length + thick, -a, 0);
+      return long(Math.max(out, past), b - rise(u, across), 0) - thick;
+    },
+  };
+};
 
 const field = (shapes: readonly Shape[], x: number, y: number, z: number) => {
   const ax = Math.abs(x);
@@ -199,6 +218,21 @@ export function skin(shapes: readonly Shape[], box: readonly [V, V], cell: numbe
     index: new Uint32Array(index),
     eye: eyes[0] ? settle(eyes[0]) : [0, 0, 0],
   };
+}
+
+/** One body made of several skins, for parts that not everybody of a kind has. */
+export function together(...bodies: readonly Body[]): Body {
+  const all: Body['parts'] = {};
+  for (const [name, { size }] of Object.entries(bodies[0]!.parts)) {
+    const array = new Float32Array(bodies.reduce((n, b) => n + b.parts[name]!.array.length, 0));
+    let at = 0;
+    for (const b of bodies) { array.set(b.parts[name]!.array, at); at += b.parts[name]!.array.length; }
+    all[name] = { array, size };
+  }
+  const index: number[] = [];
+  let start = 0;
+  for (const b of bodies) { for (const i of b.index) index.push(start + i); start += b.parts.position!.array.length / 3; }
+  return { parts: all, index: new Uint32Array(index), eye: bodies[0]!.eye };
 }
 
 /** Copies of the skin, each a little further out, for fur to be cut from. */

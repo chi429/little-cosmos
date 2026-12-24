@@ -49,13 +49,13 @@ export function turned(p: Point, b: Stance, into: 'own' | 'scene'): Point {
   return into === 'scene' ? lean(roll(spin(p, b.spin), b.roll), b.lean) : spin(roll(lean(p, -b.lean), -b.roll), -b.spin);
 }
 /**
- * How far a world has to have turned for the sun to stand this high over a place, as it rises.
- * `sun` is the way to the star in the scene. Where it never gets that high or low, as near as it comes.
+ * How far a world has to have turned for the sun to stand this high over a place, as it rises, or in the
+ * evening as it sets. `sun` is the way to the star in the scene. Where it never gets that high or low, as near as it comes.
  */
-export function spinForSun(place: Point, sun: Point, b: Stance, elevation: number): number {
+export function spinForSun(place: Point, sun: Point, b: Stance, elevation: number, evening = false): number {
   const s = turned(sun, { ...b, spin: 0 }, 'own');
   const east = place.z * s.x - place.x * s.z;
   const noon = place.x * s.x + place.z * s.z;
   const reach = Math.hypot(east, noon) || 1;
-  return Math.atan2(east, noon) - Math.acos(clamp((Math.sin(elevation) - place.y * s.y) / reach, -1, 1));
+  return Math.atan2(east, noon) - (evening ? -1 : 1) * Math.acos(clamp((Math.sin(elevation) - place.y * s.y) / reach, -1, 1));
 }

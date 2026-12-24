@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { captureSave } from '../../src/persistence/saveManager';
 import { parseSave } from '../../src/persistence/schema';
 import {
-  CREATURES, EGG_WARM_C, KINDS, MAX_FAMILIES, canLay, createNest, findHome, hatchingRange, isExpecting, isWarm, layEggs, livesOn, placeOf, settleEgg,
+  EGG_WARM_C, KINDS, MAX_FAMILIES, canLay, createNest, dwellers, expected, findHome, hatchingRange, isWarm, layEggs, livesOn, placeOf, settleEgg,
 } from '../../src/simulation/creatures';
 import { plant } from '../../src/scene/creatures/grass';
 import type { Ground } from '../../src/simulation/ground';
@@ -38,7 +38,9 @@ function live(planet: Planet, ground: Ground, seconds: number, { warmth = 1, vie
   return { planet, all };
 }
 const family = (kind: Creature, stage: Nest['stage'], ground: Ground = world) =>
-  living({ nests: [createNest(kind, placeOf(layEggs(ground, view).find((n) => n.kind === kind)!), stage)] });
+  living({ nests: [createNest(kind, placeOf(layEggs(ground, view, [kind])[0]!), stage)] });
+/** Everybody who can live on a world with land and sea. */
+const SETTLERS: readonly Creature[] = ['grazer', 'whale', 'flyer', 'ray', 'petal', 'firefly'];
 
 beforeEach(() => { herds.leave(); hatching.reset(); stroll.leave(); });
 
@@ -73,7 +75,7 @@ describe('getting about on a ball', () => {
 describe('eggs', () => {
   it('are laid along the shore, one for each kind that can live there', () => {
     const laid = layEggs(world, view);
-    expect(laid.map((n) => n.kind)).toEqual(CREATURES);
+    expect(laid.map((n) => n.kind)).toEqual(['grazer', 'whale', 'flyer']);
     for (const n of laid) {
       const spot = world(placeOf(n));
       expect(canLay(n.kind, spot)).toBe(true);
@@ -89,13 +91,13 @@ describe('eggs', () => {
   });
 
   it('come once life has settled, and only once', () => {
-    expect(isExpecting(living(), 1)).toBe(true);
-    expect(isExpecting(living({ life: 0.8 }), 1)).toBe(false);
-    expect(isExpecting(living({ lights: 0 }), 1)).toBe(false); // the first lights come first
-    expect(isExpecting(living({ lights: 0, water: 1, waterTarget: 1 }), 1)).toBe(true);
-    expect(isExpecting(living({ nests: [] }), 1)).toBe(false);
-    expect(isExpecting(living({ distance: 9 }), 1)).toBe(false);
-    expect(isExpecting(createPlanet('gas', { life: 1 }), 1)).toBe(false);
+    expect(expected(living(), 1)).toEqual(dwellers('ocean'));
+    expect(expected(living({ life: 0.8 }), 1)).toEqual([]);
+    expect(expected(living({ lights: 0 }), 1)).toEqual([]); // the first lights come first
+    expect(expected(living({ lights: 0, water: 1, waterTarget: 1 }), 1)).toEqual(dwellers('ocean'));
+    expect(expected(living({ nests: [] }), 1)).toEqual([]);
+    expect(expected(living({ distance: 9 }), 1)).toEqual([]);
+    expect(expected(createPlanet('gas', { life: 1 }), 1)).toEqual([]);
   });
 
   it('need to be warm, which is a little closer in than life itself does', () => {
@@ -161,7 +163,7 @@ describe('families', () => {
   });
 
   it('are not there until the egg hatches, and sleep until their little one comes home', () => {
-    for (const kind of CREATURES) {
+    for (const kind of SETTLERS) {
       herds.leave();
       const egg = family(kind, 'egg');
       live(egg, world, 3);
@@ -179,7 +181,7 @@ describe('families', () => {
   });
 
   it('wait for anybody who falls behind', () => {
-    for (const kind of CREATURES) {
+    for (const kind of SETTLERS) {
       herds.leave();
       const out = family(kind, 'out');
       const start = placeOf(out.nests![0]!);
@@ -190,7 +192,7 @@ describe('families', () => {
   });
 
   it('keep to where they can live, and never bump into each other', () => {
-    for (const kind of CREATURES) {
+    for (const kind of SETTLERS) {
       herds.leave();
       let lost = 0;
       let bumps = 0;
@@ -202,7 +204,8 @@ describe('families', () => {
         for (const a of herds.animals) {
           checks++;
           if (!livesOn(kind, world(a.at))) lost++;
-          for (const o of herds.animals) if (o.index < a.index && apart(a.at, o.at) < size * (kind === 'grazer' ? 0.7 : 1)) bumps++;
+          // Those in the air can pass over one another.
+          for (const o of herds.animals) if (o.index < a.index && Math.hypot(apart(a.at, o.at), a.up - o.up) < size * (kind === 'grazer' ? 0.7 : kind === 'firefly' ? 0.4 : 1)) bumps++;
         }
       } });
       const middle = herds.families[0]!.middle;

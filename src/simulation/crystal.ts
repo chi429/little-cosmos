@@ -3,6 +3,7 @@
  * same few numbers say how it looks, where a finger lands, and what it plays.
  */
 import { clamp, seeded } from '../utils/math';
+import type { Ground } from './ground';
 
 export const FACES = 56;
 export interface Point { x: number; y: number; z: number }
@@ -74,6 +75,29 @@ export function faceAt(faces: readonly Face[], from: Point, way: Point): number 
   return enter < leave && leave > 0 ? face : -1;
 }
 
+/** How far from an edge, in world radii, whoever crosses it begins to lean over to the next face. */
+const EDGE = 0.006;
+/** Somewhere to stand on a gem: flat, and as steep as whichever face is there. */
+export function gemGround(seed: number): Ground {
+  const faces = facesOf(seed);
+  const reach = new Float64Array(FACES);
+  return (at) => {
+    let tile = 0;
+    faces.forEach((f, i) => {
+      const facing = dot(at, f);
+      reach[i] = facing > 0.2 ? f.d / facing : Infinity;
+      if (reach[i]! < reach[tile]!) tile = i;
+    });
+    const [near, up] = [reach[tile]!, { x: 0, y: 0, z: 0 }];
+    faces.forEach((f, i) => {
+      const share = Math.exp((near - reach[i]!) / EDGE);
+      if (share > 1e-3) { up.x += f.x * share; up.y += f.y * share; up.z += f.z * share; }
+    });
+    const long = Math.hypot(up.x, up.y, up.z);
+    return { above: 0.1, icy: false, lift: near - 1, cloud: 0, tile, faces: { x: up.x / long, y: up.y / long, z: up.z / long } };
+  };
+}
+
 /** The note a face plays, as a step of the scale: low at the bottom of the world, high at the top. */
 export const faceStep = (f: Face) => Math.round(17 + 7 * f.y);
 
@@ -81,9 +105,21 @@ interface Strike { face: number; age: number; force: number }
 const RING_SECONDS = 3.2;
 const MOST_STRIKES = 10;
 
+/** Whoever lives inside has heard somebody once this many different faces have been rung by hand. */
+export const KNOCKS = 5;
+
 /** Faces that have been struck, and the light spreading from them through each world. */
 class Ringing {
   private readonly struck = new Map<string, Strike[]>();
+  private readonly knocked = new Map<string, Set<number>>();
+
+  /** A finger on a face, rather than music or anybody's feet. */
+  knock(id: string, face: number) {
+    const known = this.knocked.get(id);
+    if (known) known.add(face); else this.knocked.set(id, new Set([face]));
+    this.strike(id, face, 1);
+  }
+  heard(id: string) { return (this.knocked.get(id)?.size ?? 0) >= KNOCKS; }
 
   strike(id: string, face: number, force: number) {
     const list = this.struck.get(id) ?? [];
@@ -118,6 +154,7 @@ class Ringing {
 
   reset() {
     this.struck.clear();
+    this.knocked.clear();
   }
 }
 const smooth = (t: number) => clamp(t, 0, 1);

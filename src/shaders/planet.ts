@@ -1,6 +1,7 @@
 import { MAX_MOONS } from '../simulation/planetFactory';
 import { NIGHT } from './lights';
 import { NOISE, OUTPUT, RING } from './noise';
+import { REEF } from './reef';
 
 /** uFlat is a world's height as a share of its width. Its poles lie flatter, so its normals lean towards them. */
 const FLATTEN = /* glsl */ `
@@ -104,6 +105,7 @@ void main(){
 }
 `;
 
+export const TURNING = 'vec3 rotY(vec3 p,float a){float c=cos(a),s=sin(a);return vec3(c*p.x+s*p.z,p.y,-s*p.x+c*p.z);}';
 const COMMON = /* glsl */ `
 precision highp float;
 varying vec3 vObj;varying vec3 vWorld;varying vec3 vNormalW;
@@ -111,7 +113,7 @@ uniform samplerCube uMap;uniform float uTime,uSeed,uEncode,uDirect,uRings,uRadiu
 uniform vec3 uColor,uCenter,uPole,uSun;uniform vec4 uBlast;
 #define SUN (vec3(1.,.955,.88)*uSun)
 ${EYE}${RING}${MOON_SHADOW}
-vec3 rotY(vec3 p,float a){float c=cos(a),s=sin(a);return vec3(c*p.x+s*p.z,p.y,-s*p.x+c*p.z);}
+${TURNING}
 float ringShadow(vec3 L){
   if(uRings<.01)return 1.;
   float dn=dot(L,uPole);if(abs(dn)<1e-3)return 1.;
@@ -131,7 +133,7 @@ vec3 blast(vec3 N){
 export const SOLID_FRAGMENT = /* glsl */ `
 ${COMMON}
 uniform float uDwarf,uHeart;
-uniform float uWater,uLife,uBloom,uIce,uAurora;
+uniform float uWater,uLife,uBloom,uIce,uAurora,uReef;
 uniform float uPeaks,uStrata,uVents,uSand,uLift;
 /** A lamp to work by: which way it shines from, and how bright it is, 0-1. */
 uniform vec4 uLamp;
@@ -140,11 +142,11 @@ uniform vec4 uTool;
 /** How far clouds have parted for somebody standing underneath them, 0-1. */
 uniform float uClear;
 uniform mat4 modelMatrix;
-${FLATTEN}${TERRAIN}${NOISE}${NIGHT}${PLANTS}
+${FLATTEN}${TERRAIN}${NOISE}${NIGHT}${PLANTS}${REEF}
 float craterAmt;float sea;
 float heightAt(vec3 d,float lod){
   vec4 m=textureCube(uMap,d);vec4 hand=HAND(d,lod);
-  return max(rawHeight(formed(m,hand,d),m,hand,craterAmt),sea);
+  return rawHeight(formed(m,hand,d),m,hand,craterAmt);
 }
 
 void main(){
@@ -162,7 +164,7 @@ void main(){
   float raw=rawHeight(formed(m,hand,d),m,hand,craterAmt);
   // Down on the ground there is more to see: 1 where a pixel is small enough to show it.
   float close=uClear*smoothstep(.0045,.0010,px);
-  float fine=0.;
+  float fine=0.,even=raw;
   if(close>.01){
     fine=snoise(d*240.+uSeed)*.5+snoise(d*760.)*.35*smoothstep(.0016,.0004,px)+snoise(d*2300.)*.3*smoothstep(.0005,.00012,px);
     raw+=fine*.011*close*smoothstep(.05,.0,abs(raw-sea));
@@ -181,7 +183,8 @@ void main(){
 
   vec3 T=normalize(cross(abs(d.y)>.98?vec3(1.,0.,0.):vec3(0.,1.,0.),d));vec3 B=cross(d,T);
   float e=max(.0042,px);
-  vec2 g=vec2(heightAt(normalize(d+T*e),lod)-h,heightAt(normalize(d+B*e),lod)-h)/e;
+  vec2 round_=vec2(heightAt(normalize(d+T*e),lod),heightAt(normalize(d+B*e),lod));
+  vec2 g=(max(round_,vec2(sea))-h)/e;
   float shaped=max(clamp(uLift*14.,0.,1.),smoothstep(.01,.10,abs(hand.r)));
   float relief=mix(mix(.2,.075,wet),mix(.24,.17,wet),shaped)*(1.-.5*uDwarf*(1.-shaped))*(1.-.85*heart);
   vec3 nO=normalize(d-(T*g.x+B*g.y)*relief);
@@ -229,8 +232,45 @@ void main(){
   water=mix(water,vec3(.004,.035,.105),smoothstep(.08,.34,depth));
   water=mix(water,vec3(.05,.24,.20),uLife*.35*smoothstep(.09,0.,depth));
   water=mix(water,mix(vec3(.020,.16,.42),vec3(.003,.018,.12),smoothstep(0.,.20,depth)),uLantern*.8);
-  float beach=(1.-isSea)*(sea<0.?0.:smoothstep(.022,.004,raw-sea));
-  land=mix(land,mix(uColor,vec3(.86,.76,.56),.65)*(1.+fine*.16*close),beach*mix(.55,.86,close)*(1.-hot));
+  // Around a reef it is so clear that the bottom shows: pale over sand, and bright wherever coral has grown.
+  vec3 fluor=vec3(0.);
+  if(uReef>.01){
+    float to=sea-even+snoise(d*8.+uSeed)*.007+snoise(d*27.)*.0035+snoise(d*80.)*.0016*close;
+    // How far it is from here to the edge, whether the bottom drops away steeply or not.
+    float brink=abs(to-REEF_EDGE+.004+.0015*sin(uTime*.5+m.a*40.))/max(length(round_-even)/e,.35);
+    if(isSea>.001){
+      vec3 lagoon=mix(vec3(.50,.88,.74),vec3(.050,.60,.62),smoothstep(0.,.040,depth));
+      lagoon=mix(lagoon,vec3(.018,.42,.56),smoothstep(.036,REEF_EDGE,to));
+      lagoon=mix(lagoon,vec3(.007,.125,.36),smoothstep(REEF_EDGE,REEF_EDGE+.018,to));
+      lagoon=mix(lagoon,vec3(.003,.040,.16),smoothstep(REEF_EDGE+.015,.28,depth));
+      float alive=garden(d,m.g,depth);
+      if(alive>.004){
+        vec2 one=heads(d*38.);
+        // From far off a garden is one cloud of colour, with only a hint of what it is made of.
+        vec3 hue=coralHue(d,one.y);float solid=mix(.84,1.,smoothstep(1.25,.70,one.x));float dome=1.-.34*min(one.x*one.x,1.4);
+        float near_=smoothstep(.0034,.0010,px);
+        if(near_>.01){
+          // Every head is made of smaller ones.
+          vec2 two=heads(d*150.+3.);
+          hue=mix(hue,coralHue(d,mix(one.y,two.y,.42)),near_);dome=mix(dome,(1.-.62*two.x*two.x)*(1.-.2*one.x),near_*.85);
+          solid=mix(solid,smoothstep(1.25,.85,one.x)*smoothstep(1.2,.7,two.x),near_);
+        }
+        float show=alive*solid;
+        // Red is the first thing that water takes away.
+        hue*=exp(-depth*vec3(6.,5.,2.));
+        lagoon=mix(lagoon,mix(hue*max(dome,.25)*mix(1.05,.86,near_),lagoon,mix(.0,.04,near_)+mix(.20,.34,near_)*smoothstep(.02,REEF_EDGE,depth)),show);
+        fluor=hue*show*max(dome,.2);
+      }
+      // Waves break along its edge.
+      float line=max(.0025,px*1.3);
+      float surf=smoothstep(line,line*.2,brink)*smoothstep(-.35,.25,snoise(d*19.+vec3(0.,uTime*.03,0.)));
+      if(close>.01)surf*=mix(1.,smoothstep(-.55,.35,snoise(d*170.+vec3(uTime*.05,0.,0.))),close*smoothstep(.0045,.0015,px));
+      lagoon=mix(lagoon,vec3(.86,.95,.94),surf*mix(.42,.80,close));
+      water=mix(water,lagoon,uReef);
+    }
+  }
+  float beach=(1.-isSea)*(sea<0.?0.:smoothstep(mix(.022,.036,uReef),.004,raw-sea));
+  land=mix(land,mix(uColor,mix(vec3(.86,.76,.56),vec3(.97,.91,.78),uReef),.65)*(1.+fine*.16*close),beach*mix(mix(.55,.86,uReef),.86,close)*(1.-hot));
   if(close>.01&&sea>0.){
     // Sand is darker where a wave has just been, and light runs in nets over the shallows.
     float swash=.5+.5*sin(uTime*.55+snoise(d*9.)*3.);
@@ -261,7 +301,7 @@ void main(){
 
   // ---- clouds and their shadows
   vec3 LO=normalize((L*mat3(modelMatrix))/vec3(1.,uFlat*uFlat,1.));
-  float cover=smoothstep(.08,.5,uAtmos)*smoothstep(.02,.45,uWater);
+  float cover=smoothstep(.08,.5,uAtmos)*smoothstep(.02,.45,uWater)*(1.-.42*uReef);
   float th=mix(.98,.50,cover);
   float drift=uTime*.008;
   float c1=0.,cs=0.,cloud=0.,cloudShade=0.;
@@ -316,6 +356,8 @@ void main(){
     lit+=(mix(land,vec3(.02,.06,.11),open_)*vec3(.012,.019,.031)+vec3(.0008,.0017,.0036)*(1.+open_))*night*uLife*clear*(1.+4.*close);
     // Waves glimmer where they break.
     lit+=mix(vec3(.02,.30,.34),vec3(.34,.16,.34),uBloom)*open_*smoothstep(.030,.0,depth)*night*uLife*mix(.045,.16,uLantern)*clear;
+    // Some corals shine by themselves once it is dark.
+    lit+=fluor*open_*night*uLife*uReef*clear*(.10+.05*sin(uTime*.7+m.g*50.));
     if(uTouches>0)lit+=seaGlow(d,px)*open_*night*uLife*clear;
     if(uLights>.001||uFirst[0].w>.001){
       // Nobody lives on the ice caps, but when a whole world freezes its lamps shine on through the frost until they go out.
@@ -347,7 +389,7 @@ void main(){
 
   // ---- air
   vec3 air=mix(vec3(.30,.55,1.),vec3(1.,.48,.22),hot);
-  air=mix(air,vec3(.62,.86,1.),uIce*.6);air=mix(air,vec3(.78,.60,1.),uBloom*.45);air=mix(air,vec3(.42,.95,.78),uAurora*.45);
+  air=mix(air,vec3(.62,.86,1.),uIce*.6);air=mix(air,vec3(.78,.60,1.),uBloom*.45);air=mix(air,vec3(.42,.95,.78),uAurora*.45);air=mix(air,vec3(.34,.86,1.),uReef*.55);
   // The less air there is in between, the less of it shows.
   float fres=pow(1.-clamp(dot(N,V),0.,1.),3.2)*smoothstep(0.,1.2,length(EYE-vWorld)/uRadius);
   lit=mix(lit,air*glowDay*1.15,clamp(fres*uAtmos*1.15,0.,.85));
@@ -364,19 +406,21 @@ void main(){
 }
 `;
 
-export const GAS_FRAGMENT = /* glsl */ `
-${COMMON}
+/**
+ * What colour a giant is, looking this way from its centre. `mu` is 1 where it is seen face on. Also says how light the
+ * band is there, what the map holds, and how far its clouds are soot over a furnace. Needs TURNING, and SKIN(map, way) to
+ * read the map with.
+ */
+export const GAS_LOOK = /* glsl */ `
 uniform float uFurnace,uMethane,uPearl;
 float hash1(float n){return fract(sin(n*78.233+uSeed)*43758.5453);}
 float n1(float x){float i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(hash1(i),hash1(i+1.),f);}
-void main(){
-  vec3 d=normalize(vObj);
-  vec3 L=normalize(-uCenter-vWorld);vec3 V=normalize(EYE-vWorld);vec3 N=normalize(vNormalW);
-  vec4 m=textureCube(uMap,d);
-  vec4 m2=textureCube(uMap,rotY(d,uTime*.006*(1.+d.y)));
+vec3 gasLook(vec3 d,samplerCube map,float mu,out float band,out vec4 m,out float heat){
+  m=SKIN(map,d);
+  vec4 m2=SKIN(map,rotY(d,uTime*.006*(1.+d.y)));
   float mixv=mix(m.r,m2.r,.35);
   float y=d.y+mixv*.055+m.g*.012;
-  float band=.62*n1(y*7.5)+.27*n1(y*17.+4.)+.11*n1(y*41.+9.);
+  band=.62*n1(y*7.5)+.27*n1(y*17.+4.)+.11*n1(y*41.+9.);
   band=smoothstep(.22,.78,band+(m2.g)*.13+m.r*.07);
   vec3 dark=uColor*vec3(.56,.36,.25);
   vec3 light=mix(uColor,vec3(.98,.90,.76),.62);
@@ -396,7 +440,6 @@ void main(){
   col=mix(col,calm,uMethane);
 
   // ---- pearl giants: a thin film of cloud that splits the light, like the inside of a shell
-  float mu=clamp(dot(N,V),0.,1.);
   float film=mu*1.25+band*.34+m.r*.30+m.g*.16+d.y*.45;
   vec3 nacre=.5+.5*cos(6.2831853*(film+vec3(0.,.36,.70)));
   vec3 shell=mix(uColor,mix(uColor,nacre,.62)*1.12,.72)*(.80+.26*band);
@@ -404,8 +447,23 @@ void main(){
   col=mix(col,shell,uPearl);
 
   // ---- hot Jupiters: soot-dark cloud over a glowing furnace
-  float heat=uFurnace*smoothstep(35.,95.,uTemp);
+  heat=uFurnace*smoothstep(35.,95.,uTemp);
   col=mix(col,uColor*mix(.18,.62,band)*(1.+m.g*.5),heat);
+  return col;
+}
+`;
+
+/** Its clouds are deeper than they look: the ball of them sinks out of sight as somebody comes down into the real thing. */
+export const GAS_VERTEX = PLANET_VERTEX.replace('void main(){', 'uniform float uSink;\nvoid main(){').replace('vec4(position,1.)', 'vec4(position*(1.-uSink),1.)');
+export const GAS_FRAGMENT = /* glsl */ `
+${COMMON}
+#define SKIN(m,d) textureCube(m,d)
+${GAS_LOOK}
+void main(){
+  vec3 d=normalize(vObj);
+  vec3 L=normalize(-uCenter-vWorld);vec3 V=normalize(EYE-vWorld);vec3 N=normalize(vNormalW);
+  float mu=clamp(dot(N,V),0.,1.),band,heat;vec4 m;
+  vec3 col=gasLook(d,uMap,mu,band,m,heat);
 
   float nl=dot(N,L);
   float day=smoothstep(-.10,1.05,nl)*1.18;

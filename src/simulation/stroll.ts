@@ -2,7 +2,7 @@
  * Where the player is when they have gone down to a world. They stand on it and
  * turn with it, looking along the ground at whatever is in front of them.
  */
-import { clamp, damp, easeInOutCubic, lerp } from '../utils/math';
+import { clamp, damp, easeInOutCubic, lerp, smoothstep } from '../utils/math';
 import { apart, between, cross, dot, level, plus, spinForSun, times, towards, turn, turnTo, unit, walk, type Point, type Stance } from '../utils/sphere';
 import { KINDS } from './creatures';
 import type { Animal } from './herds';
@@ -21,6 +21,15 @@ const TAU = Math.PI * 2;
 
 interface Trip { from: Point; to: Point; facing: number; t: number; seconds: number; far: number }
 
+/** Where the camera stands and looks, in radians behind and radii above the place in front of it. */
+export interface Pose { back: number; up: number; aim: number }
+/** Seconds the camera takes to be handed over, and to be handed back. */
+const HANDOVER = 2.8;
+/** How far each reaches to either side, and down and up from where they are, next to their size. */
+const reaches = ({ kind }: Animal) => (kind === 'skywhale' ? { wide: 1.5, from: -0.5, to: 0.9 } : { wide: 0.9, from: 0, to: 1.9 });
+/** Anybody who goes higher than this has to be looked up at. */
+const OVERHEAD = 0.03;
+
 /** How much of the picture there is to fill: the slopes from the middle of the view to its top edge and to its side. */
 export interface Frame { high: number; wide: number; tall: boolean }
 
@@ -36,10 +45,18 @@ class Stroll {
   private wanted = USUAL_REACH;
   private ahead = 0;
   private round = 0;
-  /** Somebody to walk along with. */
+  /** Somebody to walk along with, and for how long they have been. */
   following: Animal | null = null;
+  private together = 0;
+  /** How far up they have gone, as far as the camera has noticed. */
+  private lifted = 0;
+  /** Where a big moment wants the camera, and how much say it has, 0–1. */
+  private pose: Pose = { back: 0, up: 0, aim: 0 };
+  private handed = 0;
   trip: Trip | null = null;
   wheel: Wheel | null = null;
+  /** How high the sun was last asked to stand. */
+  hour = 0;
   /** Everybody who has to be in the picture, for the end of a story, and how far back it stood before. */
   private company: { everyone: readonly Animal[]; frame: Frame; before: number } | null = null;
   /** A finger is on the ground, or has just left it. */
@@ -54,6 +71,18 @@ class Stroll {
     this.following = null;
     this.company = null;
     this.trip = null;
+    this.handed = 0;
+  }
+  /** A big moment decides what there is to see, for as long as it keeps asking. */
+  direct(at: Point, facing: Point, pose: Pose, dt: number, calm = false) {
+    this.at = at;
+    this.facing = level(facing, at);
+    this.pose = pose;
+    this.following = null;
+    this.trip = null;
+    this.wheel = null;
+    this.stop();
+    this.handed = calm ? 1 : Math.min(1, this.handed + dt / HANDOVER);
   }
   leave() {
     this.planetId = null;
@@ -99,6 +128,7 @@ class Stroll {
    */
   wheelTo(elevation: number, sun: Point, b: Stance, seconds: number, shortest = false) {
     const goal = spinForSun(this.at, sun, b, elevation);
+    this.hour = elevation;
     const ahead = (((goal - b.spin) % TAU) + TAU) % TAU;
     this.wheel = { from: b.spin, to: b.spin + (shortest && ahead > Math.PI ? ahead - TAU : ahead), t: 0, seconds };
   }
@@ -126,6 +156,7 @@ class Stroll {
     this.trip = null;
     this.stop();
     this.following = a;
+    this.together = 0;
   }
 
   /** Steps back until everybody is in the picture, and stays with them. With nobody to look at, it goes back to how it was. */
@@ -151,10 +182,11 @@ class Stroll {
     const above = cross(right, ahead);
     return everyone.every((a) => {
       const size = KINDS[a.kind].size * a.size;
-      return [0, 1.9].every((h) => {
+      const reach = reaches(a);
+      return [reach.from, reach.to].every((h) => {
         const to = plus(times(a.at, 1 + a.up + size * h), eye, -1);
         const far = dot(to, ahead);
-        return far > size && Math.abs(dot(to, above)) < high * far && Math.abs(dot(to, right)) + size * 0.9 < wide * far;
+        return far > size && Math.abs(dot(to, above)) < high * far && Math.abs(dot(to, right)) + size * reach.wide < wide * far;
       });
     });
   }
@@ -171,6 +203,8 @@ class Stroll {
   }
 
   advance(dt: number, calm = false) {
+    this.handed = calm ? 0 : Math.max(0, this.handed - dt / HANDOVER);
+    this.lifted = damp(this.lifted, this.company ? 0 : Math.max(0, (this.following?.up ?? 0) - OVERHEAD), calm ? 30 : 2.2, dt);
     if (this.company) { this.trip = null; this.stop(); this.standBack(this.company, dt, calm); return; }
     this.reach = damp(this.reach, this.wanted, 7, dt);
     const trip = this.trip;
@@ -189,7 +223,9 @@ class Stroll {
     const a = this.following;
     if (a) {
       const gap = apart(this.at, a.at);
-      if (gap > 1e-5) this.at = walk(this.at, towards(this.at, a.at), gap * (1 - Math.exp(-(calm ? 30 : 2.6) * dt))).at;
+      // Setting off gently, however far away they are.
+      this.together = Math.min(1, this.together + dt / 1.4);
+      if (gap > 1e-5) this.at = walk(this.at, towards(this.at, a.at), gap * (1 - Math.exp(-(calm ? 30 : 2.6 * smoothstep(0, 1, this.together)) * dt))).at;
       this.facing = level(this.facing, this.at);
       // Comes round behind it by and by, unless the player is looking round.
       if (!this.held && a.asleep < 0.5 && a.walk > 0.4) this.facing = turnTo(this.facing, level(a.heading, this.at), this.at, 0.35 * dt);
@@ -207,11 +243,18 @@ class Stroll {
     return trip ? Math.sin(Math.PI * easeInOutCubic(trip.t)) * clamp((trip.far - 0.12) * 1.1, 0, 0.75) : 0;
   }
   /** The camera's place, in radians behind and radii above what it looks at. On tall screens it stands further back. */
-  stance(tall = false, reach = this.reach + this.soaring) {
-    const k = clamp(reach, 0, 1);
+  stance(tall = false, reach?: number): Pose {
+    const k = clamp(reach ?? this.reach + this.soaring, 0, 1);
     const ease = k * k * 0.55 + k * 0.45;
     const wide = tall ? 1.3 : 1;
-    return { back: lerp(NEAR.back, FAR.back, ease) * wide, up: lerp(NEAR.up, FAR.up, ease) * wide, aim: lerp(NEAR.aim, FAR.aim, ease) };
+    const usual = { back: lerp(NEAR.back, FAR.back, ease) * wide, up: lerp(NEAR.up, FAR.up, ease) * wide, aim: lerp(NEAR.aim, FAR.aim, ease) };
+    if (reach !== undefined) return usual;
+    usual.back += this.lifted * 0.8;
+    usual.aim += this.lifted * 0.75;
+    if (!this.handed) return usual;
+    const { pose } = this;
+    const say = smoothstep(0, 1, this.handed);
+    return { back: lerp(usual.back, pose.back, say), up: lerp(usual.up, pose.up, say), aim: lerp(usual.aim, pose.aim, say) };
   }
 }
 

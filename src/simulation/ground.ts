@@ -14,12 +14,21 @@ export interface Spot {
   lift: number;
   /** 0 = clear sky, 1 = thick cloud. */
   cloud: number;
+  /** On a Reef world: how thickly coral grows here, 0–1. */
+  coral?: number;
+  /** On a crystal: which of its faces this is, and which way that looks. */
+  tile?: number;
+  faces?: Point;
 }
 /** Takes a direction from the world's centre, in its own turning space. */
 export type Ground = (at: Point) => Spot;
 
-/** Every solid world on show, by id. */
+/** Every world on show that somebody could stand on or fly over, by id. */
 export const grounds = new Map<string, () => Ground | null>();
+
+/** The tops of a giant's clouds. There is nothing to stand on, only somewhere to float. */
+const TOPS: Spot = { above: 0.1, icy: false, lift: 0, cloud: 0 };
+export const cloudTops: Ground = () => TOPS;
 
 const dot = (a: Point, b: Point) => a.x * b.x + a.y * b.y + a.z * b.z;
 

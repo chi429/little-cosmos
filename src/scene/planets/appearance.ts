@@ -12,7 +12,7 @@ import { flash, heat, showing, spread, winding, type Wreck } from '../../simulat
 import { sharedUniforms } from '../shared';
 import { FACES, facesOf } from '../../simulation/crystal';
 import { CRYSTAL_FRAGMENT, CRYSTAL_VERTEX } from '../../shaders/crystal';
-import { GAS_FRAGMENT, PLANET_VERTEX, RING_FRAGMENT, RING_VERTEX, SOLID_FRAGMENT, SOLID_VERTEX } from '../../shaders/planet';
+import { GAS_FRAGMENT, GAS_VERTEX, RING_FRAGMENT, RING_VERTEX, SOLID_FRAGMENT, SOLID_VERTEX } from '../../shaders/planet';
 import { CORONA_VERTEX, GLINT_FRAGMENT } from '../../shaders/space';
 import type { LandKind, Planet, PlanetType } from '../../types/planet';
 import { clamp, damp, smoothstep } from '../../utils/math';
@@ -68,6 +68,7 @@ export const createSurfaceUniforms = (p: Planet, warmth: number) => ({
   uLamp: { value: new THREE.Vector4(0, 1, 0, 0) },
   uTool: { value: new THREE.Vector4() },
   uClear: { value: 0 },
+  uSink: { value: 0 },
   uSeed: { value: p.seed % 997 },
   uColor: { value: new THREE.Color(p.color) },
   uCenter: { value: new THREE.Vector3() },
@@ -98,6 +99,7 @@ export const createSurfaceUniforms = (p: Planet, warmth: number) => ({
   uLife: { value: p.life },
   uBloom: { value: is(p, 'bloom') },
   uLantern: { value: is(p, 'lantern') },
+  uReef: { value: is(p, 'reef') },
   uLights: { value: lightsShown(p) },
   uFirst: { value: Array.from({ length: LANTERNS }, () => new THREE.Vector4()) },
   uTouch: { value: Array.from({ length: TOUCHES }, () => new THREE.Vector4()) },
@@ -113,13 +115,15 @@ export const createSurfaceUniforms = (p: Planet, warmth: number) => ({
 export type SurfaceUniforms = ReturnType<typeof createSurfaceUniforms>;
 /** How each solid world looks at the moment, for what stands on it. */
 export const surfaces = new Map<string, SurfaceUniforms>();
+/** The same for giants, for the clouds that somebody can go down into. */
+export const giants = new Map<string, SurfaceUniforms>();
 
 /** What a world is made of decides how it is drawn. */
 export type Family = 'gas' | 'solid' | 'crystal';
 export const familyOf = (type: PlanetType): Family => (isGiant(type) ? 'gas' : type === 'crystal' ? 'crystal' : 'solid');
 
 const SHADERS: Record<Family, readonly [string, string]> = {
-  gas: [PLANET_VERTEX, GAS_FRAGMENT], solid: [SOLID_VERTEX, SOLID_FRAGMENT], crystal: [CRYSTAL_VERTEX, CRYSTAL_FRAGMENT],
+  gas: [GAS_VERTEX, GAS_FRAGMENT], solid: [SOLID_VERTEX, SOLID_FRAGMENT], crystal: [CRYSTAL_VERTEX, CRYSTAL_FRAGMENT],
 };
 export function createSurfaceMaterial(p: Planet, surface: SurfaceUniforms) {
   const family = familyOf(p.type);
@@ -169,6 +173,7 @@ export function easeAppearance(u: SurfaceUniforms, p: Planet, dt: number, warmth
   easeRings(u, p, dt);
   u.uBloom.value = damp(u.uBloom.value, is(p, 'bloom'), k, dt);
   u.uLantern.value = damp(u.uLantern.value, is(p, 'lantern'), k, dt);
+  u.uReef.value = damp(u.uReef.value, is(p, 'reef'), k, dt);
   easeNight(u, p, dt, warmth);
   u.uDwarf.value = damp(u.uDwarf.value, is(p, 'dwarf'), k, dt);
   u.uFurnace.value = damp(u.uFurnace.value, is(p, 'hot-jupiter'), k, dt);
@@ -263,5 +268,6 @@ export function airColor(p: Planet, out: THREE.Color, warmth: number) {
   if (icy(p)) return out.set('#a9dcff').lerp(target.set('#6ff0c0'), auroraStrength(p) * 0.75);
   if (p.type === 'bloom') return out.set('#b79dff');
   if (p.type === 'lantern') return out.set('#4a72ff');
+  if (p.type === 'reef') return out.set('#58c4ff');
   return out.set('#5f9cff');
 }

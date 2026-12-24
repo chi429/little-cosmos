@@ -11,6 +11,7 @@ import { useMissions } from '../../store/missionStore';
 import { useSettings, type Quality } from '../../store/settingsStore';
 import { useUi } from '../../store/uiStore';
 import { useUniverse } from '../../store/universeStore';
+import type { Sort } from '../../simulation/nature';
 import type { PlanetType } from '../../types/planet';
 import { Button } from '../ui/Button';
 import { Dialog } from '../ui/Dialog';
@@ -20,6 +21,7 @@ import type { Shown } from '../../store/albumStore';
 import { Album, AlbumPicture } from './Album';
 import { BeltGlyph } from './BeltInspector';
 import { CometGlyph } from './CometGlyph';
+import { FieldGuide, GuidePage } from './FieldGuide';
 import { TypeGlyph } from './TypeGlyph';
 
 const done = (title: string, body?: string) => {
@@ -178,13 +180,17 @@ function HelpDialog() {
 function CollectionDialog() {
   const { unlocked, completed, discoveries, progress } = useMissions();
   const [picture, setPicture] = useState<Shown | null>(null);
+  const [page, setPage] = useState<Sort | null>(null);
+  if (page)
+    return <Dialog title="Discoveries" wide leaf={page}><GuidePage id={page} onTurn={setPage} onBack={() => setPage(null)} /></Dialog>;
   if (picture)
-    return <Dialog title="Discoveries" wide><AlbumPicture picture={picture} onBack={() => setPicture(null)} /></Dialog>;
+    return <Dialog title="Discoveries" wide leaf="picture"><AlbumPicture picture={picture} onBack={() => setPicture(null)} /></Dialog>;
   return (
     <Dialog title="Discoveries" wide>
       <Album onOpen={setPicture} />
+      <FieldGuide onOpen={setPage} />
       <h3 className="mt-7 mb-3 text-lg">Worlds</h3>
-      <ul className="grid grid-cols-3 gap-x-2 gap-y-4 sm:grid-cols-7">
+      <ul className="grid grid-cols-3 gap-x-2 gap-y-4 sm:grid-cols-5">
         {(Object.keys(TYPE_INFO) as PlanetType[]).map((t) => {
           const has = unlocked.includes(t);
           return (

@@ -1,6 +1,6 @@
 # Development plan, stage two: Somebody lives here
 
-Written 24 December 2026. Chapter 5 is built. [The first plan](PLAN.md), Chapters 0 to 4, is finished and published.
+Written 24 December 2026. Chapters 5 and 6 are built. [The first plan](PLAN.md), Chapters 0 to 4, is finished and published.
 
 ## The idea
 
@@ -91,23 +91,23 @@ Each can be played and published by itself. Chapter 5 has to come first. After t
 - A little one's way home is worked out on a map of the land around it (`simulation/ways.ts`), so there is never a sea it can't cross in between.
 - From this low, the ground needed as much detail as the animals: grass and flowers grow around the camera, and the shore has sand, foam and ripples.
 
-## Chapter 6: Every world its own
+## Chapter 6: Every world its own (built)
 
 **What the player sees.** Who hatches depends on the world, for reasons that are true on Earth too:
 
-| The world | Who lives there |
-| --- | --- |
-| Small, with a weak pull | Tall and thin, with slow, high hops |
-| Large, with a strong pull | Low and wide, on six short legs |
-| Cold | Round and furry, with tiny ears |
-| Hot | Slim, with enormous ears to cool down |
-| Nearly all sea | Swimmers, some of them huge |
-| Thick air | Big, lazy flyers |
-| Under a dim red star | Dark, with great round eyes |
-| Under a hot blue star | Pale and shiny, each with its own sunshade |
+| The world | Who lives there | Their name |
+| --- | --- | --- |
+| Small, with a weak pull | Tall and thin, with slow, high hops | Moonhopper |
+| Large, with a strong pull | Low and wide, on six short legs | Trundler |
+| Cold | Round and furry, with tiny ears | Humfluff |
+| Hot | Slim, with enormous ears to cool down | Fan-ear |
+| Nearly all sea | Swimmers, some of them huge | Island whale |
+| Thick air | Big, lazy flyers | Cloudsail |
+| Under a dim red star | Dark, with great round eyes | Duskeye |
+| Under a hot blue star | Pale and shiny, each with its own sunshade | Parasol-tail |
 
 - **Six kinds of world get life for the first time.** Sky whales drift through giants' clouds. Glass beetles live on crystals and ring as they walk.
-- **Special worlds have special creatures:** glowing swimmers under the ice, petal-winged flyers on Bloom worlds, fireflies on Lantern worlds.
+- **Special worlds have special creatures:** glowing swimmers under the ice (underglows), petal-winged flyers on Bloom worlds (petalwings), fireflies on Lantern worlds (lamplighters), and rays on Reef worlds (reef-kites).
 - **Change a world and the next eggs change too.** Cool it slowly and each family is a little furrier than the last.
 - **A field guide in Discoveries** shows an outline and a hint for each one not yet met, like the empty frames in the album: "Somewhere cold. It hums."
 
@@ -116,6 +116,16 @@ Each can be played and published by itself. Chapter 5 has to come first. After t
 **Mission: The Deep Sky.** Everyone says nothing can live on a giant. Follow a song down into the clouds of one and find out who is singing.
 
 **Reward.** The Reef world: warm, bright shallows, full of colour.
+
+**How it is built**
+
+- What a world is like is written down with every egg (`simulation/nature.ts`). A family stays as it is however its world changes, and the next eggs come out differently. Families from before this chapter count as plain ones, so an unusual world lays a new egg soon after somebody visits it.
+- The field guide has seventeen pages (`simulation/fieldGuide.ts`). Saying hello fills one in, with a true reason from Earth for why they look the way they do. Each outline is traced from the real animal.
+- *Go down* works on giants too. There is nothing to stand on, so you float. The clouds are one sheet, drawn small and laid over the view, so a whole sky of them costs a phone very little (`CloudSea.tsx`).
+- A song is a ring of light in the clouds as well as a sound: theirs is gold, yours is blue-green. The mission can be played with the sound off.
+- Nobody lives on a giant until The Deep Sky is finished, or it would give the ending away. After that, every giant has a choir.
+- The Reef's corals stand around the camera the way grass does. The rules for where they grow are written twice, for the graphics card and for the animals, so that whales and rays can steer round them (`shaders/reef.ts`). A test keeps the two the same.
+- Two things are left for players to find by themselves: somebody inside a Crystal world comes out once five different faces have been rung, and an Ice world with a moon has a sea under its ice, with somebody in it.
 
 ## Chapter 7: Make your own
 

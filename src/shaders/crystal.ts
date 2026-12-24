@@ -25,10 +25,10 @@ uniform vec4 uFaces[${FACES}];uniform float uLit[${FACES}];
 uniform vec3 uColor,uSun,uCenter;uniform float uTime,uSeed,uEncode,uRadius;
 ${NOISE}
 ${MOON_SHADOW}
-/** What can be seen in this direction: the star, a broad glow around it, and a little of the sky. */
-vec3 sky(vec3 d,vec3 L){
+/** What can be seen in this direction: the star, which is smaller the sharper it is, a broad glow around it, and a little of the sky. */
+vec3 sky(vec3 d,vec3 L,float sharp){
   float s=max(dot(d,L),0.);
-  vec3 c=uSun*(pow(s,90.)*9.+pow(s,9.)*1.15+pow(s,2.)*.20);
+  vec3 c=uSun*(pow(s,sharp)*9.+pow(s,9.)*1.15+pow(s,2.)*.20);
   c+=mix(vec3(.030,.034,.075),vec3(.075,.060,.125),.5+.5*d.y);
   c+=vec3(.16,.10,.24)*pow(max(dot(d,normalize(vec3(-.4,.75,.5))),0.),6.);
   c+=vec3(.05,.15,.20)*pow(max(dot(d,normalize(vec3(.6,-.5,-.6))),0.),5.);
@@ -67,8 +67,8 @@ void main(){
     float ior=1.44+.17*float(i);
     vec3 through=refract(r,-n1,ior);
     vec3 back=refract(b,-n2,ior);
-    vec3 c=dot(through,through)>.1?sky(through,L)*.55:sky(reflect(b,n2),L)*.45;
-    c+=dot(back,back)>.1?sky(back,L)*.85:sky(reflect(b,n2),L)*.6;
+    vec3 c=dot(through,through)>.1?sky(through,L,90.)*.55:sky(reflect(b,n2),L,90.)*.45;
+    c+=dot(back,back)>.1?sky(back,L,90.)*.85:sky(reflect(b,n2),L,90.)*.6;
     if(i==0)inside.r=c.r;else if(i==1)inside.g=c.g;else inside.b=c.b;
   }
   vec3 tint=max(uColor,vec3(.03));
@@ -90,9 +90,11 @@ void main(){
   float day=dot(N,L);
   vec3 c=inside*(1.-fres)+body*1.25;
   c+=tint*uSun*max(day,0.)*.20;
-  c+=sky(reflect(I,N),L)*fres*1.1;
-  float glint=pow(max(dot(reflect(I,N),L),0.),50.);
-  c+=uSun*glint*3.2;
+  // A whole face flashes from far off. To anybody standing on it, it is a mirror with a small sun in it.
+  float here=smoothstep(1.1,.3,distance(vEye,vObj));
+  vec3 mirrored=reflect(I,N);float gleam=max(dot(mirrored,L),0.);
+  c+=sky(mirrored,L,mix(90.,2400.,here))*fres*1.1;
+  c+=uSun*mix(pow(gleam,50.)*3.2,pow(gleam,2400.)*2.+pow(gleam,50.)*.10,here);
   c*=mix(.2,1.,shade);
 
   // The edges are polished, and shine a little of their own.

@@ -6,8 +6,12 @@ import { herds, showing, type Animal } from '../../simulation/herds';
 import { runtime, type Body } from '../../simulation/runtime';
 import { useSettings } from '../../store/settingsStore';
 import { useUniverse } from '../../store/universeStore';
+import type { Creature } from '../../types/planet';
 import type { Point } from '../../utils/sphere';
 import { eggSize } from './eggs';
+
+/** How much there is of each to aim for, in its own units. */
+const REACH: Record<Creature, number> = { grazer: 1.7, whale: 1.4, flyer: 1.4, ray: 1.6, petal: 1.4, firefly: 1.2, beetle: 1, skywhale: 2 };
 
 const UP = new THREE.Vector3(0, 1, 0);
 const angles = new THREE.Euler();
@@ -42,7 +46,7 @@ export function animalAt(x: number, y: number, slack: number, camera: THREE.Pers
   for (const a of herds.animals) {
     const { egg, body } = showing(a);
     if (egg + body < 0.4) continue;
-    const tall = Math.max(egg * eggSize(a), body * a.size * KINDS[a.kind].size * (a.kind === 'grazer' ? 1.7 : 1.4));
+    const tall = Math.max(egg * eggSize(a), body * a.size * KINDS[a.kind].size * REACH[a.kind]);
     const base = 1 + ground(a.at).lift + Math.max(0, a.up);
     // Round the back, or over the horizon.
     outOfWorld(b, planet.flattening, a.at, base, v);

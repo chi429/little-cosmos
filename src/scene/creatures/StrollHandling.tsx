@@ -1,9 +1,12 @@
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
-import { callOf, goUp, meet, placeEgg, reunion } from '../../app/wildlife';
+import { callOf, goUp, hushed, meet, placeEgg, reunion, singBack } from '../../app/wildlife';
+import { sound } from '../../audio/engine';
 import { hatching } from '../../simulation/hatching';
 import { herds } from '../../simulation/herds';
+import { isGiant } from '../../simulation/planetFactory';
+import { rising } from '../../simulation/rising';
 import { runtime } from '../../simulation/runtime';
 import { stroll } from '../../simulation/stroll';
 import { useUi } from '../../store/uiStore';
@@ -16,6 +19,8 @@ const TAP = 9;
 const KEYS: Record<string, readonly [ahead: number, round: number]> = { ArrowUp: [1, 0], ArrowDown: [-1, 0], ArrowLeft: [0, 1], ArrowRight: [0, -1] };
 /** Seconds between calls from somebody who only wanted to say so, at the least and the most. */
 const CHATTER = [5, 12] as const;
+/** The same for a song from so far down in the clouds that nobody could say where it is coming from. */
+const FAR_OFF = [13, 20] as const;
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** Out for a walk, and nothing else has the player's attention. */
@@ -59,7 +64,7 @@ export function StrollHandling() {
       const f = held.get(e.pointerId);
       if (!f) {
         if (e.pointerType === 'mouse' && !e.buttons && e.target === canvas && walking())
-          canvas.style.cursor = useUi.getState().basket || animalAt(e.clientX, e.clientY, 16, camera as THREE.PerspectiveCamera, canvas) ? 'pointer' : 'grab';
+          canvas.style.cursor = useUi.getState().basket || hushed(stroll.planetId) || animalAt(e.clientX, e.clientY, 16, camera as THREE.PerspectiveCamera, canvas) ? 'pointer' : 'grab';
         return;
       }
       e.stopPropagation();
@@ -94,6 +99,8 @@ export function StrollHandling() {
       const at = under && ontoLand(b, under);
       // Down here an egg goes where it was tapped, or it would end up somewhere out of sight.
       if (basket) return void (at && placeEgg(planet, basket, at, 0.03));
+      // Nobody can be seen down there yet, but they can be sung to.
+      if (hushed(planet.id)) { if (!photo && !singBack(planet.id) && at) stroll.go(at); return; }
       const a = animalAt(x, y, slack, camera as THREE.PerspectiveCamera, canvas);
       if (a) return meet(a);
       if (at && !photo) stroll.go(at);
@@ -147,7 +154,7 @@ export function StrollHandling() {
     const dt = Math.min(raw, 0.05);
     const b = stroll.planetId ? runtime.bodies.get(stroll.planetId) : undefined;
     if (!b || !useUi.getState().down) { fingers.current.clear(); keys.current.clear(); return; }
-    if (hatching.current) { stroll.wheel = null; moved.current.x = moved.current.y = 0; return; }
+    if (hatching.current || rising.current) { stroll.wheel = null; moved.current.x = moved.current.y = 0; return; }
     const spin = stroll.turnSky(dt);
     if (spin !== null) { b.spin = spin; b.swing = 0; }
     stroll.held = fingers.current.size > 0;
@@ -158,14 +165,20 @@ export function StrollHandling() {
     let round = 0;
     for (const k of keys.current) { ahead += KEYS[k]![0]; round += KEYS[k]![1]; }
     if (walking()) stroll.steer(ahead, round);
-    stroll.behold(reunion(), freeFrame(camera as THREE.PerspectiveCamera, size.width, size.height));
+    const company = reunion();
+    if (company) herds.keepStill(company);
+    stroll.behold(company, freeFrame(camera as THREE.PerspectiveCamera, size.width, size.height));
     stroll.advance(dt, calm());
 
     // Every so often somebody nearby has something to say, to nobody in particular.
     chatter.current -= dt;
     if (chatter.current > 0 || !walking()) return;
     chatter.current = THREE.MathUtils.randFloat(...CHATTER);
-    const awake = herds.animals.filter((a) => a.asleep === 0);
+    if (!herds.families.length && isGiant(useUniverse.getState().planets.find((p) => p.id === b.id)!.type)) {
+      chatter.current = THREE.MathUtils.randFloat(...FAR_OFF);
+      sound.song(0, 0.03, THREE.MathUtils.randFloatSpread(1.2));
+    }
+    const awake = herds.animals.filter((a) => a.asleep === 0 && a.kind !== 'skywhale'); // who sing when they want to
     const a = awake[Math.floor(Math.random() * awake.length)];
     if (a) callOf(a, 0.5);
   }, -2.7);

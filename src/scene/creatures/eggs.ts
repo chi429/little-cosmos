@@ -108,21 +108,21 @@ export const createHaloMaterial = () => new THREE.ShaderMaterial({
   transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
   uniforms: { uTime: sharedUniforms.uTime, uPixel: sharedUniforms.uPixel },
   vertexShader: /* glsl */ `
-    /** Its colour, and how bright it is; and how wide, in pixels. */
-    attribute vec4 aLight;attribute float aWide;varying vec4 vLight;uniform float uPixel;
-    void main(){vLight=aLight;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_PointSize=aWide*uPixel;}`,
+    /** Its colour, and how bright it is; and how wide, in pixels. Below 0 it is only a spark, with no ring round it. */
+    attribute vec4 aLight;attribute float aWide;varying vec4 vLight;varying float vRing;uniform float uPixel;
+    void main(){vLight=aLight;vRing=step(0.,aWide);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_PointSize=abs(aWide)*uPixel;}`,
   fragmentShader: /* glsl */ `
-    precision highp float;varying vec4 vLight;
+    precision highp float;varying vec4 vLight;varying float vRing;
     void main(){
       float r=length(gl_PointCoord*2.-1.);if(r>1.)discard;
-      float glow=pow(1.-r,2.6)*.8+.34*smoothstep(.16,.0,abs(r-.62));
+      float glow=pow(1.-r,2.6)*.8+mix(.7*smoothstep(.30,.0,r),.34*smoothstep(.16,.0,abs(r-.62)),vRing);
       gl_FragColor=vec4(vLight.rgb*glow*vLight.w,1.);
       #include <colorspace_fragment>
     }`,
 });
 
 /** How tall an egg is, in world radii. */
-export const EGG_SIZE: Record<Creature, number> = { grazer: 0.027, whale: 0.03, flyer: 0.019 };
+export const EGG_SIZE: Record<Creature, number> = { grazer: 0.027, whale: 0.03, flyer: 0.019, ray: 0.021, petal: 0.016, firefly: 0.0095, beetle: 0.024, skywhale: 0.06 };
 /** Families sleep in larger eggs than they hatched from. */
 const GROWN_EGG = 1.35;
 export const eggSize = (a: Animal) => EGG_SIZE[a.kind] * (a.young ? 1 : GROWN_EGG);

@@ -35,6 +35,7 @@ import { Orbit } from './orbits/Orbit';
 import { EclipseHandling } from './planets/EclipseHandling';
 import { MoonHandling } from './planets/MoonHandling';
 import { Moons } from './planets/Moons';
+import { CloudSea } from './planets/CloudSea';
 import { CrystalHandling } from './planets/CrystalHandling';
 import { NightHandling } from './planets/NightHandling';
 import { PlanetBody } from './planets/PlanetBody';
@@ -43,6 +44,8 @@ import { PortraitRenderer } from './planets/PortraitRenderer';
 import { CreatureHandling } from './creatures/CreatureHandling';
 import { Meadow } from './creatures/Meadow';
 import { Creatures } from './creatures/Creatures';
+import { LikenessPainter } from './creatures/LikenessPainter';
+import { SongHandling } from './creatures/SongHandling';
 import { StrollHandling } from './creatures/StrollHandling';
 import { sharedUniforms } from './shared';
 import { Finest, Steady } from './Steady';
@@ -152,7 +155,8 @@ export function UniverseCanvas({ onLost }: { onLost: () => void }) {
         <NightHandling />
         <CrystalHandling />
         <Moons />
-        <CreatureHandling /><StrollHandling />
+        <SongHandling /><CreatureHandling /><StrollHandling />
+        <CloudSea />
         <Creatures />
         <Meadow />
         <Wreck />
@@ -165,7 +169,7 @@ export function UniverseCanvas({ onLost }: { onLost: () => void }) {
         <LabelProjector />
         <ZoneGrip />
         <Carrying />
-        <PortraitRenderer />
+        <PortraitRenderer /><LikenessPainter />
         {!low && <PostEffects />}
         <Exposure />
       </Curtain>

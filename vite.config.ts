@@ -7,5 +7,6 @@ export default defineConfig({
   base: './',
   plugins: [react(), tailwindcss()],
   build: { target: 'es2022', chunkSizeWarningLimit: 1600 },
-  test: { include: ['tests/unit/**/*.test.ts'], environment: 'node' },
+  // Some of them live with a herd for minutes on end, and a busy computer needs a while for that.
+  test: { include: ['tests/unit/**/*.test.ts'], environment: 'node', testTimeout: 30_000 },
 });

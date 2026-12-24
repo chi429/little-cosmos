@@ -1,15 +1,17 @@
 import { ArrowUp, Camera, Egg, Footprints, Hand, Moon, Search, Sun } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { canUseBasket, follow, goUp, isDay, meet, nearest, nextFamily, placeHere, turnSky } from '../../app/wildlife';
+import { canUseBasket, follow, goUp, hushed, isDay, meet, nearest, nextFamily, placeHere, turnSky } from '../../app/wildlife';
 import { useInsets } from '../../hooks/useInsets';
 import { useMissionStep } from '../../hooks/useMissionStep';
 import { MISSIONS } from '../../missions/catalog';
+import { DEEP_SKY } from '../../missions/deepSky';
 import { KINDS } from '../../simulation/creatures';
 import { herds } from '../../simulation/herds';
+import { hasGround, isGiant } from '../../simulation/planetFactory';
 import { stroll } from '../../simulation/stroll';
 import { useMissions } from '../../store/missionStore';
 import { useUi } from '../../store/uiStore';
-import { useSelectedPlanet, useUniverse } from '../../store/universeStore';
+import { useSelectedPlanet, useUniverse, useWarmth } from '../../store/universeStore';
 import { EggTray } from './EggTray';
 import { MissionStrip } from './MissionPanel';
 import { Toasts } from './Toasts';
@@ -18,7 +20,7 @@ import { Toasts } from './Toasts';
 function useCompany() {
   const read = () => {
     const a = nearest();
-    return { near: a ? `${a.kind}${a.asleep > 0.5 ? ' asleep' : ''}` : '', following: !!stroll.following, day: isDay(), anyone: herds.families.length };
+    return { near: a ? `${a.kind}${a.asleep > 0.5 ? ' asleep' : ''}` : '', following: !!stroll.following, day: isDay(), anyone: hushed(herds.planetId) ? 0 : herds.families.length };
   };
   const [now, setNow] = useState(read);
   useEffect(() => {
@@ -48,6 +50,8 @@ export function GroundBar() {
   const { status, planetId } = useMissionStep();
   const missionId = useMissions((s) => s.progress.missionId);
   const completed = useMissions((s) => s.completed);
+  const discoveries = useMissions((s) => s.discoveries);
+  const warmth = useWarmth();
   const mode = useUniverse((s) => s.mode);
   const [tray, setTray] = useState(false);
   const first = useRef<HTMLDivElement>(null);
@@ -66,7 +70,9 @@ export function GroundBar() {
   const note = basket ? `Tap ${KINDS[basket].where} to put the egg down.`
     : asleep ? 'Tap the egg and see who is in.'
       : kind ? 'Tap anyone to say hello.'
-        : 'Drag to walk and look round. Tap somewhere to go there.';
+        : isGiant(planet.type) && !anyone && !completed.includes(DEEP_SKY) ? 'Listen. Somebody is singing, a long way down.'
+          : planet.type === 'crystal' && !anyone ? 'Tap the faces and hear them ring. Somebody may be listening.'
+            : `Drag to ${hasGround(planet.type) ? 'walk' : 'float'} and look round. Tap somewhere to go there.`;
   const openTray = () => { if (tray) setBasket(null); setTray(!tray); };
   return (
     <section aria-label={`On ${planet.name}`} inert={aside} className={`pointer-events-none absolute inset-0 z-20 transition-opacity select-none ${aside ? 'opacity-0 duration-300' : 'duration-700'}`}>
@@ -88,7 +94,7 @@ export function GroundBar() {
           <Tool label={asleep ? 'Tap egg' : 'Hello'} icon={asleep ? <Egg size={21} /> : <Hand size={21} />} disabled={!near} onClick={() => { const a = nearest(); if (a) meet(a); }} />
           <Tool label="Follow" icon={<Footprints size={21} />} pressed={following} disabled={!following && (!near || asleep)} onClick={() => follow(following ? null : nearest())} />
           <Tool label={day ? 'Night' : 'Day'} icon={day ? <Moon size={21} /> : <Sun size={21} />} onClick={() => turnSky(!day)} />
-          {canUseBasket(planet, completed) && <Tool label="Basket" icon={<Egg size={21} />} pressed={tray} onClick={openTray} />}
+          {canUseBasket(planet, warmth, completed, discoveries) && <Tool label="Basket" icon={<Egg size={21} />} pressed={tray} onClick={openTray} />}
           <Tool label="Camera" icon={<Camera size={21} />} onClick={() => setPhoto(true)} />
         </div>
       </div>

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { garden } from '../../shaders/reef';
 import type { Point } from '../../simulation/moons';
 import type { Ground } from '../../simulation/ground';
 import { clamp, smoothstep } from '../../utils/math';
@@ -101,6 +102,8 @@ export function createGround(gl: THREE.WebGLRenderer, u: SurfaceUniforms): Groun
     const drift = u.uTime.value * 0.008;
     const veil = (data[texel(turned(at, drift)) + 3]! * 0.86 + data[texel(turned(at, 2.1 - drift * 0.6)) + 2]! * 0.17) / 255;
     const thin = 0.98 - 0.48 * cover;
-    return { above, icy, lift: lift(at, sea), cloud: smoothstep(thin - 0.05, thin + 0.3, veil) * smoothstep(0, 0.1, cover) };
+    // Right up to the shore, which is only roughly known here.
+    const coral = u.uReef.value > 0.5 && above < 0.004 ? garden(at, rough, Math.max(0.011, -above), u.uLife.value, u.uSeed.value) : 0;
+    return { above, icy, coral, lift: lift(at, sea), cloud: smoothstep(thin - 0.05, thin + 0.3, veil) * smoothstep(0, 0.1, cover) };
   };
 }

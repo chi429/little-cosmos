@@ -1,10 +1,14 @@
 import { X } from 'lucide-react';
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { useUi } from '../../store/uiStore';
 import { IconButton } from './Button';
 
-export function Dialog({ title, children, wide }: { title: string; children: ReactNode; wide?: boolean }) {
+/** `leaf` is which page of it is open, if it has any. Each starts at the top, and going back finds the first where it was left. */
+export function Dialog({ title, children, wide, leaf }: { title: string; children: ReactNode; wide?: boolean; leaf?: string }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const left = useRef(0);
+  useLayoutEffect(() => { if (box.current) box.current.scrollTop = leaf ? 0 : left.current; }, [leaf]);
   const close = useUi((s) => s.close);
   useEffect(() => {
     const d = ref.current;
@@ -23,7 +27,7 @@ export function Dialog({ title, children, wide }: { title: string; children: Rea
           <h2 className="text-2xl">{title}</h2>
           <IconButton label="Close" onClick={() => ref.current?.close()}><X size={20} /></IconButton>
         </header>
-        <div className="scroll-quiet overflow-y-auto px-6 pb-6">{children}</div>
+        <div ref={box} onScroll={(e) => { if (!leaf) left.current = e.currentTarget.scrollTop; }} className="scroll-quiet overflow-y-auto px-6 pb-6">{children}</div>
       </div>
     </dialog>
   );

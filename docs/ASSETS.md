@@ -5,7 +5,10 @@ There are no image, model or audio files in the game itself.
 | What | Source |
 | --- | --- |
 | Planets, moons, rings, star, nebula, star field | GLSL in `src/shaders/`, generated on the player's device |
-| Planet thumbnails and previews | Rendered live from the scene |
+| Animals and their eggs | Shapes, coats and colours written as code in `src/creatures/`, modelled on the player's device |
+| Grass, coral and the clouds inside giants | Code in `src/scene/creatures/`, `src/scene/planets/` and `src/shaders/`, generated on the player's device |
+| Planet thumbnails and previews, portraits in the field guide | Rendered live from the scene |
+| Outlines in the field guide | Traced from the animals themselves, in `src/creatures/outlines.ts` |
 | World type emblems, logo, favicon | Original SVG in this repository |
 | Ambience and sound effects | Synthesised with the Web Audio API in `src/audio/` |
 

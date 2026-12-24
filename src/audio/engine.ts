@@ -7,6 +7,14 @@ import { useSettings } from '../store/settingsStore';
 import type { Creature, SculptTool } from '../types/planet';
 import { pluck, type Instrument } from './voices';
 
+/** What each kind says, in steps of the scale, and how many seconds apart. */
+const CALLS: Record<Exclude<Creature, 'skywhale'>, readonly [readonly number[], number]> = {
+  grazer: [[2, 5, 4], 0.17], whale: [[-6, -3, -4, -1], 0.42], flyer: [[9, 11, 9, 12], 0.085],
+  ray: [[7, 10, 12], 0.12], petal: [[12, 14, 15], 0.1], firefly: [[14, 17], 0.09], beetle: [[9, 12], 0.14],
+};
+/** The song of the clouds, a verse at a time. */
+const SONG = [[8, 11, 10, 7], [10, 8, 12, 11], [7, 10, 12, 8]] as const;
+
 class SoundEngine {
   private ctx: AudioContext | null = null;
   private unlocked = false;
@@ -400,11 +408,107 @@ class SoundEngine {
 
   /** Somebody calling, on their own world's instrument. Little ones are an octave and a bit higher. */
   call(instrument: Instrument, kind: Creature, home: number, young: boolean, level: number, pan = 0, delay = 0) {
+    if (kind === 'skywhale') return this.song(young ? 7 : 0, level, pan, delay);
     const up = home + (young ? 7 : 0);
-    const [steps, apart] = { grazer: [[2, 5, 4], 0.17], whale: [[-6, -3, -4, -1], 0.42], flyer: [[9, 11, 9, 12], 0.085] }[kind] as [number[], number];
-    steps.forEach((step, i) => this.play(instrument, Math.max(0, up + step), level * (i ? 0.8 : 1), pan, true, delay + i * apart));
-    // Whales sing under the water as well as over it.
-    if (kind === 'whale') [0, 2].forEach((i) => this.tone(hertz(Math.max(0, up - 8 + i)), delay + i * 0.5, 3.2, level * 0.3, 'triangle'));
+    const [steps, apart] = CALLS[kind];
+    steps.forEach((step, i) => this.play(kind === 'beetle' ? 'crystal' : instrument, Math.max(0, up + step), level * (i ? 0.8 : 1), pan, true, delay + i * apart));
+    // Whales sing under the water as well as over it, and faintly, a long way up, where even a phone can play it.
+    if (kind === 'whale') {
+      [0, 2].forEach((i) => this.tone(hertz(Math.max(0, up - 8 + i)), delay + i * 0.5, 3.2, level * 0.3, 'triangle'));
+      this.sing(steps.map((step) => Math.max(0, up + step) + 15), apart, level * 0.3, { pan, delay, waver: 0.008 });
+    }
+    // and rays leave a trail of bubbles.
+    if (kind === 'ray') [0, 0.13, 0.22].forEach((at, i) => this.rush(500 + i * 260, 1500 + i * 300, 0.09, level * 0.32, delay + 0.1 + at));
+  }
+  /** A voice that slides from one note to the next, `seconds` each, and wavers a little as it goes. */
+  private sing(steps: readonly number[], seconds: number, level: number, { pan = 0, delay = 0, type = 'sine' as OscillatorType, waver = 0.01, rate = 4.6 } = {}) {
+    const { ctx } = this;
+    if (!ctx || !useSettings.getState().soundOn || level < 0.002) return;
+    const t = ctx.currentTime + delay;
+    const long = seconds * steps.length;
+    const voice = ctx.createOscillator();
+    voice.type = type;
+    const pitch = voice.frequency;
+    pitch.setValueAtTime(hertz(steps[0]!) * 0.93, t);
+    steps.forEach((step, i) => {
+      pitch.exponentialRampToValueAtTime(hertz(step), t + seconds * (i + 0.34));
+      pitch.setValueAtTime(hertz(step), t + seconds * (i + 0.72));
+    });
+    pitch.exponentialRampToValueAtTime(hertz(steps.at(-1)!) * 0.9, t + long);
+    const wobble = ctx.createOscillator();
+    const depth = ctx.createGain();
+    wobble.frequency.value = rate;
+    depth.gain.value = hertz(steps[0]!) * waver;
+    wobble.connect(depth).connect(pitch);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, t);
+    steps.forEach((_, i) => {
+      gain.gain.linearRampToValueAtTime(level, t + seconds * (i + 0.4));
+      gain.gain.linearRampToValueAtTime(level * 0.55, t + seconds * (i + 0.98));
+    });
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + long + seconds * 0.7);
+    let out: AudioNode = gain;
+    if (ctx.createStereoPanner) {
+      const side = ctx.createStereoPanner();
+      side.pan.value = Math.max(-0.85, Math.min(0.85, pan));
+      out = gain.connect(side);
+    }
+    voice.connect(gain);
+    out.connect(this.master);
+    out.connect(this.wet);
+    for (const o of [voice, wobble]) { o.start(t); o.stop(t + long + seconds * 0.75); }
+    voice.onended = () => { voice.disconnect(); wobble.disconnect(); depth.disconnect(); gain.disconnect(); out.disconnect(); };
+  }
+  private verse = 0;
+  /** What is sung in the clouds of a giant: long and slow, and never the same twice running. `higher` is in steps of the scale. */
+  song(higher: number, level: number, pan = 0, delay = 0) {
+    const verse = SONG[this.verse++ % SONG.length]!.map((step) => step + higher);
+    const slow = higher > 5 ? 0.85 : 1.25;
+    this.sing(verse, slow, level * 0.8, { pan, delay, waver: 0.008, rate: 3.6 });
+    this.sing(verse.map((step) => step - 5), slow, level * 0.5, { pan, delay: delay + 0.05, type: 'triangle', waver: 0.006, rate: 3.1 });
+    this.sing(verse.map((step) => step + 5), slow, level * 0.12, { pan: -pan, delay: delay + 0.3, waver: 0.012, rate: 4.4 });
+  }
+  /** Somebody small singing back, on a breath: the same song, higher up. */
+  singBack(verse: number) {
+    this.sing(SONG[verse % SONG.length]!.map((step) => step + 5), 0.5, 0.11, { waver: 0.014, rate: 5.2 });
+    this.sing(SONG[verse % SONG.length]!.map((step) => step + 10), 0.5, 0.025, { waver: 0.014, rate: 5.4 });
+  }
+  /** Somebody enormous on their way up, who will be out in the light after so many seconds. */
+  rise(breaks: number) {
+    // Felt before it is heard.
+    [-10, -7, -5].forEach((step, i) => this.depth(hertz(step), i * 0.5, breaks + 1.6 - i * 0.5, 0.15 - i * 0.03));
+    [0, 1, 2, 3].forEach((i) => this.rush(70 + i * 18, 150 + i * 50, breaks * 0.62, 0.05 + i * 0.03, i * breaks * 0.2));
+    // Cloud thrown aside, and all the light there is.
+    this.rush(180, 2600, 1.1, 0.2, breaks - 0.25);
+    this.rush(1500, 140, 4.4, 0.13, breaks + 0.5);
+    [-5, 0, 3, 5, 7].forEach((step, i) => this.tone(hertz(step), breaks + i * 0.05, 9, 0.12 - i * 0.012, 'triangle'));
+    // High enough for the speaker of a phone, which lets next to nothing of all that through.
+    [10, 12, 13, 15, 17, 20].forEach((step, i) => this.tone(hertz(step), breaks + 0.2 + i * 0.14, 8, 0.092 - i * 0.007));
+    [15, 18, 20, 22].forEach((step, i) => this.tone(hertz(step), breaks + 1.7 + i * 0.5, 7, 0.05 - i * 0.006));
+  }
+  /** A low note that comes up slowly, and is gone again by the end. */
+  private depth(hz: number, delay: number, seconds: number, level: number) {
+    const { ctx } = this;
+    if (!ctx || !useSettings.getState().soundOn) return;
+    const t = ctx.currentTime + delay;
+    const o = ctx.createOscillator();
+    o.type = 'triangle';
+    o.frequency.setValueAtTime(hz * 0.97, t);
+    o.frequency.linearRampToValueAtTime(hz, t + seconds * 0.8);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(level, t + seconds * 0.8);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + seconds);
+    o.connect(g);
+    g.connect(this.master);
+    g.connect(this.wet);
+    o.start(t);
+    o.stop(t + seconds + 0.05);
+  }
+  /** Contented humming, through a great deal of fur. */
+  hum(young: boolean, level: number, pan = 0, delay = 0) {
+    const steps = [[7, 8, 7], [8, 10, 8], [7, 5, 7]][Math.floor(Math.random() * 3)]!.map((step) => step + (young ? 5 : 0));
+    this.sing(steps, 0.55, level * 0.75, { pan, delay, type: 'triangle', waver: 0.02, rate: 6 });
   }
   /** Knuckles on a shell, and something inside knocking back. */
   knock(level = 1) {
