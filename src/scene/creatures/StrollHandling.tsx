@@ -1,7 +1,7 @@
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
-import { callOf, goUp, meet, placeEgg } from '../../app/wildlife';
+import { callOf, goUp, meet, placeEgg, reunion } from '../../app/wildlife';
 import { hatching } from '../../simulation/hatching';
 import { herds } from '../../simulation/herds';
 import { runtime } from '../../simulation/runtime';
@@ -22,6 +22,13 @@ const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const walking = () => {
   const ui = useUi.getState();
   return ui.down && !ui.spectacle && !ui.dialog && !!stroll.planetId;
+};
+
+/** The part of the picture that the interface leaves free, with a little room round the edge. */
+const freeFrame = (camera: THREE.PerspectiveCamera, width: number, height: number) => {
+  const { top, right, bottom, left } = useUi.getState().insets;
+  const slope = (Math.tan((camera.fov * Math.PI) / 360) * 0.92) / height;
+  return { high: slope * Math.max(80, height - top - bottom), wide: slope * Math.max(80, width - left - right), tall: width < height };
 };
 
 /** Down on a world: a drag walks and looks round, a pinch goes higher, and a tap says hello. */
@@ -136,7 +143,7 @@ export function StrollHandling() {
     };
   }, [gl, camera]);
 
-  useFrame((_, raw) => {
+  useFrame(({ size }, raw) => {
     const dt = Math.min(raw, 0.05);
     const b = stroll.planetId ? runtime.bodies.get(stroll.planetId) : undefined;
     if (!b || !useUi.getState().down) { fingers.current.clear(); keys.current.clear(); return; }
@@ -151,6 +158,7 @@ export function StrollHandling() {
     let round = 0;
     for (const k of keys.current) { ahead += KEYS[k]![0]; round += KEYS[k]![1]; }
     if (walking()) stroll.steer(ahead, round);
+    stroll.behold(reunion(), freeFrame(camera as THREE.PerspectiveCamera, size.width, size.height));
     stroll.advance(dt, calm());
 
     // Every so often somebody nearby has something to say, to nobody in particular.

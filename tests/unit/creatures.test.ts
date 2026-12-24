@@ -298,6 +298,35 @@ describe('going down to a world', () => {
     expect(apart(stroll.at, to)).toBeLessThan(1e-4);
     expect(dot(stroll.facing, facing)).toBeGreaterThan(0.999);
   });
+
+  it('steps back to fit the whole herd in the picture, and returns afterwards', () => {
+    herds.visit(living({ nests: [createNest('grazer', view, 'home')] }), allLand, 1);
+    const { members } = herds.families[0]!;
+    expect(members).toHaveLength(KINDS.grazer.many);
+    /** The furthest to one side that anybody is, as a slope from the middle of the view. */
+    const widest = (tall: boolean) => {
+      const { back, up } = stroll.stance(tall);
+      const eye = walk(stroll.at, turn(stroll.facing, stroll.at, Math.PI), back).at;
+      const right = turn(stroll.facing, stroll.at, -Math.PI / 2);
+      return Math.max(...members.map((a) => {
+        const to = [a.at.x - eye.x * (1 + up), a.at.y - eye.y * (1 + up), a.at.z - eye.z * (1 + up)] as const;
+        const across = Math.abs(to[0] * right.x + to[1] * right.y + to[2] * right.z);
+        return across / Math.sqrt(to[0] ** 2 + to[1] ** 2 + to[2] ** 2 - across ** 2);
+      }));
+    };
+    for (const frame of [{ high: 0.2, wide: 0.55, tall: false }, { high: 0.25, wide: 0.22, tall: true }]) {
+      stroll.arrive('here', members[0]!.at, level({ x: 0, y: 1, z: 0 }, members[0]!.at), 0.1);
+      stroll.follow(members[0]!);
+      expect(widest(frame.tall)).toBeGreaterThan(frame.wide);
+      for (let t = 0; t < 6; t += 0.02) { stroll.behold(members, frame); stroll.advance(0.02); }
+      expect(widest(frame.tall)).toBeLessThan(frame.wide);
+      expect(stroll.reach).toBeLessThan(0.98);
+      // Afterwards it goes back to whoever it was with, as close as before.
+      for (let t = 0; t < 6; t += 0.02) { stroll.behold(null, frame); stroll.advance(0.02); }
+      expect(stroll.reach).toBeCloseTo(0.1, 2);
+      expect(apart(stroll.at, members[0]!.at)).toBeLessThan(1e-3);
+    }
+  });
 });
 
 describe('saving', () => {

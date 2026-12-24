@@ -246,6 +246,13 @@ export function comeHome(a: Animal) {
   setTimeout(() => mark('home', p.id), 8000);
 }
 
+/** The herd at the end of First Footprints, which has to fit in the picture behind the message. */
+export function reunion(): readonly Animal[] | null {
+  const { progress } = useMissions.getState();
+  if (useUi.getState().dialog !== 'complete' || progress.missionId !== FIRST_FOOTPRINTS || progress.planetId !== herds.planetId) return null;
+  return herds.families.find((f) => f.kind === 'grazer' && f.stage === 'home')?.members ?? null;
+}
+
 /** Does the next thing for anyone who would rather press a button than find somebody small. */
 export function helpAlong(what: 'tap-egg' | 'say-hello' | 'follow-home', planetId: string) {
   const ui = useUi.getState();

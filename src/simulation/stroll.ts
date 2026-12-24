@@ -3,7 +3,8 @@
  * turn with it, looking along the ground at whatever is in front of them.
  */
 import { clamp, damp, easeInOutCubic, lerp } from '../utils/math';
-import { apart, between, level, spinForSun, towards, turn, turnTo, walk, type Point, type Stance } from '../utils/sphere';
+import { apart, between, cross, dot, level, plus, spinForSun, times, towards, turn, turnTo, unit, walk, type Point, type Stance } from '../utils/sphere';
+import { KINDS } from './creatures';
 import type { Animal } from './herds';
 
 /** How far behind the place being looked at the camera is, how high, and how high it looks, from closest to furthest. */
@@ -19,6 +20,9 @@ interface Wheel { from: number; to: number; t: number; seconds: number }
 const TAU = Math.PI * 2;
 
 interface Trip { from: Point; to: Point; facing: number; t: number; seconds: number; far: number }
+
+/** How much of the picture there is to fill: the slopes from the middle of the view to its top edge and to its side. */
+export interface Frame { high: number; wide: number; tall: boolean }
 
 const START: Point = { x: 0, y: 0, z: 1 };
 
@@ -36,6 +40,8 @@ class Stroll {
   following: Animal | null = null;
   trip: Trip | null = null;
   wheel: Wheel | null = null;
+  /** Everybody who has to be in the picture, for the end of a story, and how far back it stood before. */
+  private company: { everyone: readonly Animal[]; frame: Frame; before: number } | null = null;
   /** A finger is on the ground, or has just left it. */
   held = false;
 
@@ -46,11 +52,13 @@ class Stroll {
     this.reach = this.wanted = reach;
     this.stop();
     this.following = null;
+    this.company = null;
     this.trip = null;
   }
   leave() {
     this.planetId = null;
     this.following = null;
+    this.company = null;
     this.trip = null;
     this.wheel = null;
     this.stop();
@@ -120,7 +128,50 @@ class Stroll {
     this.following = a;
   }
 
+  /** Steps back until everybody is in the picture, and stays with them. With nobody to look at, it goes back to how it was. */
+  behold(everyone: readonly Animal[] | null, frame: Frame) {
+    if (everyone) this.company = { everyone, frame, before: this.company?.before ?? this.wanted };
+    else if (this.company) { this.wanted = this.company.before; this.company = null; }
+  }
+  /** The middle of a crowd, as seen from here: halfway from left to right, and from front to back. */
+  private middleOf(everyone: readonly Animal[]): Point {
+    const mean = unit(everyone.reduce((sum, a) => plus(sum, a.at), { x: 0, y: 0, z: 0 }));
+    const ahead = level(this.facing, mean);
+    const left = cross(mean, ahead);
+    const halfway = (way: Point) => { const all = everyone.map((a) => dot(a.at, way)); return (Math.min(...all) + Math.max(...all)) / 2; };
+    return unit(plus(plus(mean, ahead, halfway(ahead)), left, halfway(left)));
+  }
+  /** Whether everybody is in the picture, from their feet to the tips of their ears, from this far back. */
+  private fits(everyone: readonly Animal[], { high, wide, tall }: Frame, at: Point, reach: number) {
+    const { back, up, aim } = this.stance(tall, reach);
+    const facing = level(this.facing, at);
+    const eye = times(walk(at, times(facing, -1), back).at, 1 + up);
+    const ahead = unit(plus(times(at, 1 + aim), eye, -1));
+    const right = unit(cross(ahead, eye));
+    const above = cross(right, ahead);
+    return everyone.every((a) => {
+      const size = KINDS[a.kind].size * a.size;
+      return [0, 1.9].every((h) => {
+        const to = plus(times(a.at, 1 + a.up + size * h), eye, -1);
+        const far = dot(to, ahead);
+        return far > size && Math.abs(dot(to, above)) < high * far && Math.abs(dot(to, right)) + size * 0.9 < wide * far;
+      });
+    });
+  }
+  /** Goes to stand where everybody can be seen, slowly enough to be part of the moment. */
+  private standBack({ everyone, frame }: { everyone: readonly Animal[]; frame: Frame }, dt: number, calm: boolean) {
+    const middle = this.middleOf(everyone);
+    let [near, far] = [0, 1];
+    for (let i = 0; i < 10; i++) { const k = (near + far) / 2; if (this.fits(everyone, frame, middle, k)) far = k; else near = k; }
+    this.wanted = far;
+    this.reach = calm ? far : damp(this.reach, far, 1.5, dt);
+    const gap = apart(this.at, middle);
+    if (gap > 1e-5) this.at = walk(this.at, towards(this.at, middle), gap * (calm ? 1 : 1 - Math.exp(-1.8 * dt))).at;
+    this.facing = level(this.facing, this.at);
+  }
+
   advance(dt: number, calm = false) {
+    if (this.company) { this.trip = null; this.stop(); this.standBack(this.company, dt, calm); return; }
     this.reach = damp(this.reach, this.wanted, 7, dt);
     const trip = this.trip;
     if (trip) {
@@ -156,8 +207,8 @@ class Stroll {
     return trip ? Math.sin(Math.PI * easeInOutCubic(trip.t)) * clamp((trip.far - 0.12) * 1.1, 0, 0.75) : 0;
   }
   /** The camera's place, in radians behind and radii above what it looks at. On tall screens it stands further back. */
-  stance(tall = false) {
-    const k = clamp(this.reach + this.soaring, 0, 1);
+  stance(tall = false, reach = this.reach + this.soaring) {
+    const k = clamp(reach, 0, 1);
     const ease = k * k * 0.55 + k * 0.45;
     const wide = tall ? 1.3 : 1;
     return { back: lerp(NEAR.back, FAR.back, ease) * wide, up: lerp(NEAR.up, FAR.up, ease) * wide, aim: lerp(NEAR.aim, FAR.aim, ease) };
