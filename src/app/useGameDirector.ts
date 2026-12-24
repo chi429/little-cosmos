@@ -1,12 +1,14 @@
 import { useEffect } from 'react';
 import { sound } from '../audio/engine';
 import { endAgeing, endEclipse, endHearts, playMusic, showFirstLights, toggleSizes } from './actions';
+import { endHatching, toggleDown } from './wildlife';
 import { focusPlanet } from '../hooks/useFocusPlanet';
 import { ACHIEVEMENTS, MISSIONS } from '../missions/catalog';
 import { saveTo } from '../persistence/saveManager';
 import { SKIPPABLE_AFTER as AGEING_SKIPPABLE_AFTER, ageing } from '../simulation/ageing';
 import { eclipses } from '../simulation/eclipse';
 import { firstLights, newlyLit } from '../simulation/firstLights';
+import { hatching } from '../simulation/hatching';
 import { SKIPPABLE_AFTER, hearts } from '../simulation/hearts';
 import { moonMotion } from '../simulation/moons';
 import { runtime } from '../simulation/runtime';
@@ -57,7 +59,7 @@ export function useGameDirector() {
       const ui = useUi.getState();
       const { selectedId } = useUniverse.getState();
       const here = lit.find((p) => p.id === selectedId);
-      const free = !busy(ui) && !ui.dialog && !ui.tuningOrbit && !ui.tuningTilt && ui.moon === null && !moonMotion.pulling && !wrecks.current;
+      const free = !busy(ui) && !ui.down && !ui.dialog && !ui.tuningOrbit && !ui.tuningTilt && ui.moon === null && !moonMotion.pulling && !wrecks.current;
       if (here && ui.view === 'planet' && free) showFirstLights(here.id);
       else if (!here && !ui.spectacle && ui.dialog !== 'intro') ui.toast(`First lights on ${lit[0]!.name}`, 'Visit it to watch them come on.');
     };
@@ -103,9 +105,11 @@ export function useGameDirector() {
   useEffect(() => {
     const skip = (e: Event) => {
       if (!useUi.getState().spectacle || (e instanceof KeyboardEvent && e.key !== 'Escape')) return;
+      if (e instanceof KeyboardEvent) e.preventDefault(); // it has done its work, and leaves nothing else
       // Lanterns take longer to get going, and the first few are worth waiting for.
       if (ageing.current) return ageing.current.age > AGEING_SKIPPABLE_AFTER ? endAgeing() : undefined;
       if (hearts.current) return hearts.current.age > SKIPPABLE_AFTER ? endHearts() : undefined;
+      if (hatching.current) return hatching.current.age > 4 ? endHatching() : undefined;
       const { current: lights } = firstLights;
       if (lights ? lights.age < 6.5 : (eclipses.current?.age ?? wrecks.current?.age ?? Infinity) <= 2.5) return;
       firstLights.finish();
@@ -132,6 +136,7 @@ export function useGameDirector() {
       else if (e.key === 's') toggleSizes();
       else if (e.key === 'm') playMusic();
       else if (e.key === 'c' && !useUi.getState().spectacle) useUi.getState().setPhoto(!useUi.getState().photo);
+      else if (e.key === 'g') toggleDown();
       else if (e.key === 'r') useUi.getState().setView('system');
     };
     window.addEventListener('keydown', onKey);

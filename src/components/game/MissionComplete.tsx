@@ -11,6 +11,8 @@ import { Button } from '../ui/Button';
 import { Postcard } from '../ui/Postcard';
 import { SkyColors } from './SkyColors';
 import { TypeGlyph } from './TypeGlyph';
+import { EggGlyph } from './EggTray';
+import { CREATURES } from '../../simulation/creatures';
 
 /** The world keeps turning behind the message; nothing covers it. */
 export function MissionComplete() {
@@ -25,7 +27,8 @@ export function MissionComplete() {
   const message = useRef<HTMLDivElement>(null);
   const [covered, setCovered] = useState(330);
   useLayoutEffect(() => setCovered((message.current?.offsetHeight ?? 330) - 96), []);
-  useInsets(Math.round(innerHeight * 0.07), 0, covered, 0);
+  const down = useUi((s) => s.down);
+  useInsets(Math.round(innerHeight * 0.07), 0, covered, 0, down ? 'down' : 'usual');
   const primary = useRef<HTMLButtonElement>(null);
   useEffect(() => primary.current?.focus({ preventScroll: true }), []);
   const free = () => { useUniverse.getState().setMode('free'); close(); };
@@ -41,6 +44,11 @@ export function MissionComplete() {
             <>
               <TypeGlyph type={type} className="size-14" />
               <p>{label} unlocked<span className="block text-sm text-soft">Added to your discoveries.</span></p>
+            </>
+          ) : def.rewards.gift === 'eggs' ? (
+            <>
+              <div className="flex -space-x-3">{CREATURES.map((k, i) => <EggGlyph key={k} kind={k} type="ocean" className={`size-14 ${['-rotate-12', '', 'rotate-12'][i]}`} />)}</div>
+              <p className="max-w-56">The egg basket<span className="block text-sm text-soft">Put an egg down on any living world: on land, or in the sea.</span></p>
             </>
           ) : def.rewards.gift === 'sky' ? (
             <div className="text-center">

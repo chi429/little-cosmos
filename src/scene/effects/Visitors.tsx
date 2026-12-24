@@ -51,7 +51,7 @@ function Schedule() {
     const pace = paused ? 0 : speed * (ui.photo ? 0.3 : 1);
     thrown.advance(real * Math.min(pace, 1.5), real, runtime.starRadius);
     if (visitors.current?.planetId && !runtime.bodies.has(visitors.current.planetId)) visitors.leave();
-    const quiet = !!ui.dialog || ui.spectacle || ui.photo || ui.sculpting || ui.throwing || ui.view === 'sizes' || ui.realSizes || !!eclipses.lining || !!wrecks.current
+    const quiet = !!ui.dialog || ui.spectacle || ui.photo || ui.sculpting || ui.down || ui.throwing || ui.view === 'sizes' || ui.realSizes || !!eclipses.lining || !!wrecks.current
       || !!moonMotion.pulling || ui.tuningOrbit || ui.tuningTilt || ui.moon !== null || thrown.comets.length > 0;
     visitors.advance(real, pace, { quiet, sky: skyFor(planets, selectedId), starRadius: runtime.starRadius });
     // Covers one that left with its world, or with a universe that has been replaced, too.

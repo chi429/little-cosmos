@@ -12,6 +12,7 @@ import { useMissions } from '../store/missionStore';
 import { useUi } from '../store/uiStore';
 import { useUniverse } from '../store/universeStore';
 import { uid } from '../utils/math';
+import { companyInView } from './wildlife';
 
 /** Longest side of an album copy, in pixels. */
 const ALBUM_SIZE = 900;
@@ -24,6 +25,7 @@ export function inView() {
     view: useUi.getState().view,
     universe: name,
     planet: p ? { name: p.name, rings: p.rings, life: p.life, lit: p.lights >= FIRST_LIGHT } : null,
+    family: companyInView(),
     dark: sighting.dark,
     shadows: sighting.shadows,
     visitor: sighting.visitorShows ? (visitors.current?.kind ?? null) : null,

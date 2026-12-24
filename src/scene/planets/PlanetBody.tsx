@@ -23,7 +23,7 @@ import { Axis } from './Axis';
 import { subjects } from './portraits';
 import { createGround } from './survey';
 import {
-  castShadows, createGlintMaterial, createRingMaterial, createSurfaceMaterial, createSurfaceUniforms, easeAppearance, familyOf, shiftBands, showWreck,
+  castShadows, createGlintMaterial, createRingMaterial, createSurfaceMaterial, createSurfaceUniforms, easeAppearance, familyOf, shiftBands, showWreck, surfaces,
 } from './appearance';
 import { gemGeometry } from './gem';
 import { Handmade } from './handmade';
@@ -137,10 +137,12 @@ export const PlanetBody = memo(function PlanetBody({ planet, order }: { planet: 
     uniforms.uHand.value = texture;
     uniforms.uShaped.value = texture ? 1 : 0;
   };
+  const walking = () => useUi.getState().down && useUniverse.getState().selectedId === id;
   useEffect(() => {
     if (family !== 'solid') return;
     grounds.set(id, () => (ground.current ??= createGround(gl, uniforms)));
-    return () => { grounds.delete(id); };
+    surfaces.set(id, uniforms);
+    return () => { grounds.delete(id); surfaces.delete(id); };
   }, [gl, id, family, uniforms]);
 
   useEffect(() => {
@@ -168,6 +170,8 @@ export const PlanetBody = memo(function PlanetBody({ planet, order }: { planet: 
     }
     easeAppearance(uniforms, latest.current, dt, currentWarmth(), shown.current);
     shape(Math.min(dt, 0.05));
+    const near = walking();
+    uniforms.uClear.value = damp(uniforms.uClear.value, near ? 1 : 0, 2.6, Math.min(dt, 0.05));
     spin.current.scale.y = uniforms.uFlat.value;
     const distance = state.camera.position.distanceTo(position.current.position);
     const perPixel = distance * pixelAt(state.camera, state.size);
@@ -176,7 +180,8 @@ export const PlanetBody = memo(function PlanetBody({ planet, order }: { planet: 
     const simple = low && !lens.paper;
     // Raised land needs a finer ball to stand out from.
     const raised = (uniforms.uLift.value > 0.001 || uniforms.uShaped.value > 0) && family === 'solid';
-    spin.current.geometry = gem ?? (!raised ? ballFor(across, simple) : simple || across < 60 ? sphereHigh : sphereFine);
+    // From the ground, a coarse ball has corners on its horizon, and nobody's feet quite reach it.
+    spin.current.geometry = gem ?? (near || uniforms.uClear.value > 0.4 ? sphereFine : !raised ? ballFor(across, simple) : simple || across < 60 ? sphereHigh : sphereFine);
     if (gem) ringing.light(id, facesOf(seed), material.uniforms.uLit!.value);
     uniforms.uCenter.value.set(b.x, b.y, b.z);
     uniforms.uRadius.value = r;

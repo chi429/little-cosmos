@@ -42,7 +42,7 @@ function OrbitBand({ read, goal }: { read: () => Band | null; goal?: boolean }) 
       u.uOuter!.value = damp(u.uOuter!.value, auToScene(band.range[1], room), pace, dt);
     }
     // Guides are for playing with, not for the album.
-    const shown = !!band?.shown && !useUi.getState().photo && !runtime.gathered;
+    const shown = !!band?.shown && !useUi.getState().photo && !useUi.getState().down && !runtime.gathered;
     u.uOpacity!.value = damp(u.uOpacity!.value, shown ? 1 : 0, 5, dt);
     if (mesh.current) mesh.current.visible = u.uOpacity!.value > 0.01;
   });

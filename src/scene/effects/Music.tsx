@@ -144,7 +144,7 @@ function Conductor() {
       if (!hearts.current) patternClosed(w);
     }
     if (hearts.current) { if (!ui.spectacle) endHearts(); }
-    else if (!ui.spectacle && !ui.photo && !ui.sculpting && !ui.dialog && !ui.tuningOrbit && readyForHearts(universe, progress)) showHearts();
+    else if (!ui.spectacle && !ui.photo && !ui.sculpting && !ui.down && !ui.dialog && !ui.tuningOrbit && readyForHearts(universe, progress)) showHearts();
   }, -1);
   return null;
 }

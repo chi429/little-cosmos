@@ -6,12 +6,13 @@ import {
 } from '../simulation/planetFactory';
 import { BRUSH_LIMITS, MAX_PATH, MAX_POINTS, TOOLS } from '../simulation/sculpt';
 import { NOTES_PER_LAP, TUNE_RANGE, VOICES } from '../simulation/music';
+import { KINDS, MAX_FAMILIES, createNest, familiesOf } from '../simulation/creatures';
 import { MAX_BANDS } from '../simulation/rings';
 import { PLAIN_SKY, SKY_TINTS, type NightSky, type SkyTint } from '../simulation/sky';
 import { STAR_INFO, createStar, heatStar, resizeStar, type Star, type StarType } from '../simulation/stars';
 import { STARTER_TYPES, type MissionSnapshot } from '../store/missionStore';
 import { SPEEDS, type UniverseSnapshot } from '../store/universeStore';
-import type { AsteroidBelt, LandKind, Landscape, MoonLook, Planet, PlanetType, RingBand, SculptTool, Stroke, Voice } from '../types/planet';
+import type { AsteroidBelt, Creature, LandKind, Landscape, MoonLook, Nest, Planet, PlanetType, RingBand, SculptTool, Stroke, Voice } from '../types/planet';
 import { clamp } from '../utils/math';
 
 export const SAVE_FORMAT = 'little-cosmos';
@@ -93,6 +94,22 @@ const landscape = (v: unknown): Landscape => {
   };
 };
 
+/** An empty list is kept, as it means that eggs have been laid here before. Nests that make no sense are left out. */
+const nests = (v: unknown): { nests?: Nest[] } => {
+  if (!Array.isArray(v)) return {};
+  const found: Nest[] = [];
+  for (const n of v.slice(0, 40)) {
+    if (!isObj(n) || typeof n.kind !== 'string' || !Object.hasOwn(KINDS, n.kind) || !Array.isArray(n.place) || n.place.length !== 3) continue;
+    if (!n.place.every((x) => typeof x === 'number' && Number.isFinite(x))) continue;
+    const [x, y, z] = n.place as [number, number, number];
+    const long = Math.hypot(x, y, z);
+    const kind = n.kind as Creature;
+    if (long < 0.5 || long > 2 || familiesOf(found, kind) >= MAX_FAMILIES) continue;
+    found.push(createNest(kind, { x: x / long, y: y / long, z: z / long }, n.stage === 'out' || n.stage === 'home' ? n.stage : 'egg'));
+  }
+  return { nests: found };
+};
+
 function parseStar(v: unknown): Star {
   const s = isObj(v) ? v : {};
   const star = createStar(typeof s.type === 'string' && Object.hasOwn(STAR_INFO, s.type) ? (s.type as StarType) : 'yellow');
@@ -138,6 +155,7 @@ function parsePlanet(raw: unknown, index: number): Planet {
     life: num(raw.life, 0, unit),
     lifeSeeded: bool(raw.lifeSeeded, false),
     lights: num(raw.lights, 0, unit),
+    ...nests(raw.nests),
     stability: num(raw.stability, 0, unit),
     seed: num(raw.seed, d.seed, [0, 1e6]),
     phase: num(raw.phase, d.phase, [-1e3, 1e3]),

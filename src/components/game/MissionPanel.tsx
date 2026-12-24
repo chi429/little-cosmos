@@ -146,6 +146,7 @@ export function MissionStrip() {
   const setMode = useUniverse((s) => s.setMode);
   const selectedId = useUniverse((s) => s.selectedId);
   const sheet = useUi((s) => s.sheet);
+  const down = useUi((s) => s.down);
   const next = nextMission(useMissions((s) => s.completed));
 
   if (status === 'complete' && !next)
@@ -167,7 +168,7 @@ export function MissionStrip() {
       </section>
     );
   // The control this step needs lives in the inspector; offer a way back to it.
-  const needsInspector = (highlight === 'distance' || highlight === 'eccentricity' || highlight === 'water') && planetId && (selectedId !== planetId || sheet === 'collapsed');
+  const needsInspector = (highlight === 'distance' || highlight === 'eccentricity' || highlight === 'water') && planetId && (selectedId !== planetId || sheet === 'collapsed' || down);
   return (
     <section aria-label="Mission" className="panel py-2.5 pr-2.5 pl-3">
       <div className="flex flex-wrap items-center gap-2.5">

@@ -7,6 +7,7 @@ import {
 } from '../../shaders/space';
 import { ageing } from '../../simulation/ageing';
 import { runtime } from '../../simulation/runtime';
+import { stroll } from '../../simulation/stroll';
 import { STAR_ID, standAt, trueStarRadius } from '../../simulation/sizes';
 import { ownWarmth, starWarmth } from '../../simulation/stars';
 import { useIsLowQuality } from '../../store/settingsStore';
@@ -54,6 +55,7 @@ export function Star() {
   const goal = useMemo(() => new THREE.Color(), []);
   /** How much harder it burns than it would by itself, in powers of ten. */
   const fierce = useRef(0);
+  const grounded = useRef(0);
 
   useFrame(({ camera, size }, dt) => {
     const { star } = useUniverse.getState();
@@ -62,7 +64,9 @@ export function Star() {
     // One that is growing old changes far more slowly than one that has been swapped.
     const k = ageing.share ?? 1 - Math.exp(-3 * dt);
     // At its real size it fills so much of the view that its glow would wash out everything, itself included.
-    const dim = low ? 1 : lerp(1, 0.5, runtime.real);
+    // From the ground of a world it is just as large, and has to share the view with whoever lives there.
+    grounded.current = damp(grounded.current, stroll.planetId ? 1 : 0, 2.5, dt);
+    const dim = (low ? 1 : lerp(1, 0.5, runtime.real)) * lerp(1, low ? 0.36 : 0.74, grounded.current);
     for (const c of COLOURS) u[c].value.lerp(goal.setRGB(...look[c]).multiplyScalar(dim), k);
     sharedUniforms.uSun.value.lerp(goal.setRGB(...look.light), k);
     u.uSpots.value = lerp(u.uSpots.value, look.spots, k);
@@ -77,7 +81,7 @@ export function Star() {
     u.uSize.value = (r * 17 + Math.max(0, 1.6 - r) * 9) * (1 + Math.max(0, fierce.current) * 0.12);
     // Without bloom, the corona carries the glow alone.
     // It steps back for the cloud, or the two together would be blinding.
-    u.uStrength.value = (low ? 1.25 : 0.85) * (1 - ageing.glowing * (low ? 0.5 : 0.15)) * lerp(1, 0.7, runtime.real) * (1 + fierce.current * (fierce.current > 0 ? 0.2 : 0.25));
+    u.uStrength.value = (low ? 1.25 : 0.85) * (1 - ageing.glowing * (low ? 0.5 : 0.15)) * lerp(1, 0.7, runtime.real) * lerp(1, low ? 0.4 : 0.5, grounded.current) * (1 + fierce.current * (fierce.current > 0 ? 0.2 : 0.25));
     body.current?.scale.setScalar(r);
     if (beams.current) {
       beams.current.visible = u.uBeam.value > 0.01;

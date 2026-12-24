@@ -20,7 +20,7 @@ import { moonMotion, type Break, type Point } from '../simulation/moons';
 import { ACCENTS, stepOf, voiceOf } from '../simulation/music';
 import { ringBands, ringEdges } from '../simulation/rings';
 import { tip } from '../simulation/sculpt';
-import { runtime, type Body } from '../simulation/runtime';
+import { runtime } from '../simulation/runtime';
 import { FIRST_LIGHT, canAddWater, canSeedLife, canThickenAir } from '../simulation/terraforming';
 import { useMissions } from '../store/missionStore';
 import { useSettings } from '../store/settingsStore';
@@ -30,7 +30,10 @@ import { DEFAULT_STAR, createStar, type StarType } from '../simulation/stars';
 import { visitors, type VisitorKind } from '../simulation/visitors';
 import { wrecks } from '../simulation/wreck';
 import type { PlanetType } from '../types/planet';
+import { FIRST_FOOTPRINTS } from '../missions/firstFootprints';
+import { goDown, helpAlong } from './wildlife';
 import type { Scale } from '../utils/math';
+import { turned } from '../utils/sphere';
 
 const planet = (id: string | null) => useUniverse.getState().planets.find((p) => p.id === id);
 const isFull = () => {
@@ -50,7 +53,9 @@ export function createWorld(type: PlanetType) {
 export function removeWorld(id: string) {
   const b = runtime.bodies.get(id);
   if (b) useUi.getState().pulse({ kind: 'remove', planetId: id, at: { x: b.x, y: b.y, z: b.z, radius: b.radius } });
+  const eggs = planet(id)?.nests?.length ?? 0;
   useUniverse.getState().removePlanet(id);
+  if (eggs) useUi.getState().toast('Everybody is safe', `Their eggs are back in the basket.`);
   stepBack();
   sound.remove();
 }
@@ -182,7 +187,7 @@ export function castShadow(id: string, moon: number, look = false) {
 /** Two shadows on one world at once: everything else steps aside, and the camera comes round to face them. */
 export function showEclipse(id: string) {
   const ui = useUi.getState();
-  if (ui.spectacle || ui.dialog || ui.photo || ui.sculpting) return;
+  if (ui.spectacle || ui.dialog || ui.photo || ui.sculpting || ui.down) return;
   // Shadows that were nearly over the edge come back, to have their moment in full view.
   const b = runtime.bodies.get(id);
   if (b) for (const s of shadowsOn(b, moonMotion.of(id))) if (isLate(s)) intoBeam(id, s.moon);
@@ -452,14 +457,6 @@ export function sendComet() {
   sound.whoosh(0.5);
 }
 
-/** Undoes a world's spin and lean, or puts them back. Spin comes first, then lean about x and roll about z. */
-function turned(p: Point, b: Body, into: 'own' | 'scene'): Point {
-  const spin = (q: Point, a: number) => ({ x: Math.cos(a) * q.x + Math.sin(a) * q.z, y: q.y, z: -Math.sin(a) * q.x + Math.cos(a) * q.z });
-  const lean = (q: Point, a: number) => ({ x: q.x, y: Math.cos(a) * q.y - Math.sin(a) * q.z, z: Math.sin(a) * q.y + Math.cos(a) * q.z });
-  const roll = (q: Point, a: number) => ({ x: Math.cos(a) * q.x - Math.sin(a) * q.y, y: Math.sin(a) * q.x + Math.cos(a) * q.y, z: q.z });
-  return into === 'scene' ? lean(roll(spin(p, b.spin), b.roll), b.lean) : spin(roll(lean(p, -b.lean), -b.roll), -b.spin);
-}
-
 /** Puts the sculpting tools away. The world turns so that the last thing made on it is there to see, in daylight. */
 export function finishSculpting() {
   const { selectedId, planets } = useUniverse.getState();
@@ -533,6 +530,8 @@ export function drewOnSea(id: string, length: number) {
 
 export function startMission(id: string) {
   useMissions.getState().start(id);
+  // There would be nobody to meet.
+  if (id === FIRST_FOOTPRINTS) useSettings.getState().set({ showAnimals: true });
   useUniverse.getState().setMode('discovery');
   useUi.getState().close();
   useUi.getState().setRealSizes(false);
@@ -596,6 +595,14 @@ export function runMissionAction(kind: MissionAction, everyoneElse = false) {
       useUniverse.getState().updatePlanet(p.id, { moons: p.moons + 1 });
       return showMoons(p.id);
     }
+    case 'go-down':
+      if (!planetId) return;
+      if (useUniverse.getState().selectedId !== planetId || useUi.getState().view !== 'planet') focusPlanet(planetId);
+      return goDown();
+    case 'tap-egg':
+    case 'say-hello':
+    case 'follow-home':
+      return planetId ? helpAlong(kind, planetId) : undefined;
     case 'open-camera':
       if (!planetId) return;
       // First, so the camera knows what it is there for.

@@ -1,4 +1,4 @@
-import { Images, Monitor, Scan, Smartphone, Tablet } from 'lucide-react';
+import { Images, Monitor, PawPrint, Scan, Smartphone, Tablet } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { inView, keep, savesBySharing, takePicture, type Snap } from '../../app/pictures';
 import { sound } from '../../audio/engine';
@@ -6,7 +6,9 @@ import { useLayout } from '../../hooks/useLayout';
 import { framedPaper } from '../../scene/lens';
 import { FRAME_MARGIN, type WallpaperShape } from '../../simulation/wallpaper';
 import { useAlbum } from '../../store/albumStore';
+import { useSettings } from '../../store/settingsStore';
 import { useUi } from '../../store/uiStore';
+import { useUniverse } from '../../store/universeStore';
 import { Button } from '../ui/Button';
 import { Postcard } from '../ui/Postcard';
 
@@ -59,6 +61,21 @@ function KindPicker() {
         </div>
       )}
     </div>
+  );
+}
+
+/** A world is still a world with nobody on it, and that may be the wallpaper somebody wants. */
+function AnimalSwitch() {
+  const shown = !useUi((s) => s.hiding);
+  const usual = useSettings((s) => s.showAnimals);
+  const lived = useUniverse((s) => !!s.planets.find((p) => p.id === s.selectedId)?.nests?.length);
+  const close = useUi((s) => s.view === 'planet');
+  if (!lived || !close || !usual) return null;
+  return (
+    <button type="button" aria-pressed={shown} onClick={() => { useUi.getState().setHiding(shown); sound.select(); }}
+      className={`pointer-events-auto flex min-h-11 items-center gap-2 rounded-xl bg-ink px-3.5 ring-1 ring-line transition-colors ${shown ? 'text-star' : 'text-soft hover:text-paper'}`}>
+      <PawPrint size={18} />Animals
+    </button>
   );
 }
 
@@ -138,7 +155,7 @@ export function Viewfinder() {
             {!snap.saved && <Button tone="primary" onClick={() => void keep(snap.full)}>Save to Photos</Button>}
           </div>
         )}
-        <KindPicker />
+        <div className="flex flex-wrap items-end justify-center gap-2"><KindPicker /><AnimalSwitch /></div>
         <div className="grid w-full max-w-md grid-cols-[1fr_auto_1fr] items-center px-9">
           <button type="button" onClick={openAlbum} aria-label="Open the album" title="Album" className="pointer-events-auto grid size-14 place-items-center overflow-hidden rounded-xl bg-ink ring-1 ring-line transition-transform active:scale-95">
             {last ? <img src={last.url} alt="" className="aspect-square w-full object-cover" /> : <Images size={22} />}

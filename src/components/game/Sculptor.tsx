@@ -32,7 +32,7 @@ export function Sculptor() {
   const { setTool, setBrush, setSculpting } = useUi.getState();
   const panel = useRef<HTMLDivElement>(null);
   const [covers, setCovers] = useState(120);
-  useInsets(68, 0, covers + 8, 0, true);
+  useInsets(68, 0, covers + 8, 0, 'sculpting');
   const strokes = planet?.land.shaped ?? [];
   const full = isFull(strokes);
   const last = strokes.at(-1);

@@ -25,7 +25,7 @@ const DRAG = 5;
 function handled() {
   const ui = useUi.getState();
   const { selectedId, planets } = useUniverse.getState();
-  if (ui.view !== 'planet' || ui.spectacle || ui.sculpting || ui.dialog || !selectedId) return null;
+  if (ui.view !== 'planet' || ui.spectacle || ui.sculpting || ui.down || ui.dialog || !selectedId) return null;
   const planet = planets.find((p) => p.id === selectedId);
   const body = runtime.bodies.get(selectedId);
   return planet && body ? { planet, body } : null;

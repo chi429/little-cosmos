@@ -134,6 +134,7 @@ function SettingsDialog() {
         <Toggle label="Music of the orbits" checked={s.music} onChange={(music) => playMusic(music)} />
         <Slider label="Volume" value={s.volume} range={[0, 1]} display={`${Math.round(s.volume * 100)}%`} onChange={(volume) => s.set({ volume })} />
         <Toggle label="Planet names in the scene" checked={s.showLabels} onChange={(showLabels) => s.set({ showLabels })} />
+        <Toggle label="Animals on living worlds" checked={s.showAnimals} onChange={(showAnimals) => s.set({ showAnimals })} />
         <Toggle label="Autosave in this browser" checked={s.autosave} onChange={(autosave) => s.set({ autosave })} />
       </div>
     </Dialog>
@@ -153,6 +154,7 @@ function HelpDialog() {
     ['Add a belt', 'Rocks circle the star between your worlds, and make way for any world that comes close.'],
     ['Bring it to life', 'Find a mild orbit, add water, then seed life. Too cold? Thicker air holds in warmth.'],
     ['Stay for the night', 'Once life has settled everywhere, lights come on in the dark. See a world’s night side from its settings, and draw on the glowing sea.'],
+    ['Meet the animals', 'When life has settled everywhere, eggs appear along the shore. Tap Go down to stand on the world, then tap an egg, and tap it again. Drag to walk about, and tap anyone to say hello.'],
     ['Name the moons', 'Pick a moon in a world’s settings and type a name. If it ever breaks up, its rings remember it.'],
     ['Cast shadows', 'Drag a moon between its world and the star, and its shadow falls on the world.'],
     ['Meet the visitors', 'Every few minutes something passes through. When you hear bells, tap the glint to go and see. If you miss one, it will be back.'],
@@ -161,7 +163,7 @@ function HelpDialog() {
     ['Let a star grow old', 'In The Red Giant your star swells and its warm zone moves. Drag each living world after it, or tap one to send it. Time waits, so there is no hurry.'],
     ['Take pictures', 'Tap the camera to clear the view. Every picture is saved to your device, and a small copy goes in the album in Discoveries.'],
     ['Make a wallpaper', 'In the camera, tap Wallpaper and choose which screen it is for. Turn and zoom until the frame looks right, then press the big button. Hide the orbits first if you want only the worlds.'],
-    ['Shortcuts', 'Space pauses, O shows orbits, H shows the habitable zone, S compares real sizes, M plays the music, C takes out the camera, R resets the view.'],
+    ['Shortcuts', 'Space pauses, O shows orbits, H shows the habitable zone, S compares real sizes, M plays the music, C takes out the camera, G goes down to a world and up again, R resets the view.'],
   ];
   return (
     <Dialog title="How to play">

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { CarryHandles } from '../components/game/CarryHandles';
 import { Dialogs } from '../components/game/Dialogs';
+import { GroundBar } from '../components/game/GroundBar';
 import { Hud } from '../components/game/Hud';
 import { Intro } from '../components/game/Intro';
 import { MissionComplete } from '../components/game/MissionComplete';
@@ -19,6 +20,7 @@ export function App({ returning }: { returning: boolean }) {
   const dialog = useUi((s) => s.dialog);
   const photo = useUi((s) => s.photo);
   const sculpting = useUi((s) => s.sculpting);
+  const down = useUi((s) => s.down);
   const [lost, setLost] = useState(false);
   const cinematic = dialog === 'intro' || dialog === 'complete';
 
@@ -35,6 +37,7 @@ export function App({ returning }: { returning: boolean }) {
       {!cinematic && <VisitorGlint />}
       {photo && <Viewfinder />}
       {sculpting && <Sculptor />}
+      {down && !cinematic && <GroundBar />}
       {dialog === 'intro' && <Intro returning={returning} />}
       {dialog === 'complete' && <MissionComplete />}
       <Dialogs />

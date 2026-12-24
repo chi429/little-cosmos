@@ -5,6 +5,7 @@
  */
 import type { MoonLook, Planet } from '../types/planet';
 import { clamp, damp, easeInOutCubic, lerp } from '../utils/math';
+import type { Point } from '../utils/sphere';
 import { MAX_MOONS, moonHome, moonLane, moonLook, moonOrbit } from './planetFactory';
 import { BREAK_REACH } from './rings';
 
@@ -19,7 +20,7 @@ const APART = 0.4;
 /** Kept clear of the world's face however hard a moon is pulled. */
 const NEAREST = 1.24;
 
-export interface Point { x: number; y: number; z: number }
+export type { Point };
 
 export interface MoonBody extends Point {
   /** Radius, as a fraction of its world's. Grows and shrinks as moons come and go. */

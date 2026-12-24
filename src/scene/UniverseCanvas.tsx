@@ -40,6 +40,10 @@ import { NightHandling } from './planets/NightHandling';
 import { PlanetBody } from './planets/PlanetBody';
 import { SculptHandling } from './planets/SculptHandling';
 import { PortraitRenderer } from './planets/PortraitRenderer';
+import { CreatureHandling } from './creatures/CreatureHandling';
+import { Meadow } from './creatures/Meadow';
+import { Creatures } from './creatures/Creatures';
+import { StrollHandling } from './creatures/StrollHandling';
 import { sharedUniforms } from './shared';
 import { Finest, Steady } from './Steady';
 import { Sky } from './stars/Sky';
@@ -48,7 +52,7 @@ import { Star } from './stars/Star';
 /** Climate runs at 10 Hz, however fast time goes; that is plenty and keeps React quiet. */
 const CLIMATE_STEP = 0.1;
 
-/** Time all but stands still while a picture is being framed, or land is being shaped. */
+/** Time all but stands still while a picture is being framed, land is being shaped, or somebody is out for a walk. */
 const CAREFUL_PACE = 0.15;
 
 function Clock() {
@@ -63,11 +67,11 @@ function Clock() {
     else ageing.share = null;
     const { planets, paused, speed, star, mode, tick } = useUniverse.getState();
     const lighting = firstLights.current?.planetId;
-    const { photo, sculpting, view, realSizes } = useUi.getState();
+    const { photo, sculpting, down, view, realSizes } = useUi.getState();
     // Nobody has to hurry while their star grows old: time all but stops, and the climate holds its breath.
     const waiting = !!ageing.current || carryingStep({ mode }, useMissions.getState().progress) !== null;
     ageing.sheltering = waiting;
-    const pace = lighting ? firstLights.slow(planets.find((p) => p.id === lighting), speed) : eclipses.slow(photo || sculpting || waiting ? Math.min(speed, CAREFUL_PACE) : speed, real);
+    const pace = lighting ? firstLights.slow(planets.find((p) => p.id === lighting), speed) : eclipses.slow(photo || sculpting || down || waiting ? Math.min(speed, CAREFUL_PACE) : speed, real);
     const dt = paused ? 0 : real * pace;
     sharedUniforms.uTime.value += real * (paused ? 0.15 : 1);
     if (hearts.advance(real)) endHearts();
@@ -148,6 +152,9 @@ export function UniverseCanvas({ onLost }: { onLost: () => void }) {
         <NightHandling />
         <CrystalHandling />
         <Moons />
+        <CreatureHandling /><StrollHandling />
+        <Creatures />
+        <Meadow />
         <Wreck />
         <LastBreath />
         <Visitors />

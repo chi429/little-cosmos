@@ -1,6 +1,6 @@
 import { OrbitControls } from '@react-three/drei';
 import { useFrame, useThree } from '@react-three/fiber';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import type { OrbitControls as Controls } from 'three-stdlib';
 import { beltEdges } from '../simulation/belts';
@@ -14,6 +14,10 @@ import { fullReach, innerReach, isWide, leastReach, worldReach, type Scope } fro
 import { runtime } from '../simulation/runtime';
 import { LINEUP_POLAR, createLineup, exhibit, lineUp, realStarRadius, standAt, trueRadius, trueStarRadius } from '../simulation/sizes';
 import { eclipses } from '../simulation/eclipse';
+import { grounds } from '../simulation/ground';
+import { DOWN_BY, hatching } from '../simulation/hatching';
+import { stroll } from '../simulation/stroll';
+import { walk } from '../utils/sphere';
 import { firstLights } from '../simulation/firstLights';
 import { RISE_SECONDS, hearts } from '../simulation/hearts';
 import { LOST_WORLD_RADIUS, visitors } from '../simulation/visitors';
@@ -86,6 +90,8 @@ interface Move {
   bearing: number;
   /** To or from the line-up, so it keeps step with the worlds; holds how gathered they were at the start. */
   fromGathered: number | null;
+  /** Which way the camera looked, if it is coming up from the ground and has been looking along it. */
+  looking: THREE.Quaternion | null;
   /** Already with this world, so `fromTarget` is measured from it and the whole move travels along. */
   riding: boolean;
 }
@@ -191,6 +197,15 @@ function sizesDistance(width: number, height: number) {
   return height / (2 * tanHalf(LONG_FOV) * line.plan.scale);
 }
 
+/** On its way down to a world, all in that world's own turning space and measured in its radii. */
+interface Descent { t: number; seconds: number; way: THREE.Vector3; high: number; looking: THREE.Quaternion }
+/** A wider view for standing on the ground, and wider still where there is little room to either side. */
+const GROUND_FOV = { wide: 44, tall: 56 };
+/** Seconds to get down to the ground. */
+const DESCENT = 2.6;
+/** The land can come no closer to the camera than this, in world radii. */
+const CLEARANCE = 0.012;
+
 export function CameraRig() {
   const controls = useRef<Controls>(null);
   const { camera, size } = useThree();
@@ -202,6 +217,9 @@ export function CameraRig() {
   const shift = useRef({ x: 0, y: 0 });
   const target = useRef(new THREE.Vector3());
   const offset = useRef(new THREE.Vector3());
+  const descent = useRef<Descent | null>(null);
+  /** How far the view has changed over to the one from the ground, 0–1, and how high the land is there. */
+  const grounded = useRef({ share: 0, eye: 0, at: 0, moment: null as unknown, on: '' });
   /** Default overview distance the current view was framed for. */
   const framed = useRef(0);
   /** How much closer or further the camera still has to glide after a resize, or a change of frame. */
@@ -213,9 +231,15 @@ export function CameraRig() {
     return (view === 'sizes' ? sizesDistance : view === 'star' ? (byTheHearth() ? hearthDistance : starDistance) : hearts.framing ? heartsDistance : systemDistance)(size.width, size.height);
   };
 
+  /** Room to work in for standing on the ground. */
+  const [low] = useState(() => ({
+    own: new THREE.Quaternion(), lean: new THREE.Quaternion(), spun: new THREE.Quaternion(), turned: new THREE.Quaternion(), look: new THREE.Quaternion(), from: new THREE.Quaternion(),
+    eye: new THREE.Vector3(), at: new THREE.Vector3(), aim: new THREE.Vector3(), m: new THREE.Matrix4(), angles: new THREE.Euler(),
+  }));
+
   const start = (usual: number) => {
     const c = controls.current;
-    if (!c) return;
+    if (!c || useUi.getState().down) return; // down on the ground, the view goes wherever the player walks
     // A star takes its time to grow old, and so does the view.
     const unhurried = ageing.current ? (ageing.current.stage === 'cloud' ? 4.2 : 2.8) : byTheHearth() ? 3.8 : 0;
     const seconds = unhurried ? (calm() ? 0.01 : unhurried) : usual;
@@ -286,7 +310,8 @@ export function CameraRig() {
     const fromGathered = view === 'sizes' || runtime.gathered > 0 ? runtime.gathered : null;
     // The further there is to go, the longer it takes.
     const long = clamp((Math.abs(Math.log(from.radius / to.radius)) - 4) * 0.12, 0, 1.2) + (b && !riding ? clamp(Math.log10(fromTarget.distanceTo(target.current.set(b.x, b.y, b.z)) / 60) * 0.35, 0, 1.2) : 0);
-    move.current = { t: 0, seconds: seconds < 0.1 ? seconds : seconds + long, fromTarget, from, to, planetId: b ? selectedId : null, visitor: !!visitor, bearing: b ? bearingOf(b.orbit) : 0, fromGathered, riding };
+    move.current = { t: 0, seconds: seconds < 0.1 ? seconds : seconds + long, fromTarget, from, to, planetId: b ? selectedId : null, visitor: !!visitor, bearing: b ? bearingOf(b.orbit) : 0, fromGathered, riding, looking: grounded.current.share > 0.01 ? camera.quaternion.clone() : null };
+    descent.current = null;
     last.current = null;
     trail.current = null;
   };
@@ -381,10 +406,86 @@ export function CameraRig() {
   }, [reach]); // eslint-disable-line
   useEffect(() => { scaled.current = realSizes; }, [realSizes]);
 
+  /** Stands on the ground of the world being visited, or carries on down to it. */
+  const stand = (c: Controls, dt: number) => {
+    const b = stroll.planetId ? runtime.bodies.get(stroll.planetId) : undefined;
+    const planet = b && useUniverse.getState().planets.find((p) => p.id === b.id);
+    if (!b || !planet) return false;
+    const g = grounded.current;
+    const { own, lean, spun, eye, at, look, aim, m } = low;
+    const flat = 1 - planet.flattening;
+    lean.setFromEuler(low.angles.set(b.lean, 0, b.roll));
+    own.copy(lean).multiply(spun.setFromAxisAngle(up, b.spin));
+    c.target.set(b.x, b.y, b.z);
+
+    // Set off from wherever the camera is now, whether that is up above or somewhere else down here.
+    const moment = hatching.current;
+    if (g.on !== b.id || g.moment !== moment) {
+      if (g.on !== b.id || moment) {
+        eye.copy(camera.position).sub(c.target).applyQuaternion(spun.copy(own).invert());
+        const high = Math.max(eye.length() / b.radius, 1.001);
+        descent.current = { t: 0, seconds: calm() ? 0.01 : moment ? DOWN_BY : DESCENT, way: eye.normalize().clone(), high, looking: spun.multiply(camera.quaternion).clone() };
+        g.on = b.id;
+      }
+      g.moment = moment;
+    }
+
+    const ground = grounds.get(b.id)?.();
+    const lift = (p: { x: number; y: number; z: number }) => ground?.(p).lift ?? 0;
+    const { back, up: rise, aim: over } = stroll.stance(size.width < size.height);
+    const behind = walk(stroll.at, { x: -stroll.facing.x, y: -stroll.facing.y, z: -stroll.facing.z }, back);
+    // High enough to see over whatever is in between.
+    const here = lift(stroll.at);
+    let clear = lift(behind.at) + rise;
+    for (const part of [0, 0.2, 0.4, 0.6, 0.8]) {
+      const between = lift(walk(behind.at, { x: -behind.heading.x, y: -behind.heading.y, z: -behind.heading.z }, back * part).at) + CLEARANCE + (part * (1 - part) * back * back) / 2;
+      clear = Math.max(clear, (between - (here + over) * part) / (1 - part));
+    }
+    const settle = descent.current ? 9 : 3.4;
+    const first = descent.current?.t === 0;
+    g.eye = first ? clear : damp(g.eye, clear, clear > g.eye ? settle * 1.8 : settle, dt);
+    g.at = first ? here : damp(g.at, here, settle, dt);
+    eye.copy(behind.at as THREE.Vector3).multiplyScalar(1 + Math.max(g.eye, lift(behind.at) + CLEARANCE));
+    at.copy(stroll.at as THREE.Vector3).multiplyScalar(1 + g.at + over);
+    look.setFromRotationMatrix(m.lookAt(eye, at, aim.copy(eye).normalize()));
+
+    const d = descent.current;
+    if (d) {
+      d.t = Math.min(1, d.t + dt / d.seconds);
+      const k = easeInOutCubic(d.t);
+      const high = eye.length();
+      const way = eye.normalize();
+      const angle = d.way.angleTo(way);
+      low.from.copy(d.looking);
+      if (angle > 1e-4) {
+        // First round the world, then down to it.
+        const round = easeInOutCubic(Math.min(1, d.t * 1.15));
+        aim.crossVectors(d.way, way).normalize();
+        way.copy(d.way).applyAxisAngle(aim, angle * round);
+        low.from.premultiply(low.turned.setFromAxisAngle(aim, angle * round));
+      }
+      way.multiplyScalar(1 + Math.exp(lerp(Math.log(d.high - 1), Math.log(high - 1), k * k * (1.6 - 0.6 * k))));
+      // It looks down at the world for most of the way, and up at the horizon as it arrives.
+      look.copy(low.from.slerp(look, easeInOutCubic(clamp(d.t * 1.7 - 0.7, 0, 1))));
+      if (d.t >= 1) descent.current = null;
+    }
+    g.share = damp(g.share, 1, 2.6, dt);
+    if (calm()) g.share = 1;
+    eye.y *= flat;
+    camera.position.copy(eye).multiplyScalar(b.radius).applyQuaternion(own).add(c.target);
+    camera.quaternion.copy(own).multiply(look);
+    last.current = { id: b.id, x: b.x, z: b.z };
+    return true;
+  };
+
   useFrame((_, rawDt) => {
     const c = controls.current;
     if (!c) return;
     const dt = Math.min(rawDt, 0.05);
+    const down = useUi.getState().down && stand(c, dt);
+    if (!down && grounded.current.on) { grounded.current.on = ''; descent.current = null; stroll.leave(); }
+    if (!down) grounded.current.share = calm() ? 0 : damp(grounded.current.share, 0, 3.2, dt);
+    if (down) move.current = null;
     if (waiting.current) start(1.7);
     const m = move.current;
     const comparing = view === 'sizes';
@@ -416,7 +517,7 @@ export function CameraRig() {
         const s = new THREE.Spherical(
           hopping ? Math.pow(peak, Math.sin(k * Math.PI)) * Math.pow(k < 0.5 ? before : after, 1 - Math.sin(k * Math.PI))
             : Math.exp(THREE.MathUtils.lerp(Math.log(before), Math.log(after), k)),
-          clamp(THREE.MathUtils.lerp(m.from.phi, m.to.phi, k) - arc, 0.1, 1.54),
+          clamp(THREE.MathUtils.lerp(m.from.phi, m.to.phi, k) - arc, Math.min(0.1, m.from.phi), Math.max(1.54, THREE.MathUtils.lerp(m.from.phi, 1.54, k))),
           THREE.MathUtils.lerp(m.from.theta + (m.riding ? turned : 0), m.to.theta + turned, k),
         );
         // Turn towards the subject as fast as the view closes in, so it stays on screen throughout.
@@ -427,13 +528,14 @@ export function CameraRig() {
         else c.target.lerpVectors(target.current, m.fromTarget, left);
         camera.position.setFromSpherical(s).add(c.target);
         camera.lookAt(c.target); // the controls are off during a move, so they won't
+        if (m.looking) camera.quaternion.copy(m.looking.clone().slerp(camera.quaternion, easeInOutCubic(clamp(m.t * 1.35, 0, 1))));
         if (m.t >= 1) {
           move.current = null;
           last.current = b ? { id: b.id, x: b.x, z: b.z } : null;
           trail.current = visitor ? target.current.clone() : null;
         }
       }
-    } else {
+    } else if (!down) {
       if (view === 'planet') {
         const { selectedId } = useUniverse.getState();
         const b = selectedId ? runtime.bodies.get(selectedId) : undefined;
@@ -463,7 +565,7 @@ export function CameraRig() {
       }
       if (comparing) keepInSight(c);
     }
-    c.enabled = !move.current;
+    c.enabled = !move.current && !down;
     // The line-up is a flat picture: dragging slides it, and zooming heads for the pointer.
     const flat = comparing && !move.current;
     c.enableRotate = !flat;
@@ -495,9 +597,9 @@ export function CameraRig() {
     // Far back there is nothing near to see, and starting further out keeps what is there in the right order.
     const away = camera.position.length();
     const clear = Math.min(nearest, away - runtime.starRadius, useUniverse.getState().belts.length ? Math.abs(camera.position.y) : Infinity);
-    (camera as THREE.PerspectiveCamera).near = clear > 100 ? clear * 0.02 : clamp(nearest * 0.4, 0.001, 0.1);
+    (camera as THREE.PerspectiveCamera).near = clear > 100 ? clear * 0.02 : clamp(nearest * (down ? 0.14 : 0.4), down ? 0.0002 : 0.001, 0.1);
     (camera as THREE.PerspectiveCamera).far = Math.max(7600, away * 8);
-    (camera as THREE.PerspectiveCamera).fov = lerp(FOV, LONG_FOV, runtime.gathered);
+    (camera as THREE.PerspectiveCamera).fov = lerp(lerp(FOV, LONG_FOV, runtime.gathered), GROUND_FOV[size.width < size.height ? 'tall' : 'wide'], easeInOutCubic(grounded.current.share));
     (camera as THREE.PerspectiveCamera).setViewOffset(
       size.width, size.height, shift.current.x + shake * Math.sin(age * 61), shift.current.y + shake * Math.cos(age * 47), size.width, size.height,
     );

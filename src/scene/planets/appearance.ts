@@ -67,6 +67,7 @@ export const createSurfaceUniforms = (p: Planet, warmth: number) => ({
   uShaped: { value: 0 },
   uLamp: { value: new THREE.Vector4(0, 1, 0, 0) },
   uTool: { value: new THREE.Vector4() },
+  uClear: { value: 0 },
   uSeed: { value: p.seed % 997 },
   uColor: { value: new THREE.Color(p.color) },
   uCenter: { value: new THREE.Vector3() },
@@ -110,6 +111,8 @@ export const createSurfaceUniforms = (p: Planet, warmth: number) => ({
   uAurora: { value: auroraStrength(p) },
 });
 export type SurfaceUniforms = ReturnType<typeof createSurfaceUniforms>;
+/** How each solid world looks at the moment, for what stands on it. */
+export const surfaces = new Map<string, SurfaceUniforms>();
 
 /** What a world is made of decides how it is drawn. */
 export type Family = 'gas' | 'solid' | 'crystal';

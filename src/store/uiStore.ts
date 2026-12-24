@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import type { Visitor } from '../simulation/visitors';
-import type { SculptTool } from '../types/planet';
+import type { Creature, SculptTool } from '../types/planet';
 import type { Scope } from '../simulation/reach';
 import type { WallpaperShape } from '../simulation/wallpaper';
 
@@ -60,6 +60,12 @@ interface UiState {
   tool: SculptTool;
   /** Which of the brush sizes is in use. */
   brush: number;
+  /** Standing on the selected world rather than looking down at it; see simulation/stroll.ts. */
+  down: boolean;
+  /** The egg in the player's hand, looking for somewhere to be put down. */
+  basket: Creature | null;
+  /** Animals are out of the way for a picture. They are back as soon as the camera is put away. */
+  hiding: boolean;
   /** The shape of wallpaper the camera makes, or null for an ordinary picture. */
   wallpaper: WallpaperShape | null;
   /** A wallpaper is being framed, and everything is ready to be drawn at its best. */
@@ -89,6 +95,10 @@ interface UiState {
   setPhoto: (on: boolean) => void;
   /** Moves in close to begin with, and comes back round to the day side afterwards. */
   setSculpting: (on: boolean) => void;
+  /** Goes down to the selected world, or comes back up from it. */
+  setDown: (on: boolean) => void;
+  setBasket: (kind: Creature | null) => void;
+  setHiding: (on: boolean) => void;
   setTool: (tool: SculptTool) => void;
   setBrush: (brush: number) => void;
   setWallpaper: (shape: WallpaperShape | null) => void;
@@ -123,6 +133,9 @@ export const useUi = create<UiState>()((set) => ({
   sculpting: false,
   tool: 'mountain',
   brush: 1,
+  down: false,
+  basket: null,
+  hiding: false,
   wallpaper: null,
   finest: false,
   throwing: false,
@@ -133,8 +146,8 @@ export const useUi = create<UiState>()((set) => ({
   open: (dialog) => set({ dialog }),
   close: () => set({ dialog: null }),
   setSheet: (sheet) => set({ sheet }),
-  setView: (view, scope = 'all') => set((s) => ({ view, scope, night: false, throwing: false, sculpting: false, viewNonce: s.viewNonce + 1 })),
-  setNight: (night) => set((s) => ({ view: 'planet', night, throwing: false, sculpting: false, viewNonce: s.viewNonce + 1 })),
+  setView: (view, scope = 'all') => set((s) => ({ view, scope, night: false, throwing: false, sculpting: false, down: false, basket: null, viewNonce: s.viewNonce + 1 })),
+  setNight: (night) => set((s) => ({ view: 'planet', night, throwing: false, sculpting: false, down: false, basket: null, viewNonce: s.viewNonce + 1 })),
   setRealSizes: (realSizes) => set({ realSizes }),
   setTuningOrbit: (tuningOrbit) => set({ tuningOrbit }),
   setHoldingZone: (holdingZone) => set({ holdingZone }),
@@ -143,8 +156,12 @@ export const useUi = create<UiState>()((set) => ({
   setMoon: (moon) => set({ moon }),
   setFalling: (falling) => set({ falling }),
   setSpectacle: (spectacle) => set({ spectacle }),
-  setPhoto: (photo) => set(photo ? { photo, spectacle: false, throwing: false, sculpting: false } : { photo }),
-  setSculpting: (sculpting) => set((s) => ({ view: 'planet', night: false, moon: null, throwing: false, photo: false, sculpting, viewNonce: s.viewNonce + 1 })),
+  setPhoto: (photo) => set(photo ? { photo, spectacle: false, throwing: false, sculpting: false } : { photo, hiding: false }),
+  setSculpting: (sculpting) => set((s) => ({ view: 'planet', night: false, moon: null, throwing: false, photo: false, sculpting, down: false, basket: null, viewNonce: s.viewNonce + 1 })),
+  // Coming up, the camera has to set out for its usual place; going down, it follows the ground.
+  setDown: (down) => set((s) => (s.down === down ? s : { view: 'planet', night: false, moon: null, throwing: false, sculpting: false, down, basket: down ? s.basket : null, viewNonce: s.viewNonce + (down ? 0 : 1) })),
+  setBasket: (basket) => set({ basket }),
+  setHiding: (hiding) => set({ hiding }),
   setTool: (tool) => set({ tool }),
   setBrush: (brush) => set({ brush }),
   setWallpaper: (wallpaper) => set({ wallpaper }),

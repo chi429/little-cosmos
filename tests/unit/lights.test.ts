@@ -146,7 +146,7 @@ describe('where the first lanterns stand', () => {
   const view = { x: -Math.cos(0.85), y: 0.2, z: Math.sin(0.85) };
   const dot = (a: typeof sun, b: typeof sun) => a.x * b.x + a.y * b.y + a.z * b.z;
   /** Bands of land and sea, with ice at the poles. */
-  const striped: Ground = (p) => ({ above: Math.sin(p.x * 9 + p.z * 7) * 0.2, icy: Math.abs(p.y) > 0.8, cloud: 0 });
+  const striped: Ground = (p) => ({ above: Math.sin(p.x * 9 + p.z * 7) * 0.2, icy: Math.abs(p.y) > 0.8, lift: 0, cloud: 0 });
   const spread = (places: (typeof sun)[]) => Math.min(...places.flatMap((a, i) => places.slice(i + 1).map((b) => Math.acos(Math.min(1, dot(a, b))))));
 
   it('is a dark shore the camera can face, apart from each other', () => {
@@ -162,9 +162,9 @@ describe('where the first lanterns stand', () => {
   });
 
   it('is found on worlds with hardly any land, or none', () => {
-    const islet: Ground = (p) => ({ above: p.x < -0.9 && p.y > 0.2 && p.y < 0.3 ? 0.02 : -0.2, icy: false, cloud: 0.5 });
+    const islet: Ground = (p) => ({ above: p.x < -0.9 && p.y > 0.2 && p.y < 0.3 ? 0.02 : -0.2, icy: false, lift: 0, cloud: 0.5 });
     expect(findLanterns(islet, sun, [view])).toHaveLength(LANTERNS);
-    expect(findLanterns(() => ({ above: -0.3, icy: false, cloud: 0 }), sun, [view])).toHaveLength(LANTERNS);
+    expect(findLanterns(() => ({ above: -0.3, icy: false, lift: 0, cloud: 0 }), sun, [view])).toHaveLength(LANTERNS);
   });
 
   it('is looked at from the dark side, off to whichever side they are', () => {

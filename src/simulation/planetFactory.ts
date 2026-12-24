@@ -475,6 +475,23 @@ export const createKiri = (warmth = 1): Planet =>
     phase: 1.1,
   });
 
+/** A green world a little too cold for its one egg to hatch, and for the herd that is waiting for it. */
+export const createTansy = (warmth = 1): Planet =>
+  createPlanet('ocean', {
+    name: 'Tansy',
+    radius: 1.02,
+    distance: underStar(1.42, warmth),
+    color: '#8a9a5e',
+    water: 0.5,
+    waterTarget: 0.5,
+    life: 1,
+    lifeSeeded: true,
+    lights: 0.3,
+    stability: 1,
+    seed: 733,
+    phase: 2.3,
+  });
+
 /** The three worlds of A Stable Solar System, from the star outwards. */
 export const TRIO = ['pip', 'lyra', 'bo'] as const;
 /** What two laps to one means for distance. */

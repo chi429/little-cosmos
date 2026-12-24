@@ -76,7 +76,7 @@ export const Orbit = memo(function Orbit({ id, color }: { id: string; color: str
     if (!b) return;
     const u = material.uniforms;
     const { selectedId, showOrbits } = useUniverse.getState();
-    const { view, tuningOrbit } = useUi.getState();
+    const { view, tuningOrbit, down } = useUi.getState();
     u.uA!.value = b.semiMajor;
     u.uE!.value = b.eccentricity;
     u.uOmega!.value = b.omega;
@@ -90,7 +90,8 @@ export const Orbit = memo(function Orbit({ id, color }: { id: string; color: str
     // About 1.5 CSS pixels either side of the centre line.
     u.uWidth!.value = 1.5 * pixelAt(camera, size);
     u.uSelected!.value = damp(u.uSelected!.value, selectedId === id ? 1 : 0, 6, dt);
-    const visible = showOrbits || (tuningOrbit && selectedId === id);
+    // From the ground there is a sky to look at, without lines across it.
+    const visible = (showOrbits || (tuningOrbit && selectedId === id)) && !down;
     // Right beside a world only a few hundred kilometres wide, its own orbit would be a broad band.
     const close = smoothstep(0.006, 0.05, b.radius);
     // Everything but the three worlds in step makes way for them.

@@ -16,13 +16,16 @@ import { thrown } from '../simulation/comets';
 import { eclipses } from '../simulation/eclipse';
 import { ringing } from '../simulation/crystal';
 import { firstLights } from '../simulation/firstLights';
+import { hatching } from '../simulation/hatching';
+import { herds } from '../simulation/herds';
+import { stroll } from '../simulation/stroll';
 import { loom } from '../simulation/harmony';
 import { hearts } from '../simulation/hearts';
 import { orbitMusic } from '../simulation/music';
 import { seaGlow } from '../simulation/seaGlow';
 import { visitors } from '../simulation/visitors';
 import { wrecks } from '../simulation/wreck';
-import type { AsteroidBelt, GameMode, Planet, PlanetType } from '../types/planet';
+import type { AsteroidBelt, GameMode, Nest, Planet, PlanetType } from '../types/planet';
 import { clamp } from '../utils/math';
 
 export const SPEEDS = [0.25, 1, 3, 8] as const;
@@ -67,6 +70,8 @@ export interface UniverseState {
   addWater: (id: string) => void;
   thickenAir: (id: string) => void;
   seedLife: (id: string) => void;
+  /** Changes how far along one of a world's eggs is. */
+  setNest: (id: string, nest: number, stage: Nest['stage']) => void;
   /** Turns one of a world's moons into rings. */
   shatterMoon: (id: string, moon: number) => void;
   tick: (dt: number) => void;
@@ -167,6 +172,8 @@ export const useUniverse = create<UniverseState>()((set, get) => ({
   addWater: (id) => set((s) => ({ planets: mapOne(s.planets, id, (p) => addWater(p, warmthOf(s))) })),
   thickenAir: (id) => set((s) => ({ planets: mapOne(s.planets, id, (p) => thickenAir(p, warmthOf(s))) })),
   seedLife: (id) => set((s) => ({ planets: mapOne(s.planets, id, (p) => seedLife(p, warmthOf(s))) })),
+  setNest: (id, nest, stage) =>
+    set((s) => ({ planets: mapOne(s.planets, id, (p) => ({ ...p, nests: p.nests?.map((n, i) => (i === nest ? { ...n, stage } : n)) })) })),
   shatterMoon: (id, moon) => set((s) => ({ planets: mapOne(s.planets, id, (p) => shatterMoon(p, moon)) })),
   tick: (dt) => {
     const { planets } = get();
@@ -188,6 +195,9 @@ export const useUniverse = create<UniverseState>()((set, get) => ({
     moonMotion.reset();
     wrecks.reset();
     firstLights.reset();
+    hatching.reset();
+    herds.leave();
+    stroll.leave();
     seaGlow.reset();
     eclipses.reset();
     visitors.reset();

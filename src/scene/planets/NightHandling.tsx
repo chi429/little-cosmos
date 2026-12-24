@@ -82,7 +82,7 @@ export function NightHandling() {
 
     const now = watched();
     const ui = useUi.getState();
-    const free = !!now && !pointer.current?.down && !ui.tuningOrbit && !ui.tuningTilt && ui.moon === null && !moonMotion.pulling && !wrecks.current;
+    const free = !!now && !ui.down && !pointer.current?.down && !ui.tuningOrbit && !ui.tuningTilt && ui.moon === null && !moonMotion.pulling && !wrecks.current;
     settled.current = free && firstLights.waiting.has(now.planet.id) ? settled.current + dt : 0;
     if (now && settled.current > SETTLE) return showFirstLights(now.planet.id);
 

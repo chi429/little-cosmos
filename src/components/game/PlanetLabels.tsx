@@ -18,7 +18,7 @@ export function PlanetLabels() {
   const moon = useUi((s) => s.moon);
   const carried = useCarried(); // these have their names on a ring of their own
   // Up close, a world's own name is in its panel, and there is room for those of its moons.
-  const visited = useUi((s) => s.view === 'planet') ? planets.find((p) => p.id === selectedId) : undefined;
+  const visited = useUi((s) => s.view === 'planet' && !s.down) ? planets.find((p) => p.id === selectedId) : undefined;
   const width = (km: number) => <span className="block text-xs text-soft tabular-nums">{kmWide(km)}</span>;
   return (
     <div className={`pointer-events-none absolute inset-0 overflow-hidden transition-opacity duration-300 ${show || comparing ? '' : 'invisible'} ${aside ? 'opacity-0' : ''}`} aria-hidden="true">

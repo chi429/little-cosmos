@@ -63,6 +63,27 @@ export function createGround(gl: THREE.WebGLRenderer, u: SurfaceUniforms): Groun
     const around = Math.atan2(p.z, p.x) / (Math.PI * 2);
     return (y * WIDE + Math.floor((around - Math.floor(around)) * WIDE) % WIDE) * 4;
   };
+  /** Between readings, so that nobody walks up steps. */
+  const smooth = (p: Point) => {
+    const y = clamp((Math.asin(clamp(p.y, -1, 1)) / Math.PI + 0.5) * HIGH - 0.5, 0, HIGH - 1.001);
+    const around = Math.atan2(p.z, p.x) / (Math.PI * 2);
+    const x = (around - Math.floor(around)) * WIDE - 0.5;
+    const [row, column] = [Math.floor(y), Math.floor(x)];
+    const [fy, fx] = [y - row, x - column];
+    const read = (from: Uint8Array) => {
+      const one = (r: number, c: number) => { const i = ((row + r) * WIDE + ((column + c + WIDE) % WIDE)) * 4; return (from[i]! + from[i + 1]! / 255) / 255; };
+      return (one(0, 0) * (1 - fx) + one(0, 1) * fx) * (1 - fy) + (one(1, 0) * (1 - fx) + one(1, 1) * fx) * fy;
+    };
+    return { formed: read(data), hand: added ? (read(added) - 0.5) / 0.4 : 0 };
+  };
+  /** The same sums as the surface shader does to raise the land. */
+  const lift = (at: Point, sea: number) => {
+    if (u.uLift.value < 0.0005 && !added) return 0;
+    const { formed, hand } = smooth(at);
+    const land = 0.5 + (formed - 0.5) * u.uHeight.value;
+    const h = Math.max(land + hand, sea);
+    return u.uLift.value * (h - 0.5) + Math.max(0.1 - u.uLift.value, 0) * (h - Math.max(land, sea));
+  };
   return (at) => {
     const i = texel(at);
     const height = (data[i]! + data[i + 1]! / 255) / 255;
@@ -70,7 +91,8 @@ export function createGround(gl: THREE.WebGLRenderer, u: SurfaceUniforms): Groun
     const tall = u.uHeight.value;
     const dry = u.uSea.value < -0.5;
     const raw = 0.5 + (height - 0.5) * tall + (added ? ((added[i]! + added[i + 1]! / 255) / 255 - 0.5) / 0.4 : 0);
-    const above = dry ? raw : raw - (0.5 + (u.uSea.value - 0.5) * tall);
+    const sea = dry ? -1 : 0.5 + (u.uSea.value - 0.5) * tall;
+    const above = dry ? raw : raw - sea;
     const temp = u.uTemp.value;
     let line = 0.88 + (temp - 20) * 0.0165;
     line += (Math.min(line, -0.25 + 0.95 * smoothstep(-5, 4, temp)) - line) * u.uIce.value;
@@ -79,6 +101,6 @@ export function createGround(gl: THREE.WebGLRenderer, u: SurfaceUniforms): Groun
     const drift = u.uTime.value * 0.008;
     const veil = (data[texel(turned(at, drift)) + 3]! * 0.86 + data[texel(turned(at, 2.1 - drift * 0.6)) + 2]! * 0.17) / 255;
     const thin = 0.98 - 0.48 * cover;
-    return { above, icy, cloud: smoothstep(thin - 0.05, thin + 0.3, veil) * smoothstep(0, 0.1, cover) };
+    return { above, icy, lift: lift(at, sea), cloud: smoothstep(thin - 0.05, thin + 0.3, veil) * smoothstep(0, 0.1, cover) };
   };
 }

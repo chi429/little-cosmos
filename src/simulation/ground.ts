@@ -10,6 +10,8 @@ export interface Spot {
   /** Height above the sea; below 0 is under water. */
   above: number;
   icy: boolean;
+  /** How far the land or sea stands out from a perfect ball here, as a share of the radius. */
+  lift: number;
   /** 0 = clear sky, 1 = thick cloud. */
   cloud: number;
 }

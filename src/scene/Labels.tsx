@@ -86,6 +86,8 @@ export function LabelProjector() {
     const bar = Math.min(useUi.getState().insets.top, 70) - 14;
     const line = runtime.gathered > 0 ? runtime.lineup : null;
     placeMoons(camera, size, tan);
+    // From down on a world, others rise and set.
+    const ground = useUi.getState().down && selectedId ? runtime.bodies.get(selectedId) : undefined;
     for (const [id, el] of labelElements) {
       if (id === STAR_ID) {
         if (line) placeStar(el, line, camera, size, tan);
@@ -112,7 +114,12 @@ export function LabelProjector() {
       el.dataset.x = x.toFixed(0);
       el.dataset.y = y.toFixed(0);
     }
-    makeRoom(names, selectedId);
+    makeRoom(ground ? names.filter(({ id, el }) => {
+      const b = runtime.bodies.get(id)!;
+      const set = hidden(camera.position, v.set(b.x, b.y, b.z), ground);
+      if (set) { el.style.opacity = '0'; showing.delete(id); }
+      return !set;
+    }) : names, selectedId);
   });
   return null;
 }

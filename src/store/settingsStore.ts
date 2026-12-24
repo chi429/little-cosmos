@@ -12,6 +12,8 @@ interface SettingsState {
   music: boolean;
   autosave: boolean;
   showLabels: boolean;
+  /** Everyone who lives on a world can be seen. */
+  showAnimals: boolean;
   /** This computer couldn't keep up with High, so Automatic means Light until the next visit. */
   struggling: boolean;
   set: (patch: Partial<Omit<SettingsState, 'set'>>) => void;
@@ -26,6 +28,7 @@ export const useSettings = create<SettingsState>()(
       music: false,
       autosave: true,
       showLabels: true,
+      showAnimals: true,
       struggling: false,
       set: (patch) => set(patch),
     }),

@@ -50,6 +50,18 @@ export interface Landscape {
   shaped?: readonly Stroke[];
 }
 
+/** Herds on land, whales in the sea and flocks in the sky. */
+export type Creature = 'grazer' | 'whale' | 'flyer';
+
+/** An egg, and the family it belongs to. */
+export interface Nest {
+  kind: Creature;
+  /** Where it was laid, as a direction from the world's centre in its own turning space. */
+  place: readonly [number, number, number];
+  /** Still an egg, out and on its way to its family, or home with them. */
+  stage: 'egg' | 'out' | 'home';
+}
+
 export interface Planet {
   id: string;
   name: string;
@@ -93,6 +105,8 @@ export interface Planet {
   lifeSeeded: boolean;
   /** How far lights have spread across its night side, 0–1. They begin once life has settled. */
   lights: number;
+  /** Who lives here. Left out until the first eggs are laid, as those come by themselves only once. */
+  nests?: readonly Nest[];
   /** How settled the climate is, 0–1. Builds while conditions stay suitable. */
   stability: number;
   /** Drives procedural terrain, natural axial tilt and orbit orientation. */

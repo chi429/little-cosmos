@@ -1,6 +1,7 @@
 import { ringColors } from '../simulation/rings';
 import { FIRST_LIGHT } from '../simulation/terraforming';
 import type { Planet, PlanetType } from '../types/planet';
+import { firstFootprints } from './firstFootprints';
 import { firstLife } from './firstLife';
 import { frozenFrontier } from './frozenFrontier';
 import type { Gift, MissionDefinition, MissionProgress } from './missionEngine';
@@ -19,6 +20,7 @@ export const MISSIONS: Record<string, MissionDefinition> = {
   [twoMoons.id]: twoMoons,
   [stableSystem.id]: stableSystem,
   [redGiant.id]: redGiant,
+  [firstFootprints.id]: firstFootprints,
 };
 
 export const isAvailable = (m: MissionDefinition, completed: readonly string[]) =>
@@ -84,6 +86,22 @@ export const ACHIEVEMENTS: Achievement[] = [
     description: 'Watch lights come on across a living world.',
     // Lantern worlds arrive with theirs already burning.
     test: (ps) => ps.some((p) => p.type !== 'lantern' && p.lights >= FIRST_LIGHT),
+  },
+  {
+    id: 'hello-world',
+    title: 'Hello, world',
+    description: 'Be there when an egg opens.',
+  },
+  {
+    id: 'whole-family',
+    title: 'The whole family',
+    description: 'Get everybody in one family to answer at once.',
+  },
+  {
+    id: 'three-homes',
+    title: 'Land, sea and sky',
+    description: 'Have a herd, a pod and a flock at home on one world.',
+    test: (ps) => ps.some((p) => new Set(p.nests?.filter((n) => n.stage === 'home').map((n) => n.kind)).size === 3),
   },
   {
     id: 'garden-pair',

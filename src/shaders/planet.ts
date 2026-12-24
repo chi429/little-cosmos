@@ -13,7 +13,7 @@ vec3 rounded(vec3 v){return v+uPole*dot(v,uPole)*(1./uFlat-1.);}
 `;
 
 /** Terrain as the player has set it. Scaling heights scales the sea with them, so coastlines stay put. */
-const TERRAIN = /* glsl */ `
+export const TERRAIN = /* glsl */ `
 uniform float uHeight,uSea;
 #define SEA (uSea<-.5?-1.:.5+(uSea-.5)*uHeight)
 /** What the player has shaped by hand, which lies on top; see sculpt.ts. */
@@ -32,6 +32,28 @@ export const EYE = /* glsl */ `
 uniform mat4 modelViewMatrix;
 /** Where the camera is, from the centre of what is being drawn. */
 #define EYE (-(modelViewMatrix[3].xyz*mat3(viewMatrix)))
+`;
+
+/** Where plants grow, what colour they are there, and where it is too cold for them. The grass underfoot uses it too. Needs NOISE and its uniforms declared. */
+export const PLANTS = /* glsl */ `
+vec3 plants(vec3 d,vec4 m,float raw,float sea,float grain,out float veg){
+  float shore=sea<0.?0.:1.-smoothstep(0.,.24,raw-sea);
+  float suit=clamp(.52*smoothstep(.18,.8,m.g)+.34*shore+.2*(1.-abs(d.y)),0.,1.);
+  float edge=1.02-uLife*1.02;
+  veg=smoothstep(edge-.05,edge+.09,suit)*(1.-smoothstep(.72,.86,raw))*smoothstep(0.,.06,uLife);
+  vec3 forest=mix(vec3(.035,.115,.045),vec3(.17,.30,.085),smoothstep(.3,.72,m.g+grain*.07));
+  vec3 petals=mix(vec3(.46,.12,.24),vec3(.95,.52,.60),smoothstep(.3,.78,m.g+grain*.1));
+  float patchy=smoothstep(.34,.62,m.g*.55+suit*.45+snoise(d*7.+uSeed)*.12);
+  vec3 green=mix(forest,petals,uBloom*patchy);
+  return mix(green,mix(vec3(.018,.075,.105),vec3(.10,.27,.34),smoothstep(.3,.72,m.g+grain*.07)),uLantern*.85);
+}
+float icing(vec3 d,vec4 m,float raw,float isSea){
+  float line=.88+(uTemp-20.)*.0165;
+  // Ice worlds stay sealed until they pass freezing, then open from the equator.
+  line=mix(line,min(line,-.25+.95*smoothstep(-5.,4.,uTemp)),uIce);
+  float iceN=abs(d.y)+(m.g-.5)*.34+(raw-.5)*.3*(1.-isSea);
+  return smoothstep(line-.03,line+.07,iceN)*max(smoothstep(0.,.18,uWater),uIce);
+}
 `;
 
 /** Shadows of a world's moons on its face and its rings. Needs uRadius. */
@@ -115,8 +137,10 @@ uniform float uPeaks,uStrata,uVents,uSand,uLift;
 uniform vec4 uLamp;
 /** The sculpting tool: where it is over the world, and how far it reaches. */
 uniform vec4 uTool;
+/** How far clouds have parted for somebody standing underneath them, 0-1. */
+uniform float uClear;
 uniform mat4 modelMatrix;
-${FLATTEN}${TERRAIN}${NOISE}${NIGHT}
+${FLATTEN}${TERRAIN}${NOISE}${NIGHT}${PLANTS}
 float craterAmt;float sea;
 float heightAt(vec3 d,float lod){
   vec4 m=textureCube(uMap,d);vec4 hand=HAND(d,lod);
@@ -136,6 +160,13 @@ void main(){
   craterAmt=mix(.52,.03,wet)*(1.-.45*uAtmos)*min(uHeight,1.5)*(1.-.92*uVents);
   sea=SEA;
   float raw=rawHeight(formed(m,hand,d),m,hand,craterAmt);
+  // Down on the ground there is more to see: 1 where a pixel is small enough to show it.
+  float close=uClear*smoothstep(.0045,.0010,px);
+  float fine=0.;
+  if(close>.01){
+    fine=snoise(d*240.+uSeed)*.5+snoise(d*760.)*.35*smoothstep(.0016,.0004,px)+snoise(d*2300.)*.3*smoothstep(.0005,.00012,px);
+    raw+=fine*.011*close*smoothstep(.05,.0,abs(raw-sea));
+  }
   float h=max(raw,sea);
 
   // Dwarf planets carry one great heart of frost, which melts if they warm up.
@@ -186,45 +217,46 @@ void main(){
 
   // ---- life
   float lat=abs(d.y);
-  float shore=sea<0.?0.:1.-smoothstep(0.,.24,raw-sea);
-  float suit=clamp(.52*smoothstep(.18,.8,m.g)+.34*shore+.2*(1.-lat),0.,1.);
-  float edge=1.02-uLife*1.02;
-  float veg=smoothstep(edge-.05,edge+.09,suit)*(1.-smoothstep(.72,.86,raw))*smoothstep(0.,.06,uLife);
-  vec3 forest=mix(vec3(.035,.115,.045),vec3(.17,.30,.085),smoothstep(.3,.72,m.g+grain*.07));
-  vec3 petals=mix(vec3(.46,.12,.24),vec3(.95,.52,.60),smoothstep(.3,.78,m.g+grain*.1));
-  float patchy=smoothstep(.34,.62,m.g*.55+suit*.45+snoise(d*7.+uSeed)*.12);
-  vec3 green=mix(forest,petals,uBloom*patchy);
-  green=mix(green,mix(vec3(.018,.075,.105),vec3(.10,.27,.34),smoothstep(.3,.72,m.g+grain*.07)),uLantern*.85);
-  land=mix(land,green,veg*.94);
+  float veg;vec3 green=plants(d,m,raw,sea,grain,veg);
+  land=mix(land,green*(1.+fine*.55*close),veg*.94);
   float cap=max(uPeaks,hand.a)*smoothstep(.66,.78,raw+(m.g-.5)*.16)*smoothstep(32.,8.,uTemp);
   land=mix(land,vec3(.84,.88,.93),cap*.92);
 
   // ---- sea
-  float isSea=sea<0.?0.:smoothstep(-.004,.006,sea-raw);
+  float isSea=sea<0.?0.:smoothstep(mix(-.004,-.0006,close),mix(.006,.0012,close),sea-raw);
   float depth=sea-raw;
   vec3 water=mix(vec3(.055,.34,.40),vec3(.012,.115,.24),smoothstep(0.,.10,depth));
   water=mix(water,vec3(.004,.035,.105),smoothstep(.08,.34,depth));
   water=mix(water,vec3(.05,.24,.20),uLife*.35*smoothstep(.09,0.,depth));
   water=mix(water,mix(vec3(.020,.16,.42),vec3(.003,.018,.12),smoothstep(0.,.20,depth)),uLantern*.8);
   float beach=(1.-isSea)*(sea<0.?0.:smoothstep(.022,.004,raw-sea));
-  land=mix(land,mix(uColor,vec3(.86,.76,.56),.65),beach*.55*(1.-hot));
+  land=mix(land,mix(uColor,vec3(.86,.76,.56),.65)*(1.+fine*.16*close),beach*mix(.55,.86,close)*(1.-hot));
+  if(close>.01&&sea>0.){
+    // Sand is darker where a wave has just been, and light runs in nets over the shallows.
+    float swash=.5+.5*sin(uTime*.55+snoise(d*9.)*3.);
+    land*=1.-.34*close*smoothstep(.0045+.004*swash,.001,raw-sea)*beach;
+    float net=pow(1.-abs(snoise(d*210.+vec3(uTime*.16,0.,uTime*.11))),5.)*smoothstep(.0016,.0005,px);
+    water+=vec3(.10,.26,.24)*net*close*smoothstep(.075,.008,depth);
+    float lace=snoise(d*330.+vec3(0.,uTime*.10,0.))*.5+fine*.6;
+    float foam=smoothstep(.010,.0,abs(depth-.001-.007*swash)-.0022*lace)*.8+.5*smoothstep(.0045,.0008,depth);
+    water=mix(water,vec3(.86,.94,.95),clamp(foam*smoothstep(-.5,.45,lace),0.,1.)*close*.85*(1.-hot));
+  }
   vec3 col=mix(land,water,isSea);
   // Vents glow whatever the weather, but not from under the sea.
   float vent=max(uVents*smoothstep(.30,.85,-m.b)*(1.-hand.g),smoothstep(.30,.85,hand.b))*(1.-isSea);
   lava+=mix(vec3(1.3,.14,.02),vec3(3.6,1.15,.20),vent)*vent*(.78+.22*sin(uTime*.7+m.g*26.));
 
   // ---- ice
-  float line=.88+(uTemp-20.)*.0165;
-  // Ice worlds stay sealed until they pass freezing, then open from the equator.
-  line=mix(line,min(line,-.25+.95*smoothstep(-5.,4.,uTemp)),uIce);
   float moist=max(smoothstep(0.,.18,uWater),uIce);
   float frost=smoothstep(-10.,-75.,uTemp)*.45*(1.-moist)*(1.-.75*uDwarf);
-  float iceN=lat+(m.g-.5)*.34+(raw-.5)*.3*(1.-isSea);
-  float ice=smoothstep(line-.03,line+.07,iceN)*moist;
+  float ice=icing(d,m,raw,isSea);
+  // Close up, snow lies in drifts with an edge to them.
+  ice=mix(ice,smoothstep(.40,.56,ice+fine*.34),close);
   float crack=smoothstep(.022,.0,abs(m.g-.5))+.6*smoothstep(.014,.0,abs(m.a-.52));
   vec3 iceCol=mix(vec3(.23,.46,.60),vec3(.74,.84,.89),smoothstep(.36,.66,h+m.b*.12+grain*.02));
   iceCol=mix(iceCol,iceCol*mix(vec3(1.),uColor,.7)*1.06,uIce);
-  iceCol=mix(iceCol,vec3(.10,.33,.47),crack*.6*mix(1.,.5,1.-isSea));
+  iceCol=mix(iceCol,vec3(.10,.33,.47),crack*.6*mix(1.,.5*(1.-close),1.-isSea));
+  iceCol*=1.+fine*.22*close;
   col=mix(col,iceCol,clamp(ice+frost*smoothstep(.35,.7,m.g),0.,1.));
 
   // ---- clouds and their shadows
@@ -232,16 +264,20 @@ void main(){
   float cover=smoothstep(.08,.5,uAtmos)*smoothstep(.02,.45,uWater);
   float th=mix(.98,.50,cover);
   float drift=uTime*.008;
-  float c1=textureCube(uMap,rotY(d,drift)).a;
+  float c1=0.,cs=0.,cloud=0.,cloudShade=0.;
+  if(uClear<.995){
+  c1=textureCube(uMap,rotY(d,drift)).a;
   float c2=textureCube(uMap,rotY(d,-drift*.6+2.1)).g;
   vec3 dc=rotY(d,drift);
   float wisp=snoise(dc*vec3(13.,19.,13.)+c1*3.)*.055*smoothstep(.05,.012,px)+snoise(dc*vec3(34.,48.,34.)+c1*5.)*.032*smoothstep(.02,.005,px);
-  float cloud=smoothstep(th-.05,th+.36,c1*.86+c2*.17+wisp)*smoothstep(0.,.1,cover);
+  cloud=smoothstep(th-.05,th+.36,c1*.86+c2*.17+wisp)*smoothstep(0.,.1,cover);
   cloud*=.55+.45*smoothstep(.1,.7,cloud);
-  float cs=textureCube(uMap,rotY(normalize(d+LO*.03),drift)).a;
-  float cloudShade=smoothstep(th,th+.34,cs*.86+c2*.17)*cover;
+  cs=textureCube(uMap,rotY(normalize(d+LO*.03),drift)).a;
+  cloudShade=smoothstep(th,th+.34,cs*.86+c2*.17)*cover;
   // Clouds part for someone at work on the land.
   cloud*=1.-.88*uLamp.w;cloudShade*=1.-uLamp.w;
+  cloud*=1.-uClear;cloudShade*=1.-uClear;
+  }
 
   // ---- light
   float nl=dot(n,L);float nlG=dot(N,L);
@@ -250,8 +286,19 @@ void main(){
   float glowDay=smoothstep(-soft,soft*1.6,nlG);
   float shade=ringShadow(L)*moonShadow(vWorld,L);
   vec3 lit=col*(SUN*day*1.85*shade*(1.-.55*cloudShade)+vec3(.010,.014,.024)*(1.+uAtmos)+.10*uLamp.w);
+  // Standing on it, a whole sky lights whatever the star doesn't reach.
+  lit+=col*vec3(.055,.085,.140)*glowDay*close*min(1.,uAtmos*2.2);
   vec3 H=normalize(L+V);
   vec3 nSea=normalize(N+(snoise(d*70.+uTime*.05)*.012)*T);
+  if(close>.01&&isSea>.01){
+    // Ripples, and the sky lying on the water further out.
+    vec3 q=d*170.;float far=smoothstep(.0022,.0006,px);
+    vec2 rip=vec2(snoise(q+vec3(uTime*.35,0.,0.)),snoise(q+vec3(9.,uTime*.31,4.)))*.055
+      +vec2(snoise(q*3.1+vec3(0.,uTime*.7,2.)),snoise(q*3.1+vec3(5.,0.,uTime*.64)))*.05*far;
+    nSea=normalize(N+(T*rip.x+B*rip.y)*close);
+    float skim=pow(1.-max(dot(nSea,V),0.),4.);
+    lit+=(mix(vec3(.05,.12,.30),vec3(.16,.34,.66),smoothstep(-.1,.7,nlG))*skim*.7+col*(rip.x+rip.y)*1.1)*glowDay*isSea*(1.-ice)*close*min(1.,uAtmos*2.2);
+  }
   float spec=pow(max(dot(nSea,H),0.),160.)*.85+pow(max(dot(nSea,H),0.),22.)*.12;
   lit+=SUN*spec*isSea*(1.-ice)*day*shade*(1.-cloud)*(1.-.85*uLamp.w);
   float cl=smoothstep(-soft,.75,nlG+(c1-cs)*.55);
@@ -266,7 +313,7 @@ void main(){
     float clear=1.-.86*cloud;
     float open_=isSea*(1.-ice);
     // Starlight, enough to tell land from water.
-    lit+=(mix(land,vec3(.02,.06,.11),open_)*vec3(.012,.019,.031)+vec3(.0008,.0017,.0036)*(1.+open_))*night*uLife*clear;
+    lit+=(mix(land,vec3(.02,.06,.11),open_)*vec3(.012,.019,.031)+vec3(.0008,.0017,.0036)*(1.+open_))*night*uLife*clear*(1.+4.*close);
     // Waves glimmer where they break.
     lit+=mix(vec3(.02,.30,.34),vec3(.34,.16,.34),uBloom)*open_*smoothstep(.030,.0,depth)*night*uLife*mix(.045,.16,uLantern)*clear;
     if(uTouches>0)lit+=seaGlow(d,px)*open_*night*uLife*clear;
@@ -275,7 +322,8 @@ void main(){
       float frozen=smoothstep(0.,-14.,uTemp);
       float dry=(1.-isSea)*mix((1.-ice)*(1.-cap),1.-smoothstep(.5,.72,abs(d.y)),frozen)*(1.-smoothstep(.80,.9,raw));
       vec3 shine;
-      vec3 lamps=lamplight(d,m,raw-sea,min(px,.02),shine)*dry;
+      // From right beside one, a lamp is only a glow on the ground.
+      vec3 lamps=lamplight(d,m,raw-sea,min(px,.02),shine)*dry*(1.-.86*close);shine*=1.-.6*close;
       // At the very edge a pixel spans too much ground to say which lamps it holds.
       float seen=smoothstep(.03,.16,dot(N,V));
       lamps*=seen; shine*=seen;
@@ -300,7 +348,8 @@ void main(){
   // ---- air
   vec3 air=mix(vec3(.30,.55,1.),vec3(1.,.48,.22),hot);
   air=mix(air,vec3(.62,.86,1.),uIce*.6);air=mix(air,vec3(.78,.60,1.),uBloom*.45);air=mix(air,vec3(.42,.95,.78),uAurora*.45);
-  float fres=pow(1.-clamp(dot(N,V),0.,1.),3.2);
+  // The less air there is in between, the less of it shows.
+  float fres=pow(1.-clamp(dot(N,V),0.,1.),3.2)*smoothstep(0.,1.2,length(EYE-vWorld)/uRadius);
   lit=mix(lit,air*glowDay*1.15,clamp(fres*uAtmos*1.15,0.,.85));
   float dusk=exp(-pow(nlG/.16,2.));
   lit+=vec3(.75,.26,.09)*dusk*uAtmos*.022;
@@ -385,13 +434,24 @@ ${EYE}${ROUNDED}
 void main(){
   vec3 V=normalize(rounded(vWorld-EYE));
   vec3 oc=rounded(-EYE);
-  vec3 off=V*dot(oc,V)-oc;
+  float ahead=dot(oc,V);
+  // Looking up from inside the air, what is thickest is right here, and thins towards the top of the sky.
+  vec3 off=max(ahead,0.)*V-oc;
   float alt=clamp((length(off)/uRadius-1.)/(uShell-1.),0.,1.);
   float a=(exp(-alt*6.5)*.9+exp(-alt*2.2)*.14)*(1.-alt)*(1.-alt);
+  float high=length(oc)/uRadius;
+  a*=.15/(max(-ahead,0.)/(high*uRadius)+.15);
   float nl=dot(normalize(off),normalize(-uCenter));
   float lit=smoothstep(-.55,.75,nl);
   vec3 c=mix(uAir*vec3(1.35,.62,.42),uAir,smoothstep(-.25,.45,nl));
-  gl_FragColor=vec4(c*a*lit*uDensity*.85,1.);
+  // From down on the ground, the sky burns low around a rising star.
+  vec3 L=normalize(-uCenter);
+  float inside=smoothstep(uShell,1.12,high);
+  float low_=dot(normalize(-oc),L);
+  float near_=max(dot(V,L),0.);
+  c*=1.-.45*inside;
+  c+=vec3(1.5,.50,.16)*inside*(pow(near_,5.)*.55+pow(near_,40.)*.9)*exp(-pow((low_-.03)/.22,2.))*smoothstep(-.55,-.1,low_);
+  gl_FragColor=vec4(c*a*mix(lit,max(lit,pow(near_,4.)*smoothstep(-.35,.0,low_)),inside)*uDensity*.85,1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }

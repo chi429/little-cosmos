@@ -2,6 +2,8 @@
 
 Written 23 December 2026. Chapters 0 to 4 are built, and so are moon names, music for each world, much longer orbits, a warm zone that can be moved, land shaped by hand and wallpapers, added afterwards.
 
+What comes next, starting with creatures, is in [stage two](PLAN-2.md).
+
 ## The idea
 
 **Today you make a world and then it stops. From here, a world you bring to life keeps living, and in the end it needs you.**

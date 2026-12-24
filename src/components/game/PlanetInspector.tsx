@@ -1,7 +1,9 @@
-import { ArrowDownToDot, Droplets, Eclipse, Minus, Moon, Orbit, Plus, Ruler, Sprout, Sun, Trash2, Undo2, Wind, ZoomIn } from 'lucide-react';
+import { ArrowDownToDot, Droplets, Eclipse, Footprints, Minus, Moon, Orbit, Plus, Ruler, Sprout, Sun, Trash2, Undo2, Wind, ZoomIn } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { addWaterTo, castShadow, moveWorld, removeWorld, seedLifeOn, sendMoonIn, showNight, thickenAirOn, toggleSizes } from '../../app/actions';
+import { canUseBasket, goDown } from '../../app/wildlife';
 import { useMissionStep } from '../../hooks/useMissionStep';
+import { CREATURES, KINDS } from '../../simulation/creatures';
 import {
   ENVIRONMENT_COPY, LIFE_MIN_C, environmentNote, environmentState, habitabilityScore, habitableZone, surfaceTemperature,
 } from '../../simulation/habitability';
@@ -25,6 +27,7 @@ import { Button, IconButton } from '../ui/Button';
 import { PlanetPortrait } from '../ui/PlanetPortrait';
 import { Slider, trackPosition } from '../ui/Slider';
 import { Toggle } from '../ui/Toggle';
+import { EggTray } from './EggTray';
 import { LandscapeControls } from './LandscapeControls';
 import { MusicControls } from './MusicControls';
 
@@ -167,6 +170,15 @@ export function Conditions({ planet }: { planet: Planet }) {
   );
 }
 
+/** Who lives here, once somebody does. */
+function Residents({ planet: { nests } }: { planet: Planet }) {
+  if (!nests?.length) return null;
+  const home = CREATURES.map((k) => [k, nests.filter((n) => n.kind === k && n.stage !== 'egg').length] as const).filter(([, n]) => n);
+  const eggs = nests.filter((n) => n.stage === 'egg').length;
+  const parts = [...home.map(([k, n]) => (n > 1 ? `${n} ${KINDS[k].family}s` : `a ${KINDS[k].family}`)), ...(eggs ? [eggs > 1 ? `${eggs} eggs` : 'an egg'] : [])];
+  return <p className="mt-1 text-sm text-soft" data-testid="residents">Living here: {parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0]}.</p>;
+}
+
 /** Where a settled world is on its way from dark to fully lit. */
 function lightsNote({ lights, water }: Planet) {
   if (lights >= 1) return 'Lights shine all across its night side.';
@@ -186,6 +198,8 @@ function Terraforming({ planet, guide, aside }: { planet: Planet; guide: boolean
   const night = useUi((s) => s.night && s.view === 'planet');
   const filling = planet.waterTarget > planet.water + 0.005;
   const growing = planet.lifeSeeded && planet.life < 1;
+  const completed = useMissions((s) => s.completed);
+  const animals = useSettings((s) => s.showAnimals);
   if (!hasGround(planet.type)) return null;
   const message = paused && (filling || growing || thickening)
     ? 'Time is paused. Press play to let it unfold.'
@@ -206,11 +220,14 @@ function Terraforming({ planet, guide, aside }: { planet: Planet; guide: boolean
         <Button icon={<Sprout size={17} />} disabled={!life.ok} tone={life.ok ? 'primary' : 'plain'} className="px-2" onClick={() => seedLifeOn(planet.id)}>Seed life</Button>
       </div>
       <p className="mt-2 text-sm text-soft" aria-live="polite">{message}</p>
+      {animals && <Residents planet={planet} />}
+      <Button className="mt-2 w-full" icon={<Footprints size={17} />} onClick={goDown}>Go down</Button>
       {planet.life > 0.1 && (
         <Button tone="quiet" className="mt-1 -ml-3 px-3 text-sm" icon={night ? <Sun size={16} /> : <Moon size={16} />} onClick={() => showNight(planet.id, !night)}>
           {night ? 'See its day side' : 'See its night side'}
         </Button>
       )}
+      {animals && planet.life > 0.1 && canUseBasket(planet, completed) && <EggTray planet={planet} className="mt-3 rounded-xl bg-raised/50 p-2" />}
     </section>
   );
 }

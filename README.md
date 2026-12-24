@@ -13,7 +13,8 @@ A relaxing 3D sandbox where you build a miniature solar system and bring its wor
   Then comes *The Ring Maker*: pull Oona's moons in until they break, and give her rings in their colours. Finishing unlocks the Pearl giant.
   Next comes *Ocean of Life*: raise Naia's sea until only islands are left, bring it to life, and wait for the first light. Finishing unlocks the Lantern world. Then *A World with Two Moons*: give Mira a second moon, line both up with the star, and photograph two shadows at once. Finishing gives you comets to flick across the sky.
   Then *A Stable Solar System*: bring Pip, Lyra and Bo into time with each other, and watch the light between them draw two hearts. Finishing unlocks the Crystal world.
-  Last comes *The Red Giant*: let your star grow old, carry your living worlds after its warm zone as it swells, watch its outer layers roll past as a glowing cloud, then bring everyone home to the little white star that is left. Finishing lets you choose the colours of your night sky.
+  Next comes *The Red Giant*: let your star grow old, carry your living worlds after its warm zone as it swells, watch its outer layers roll past as a glowing cloud, then bring everyone home to the little white star that is left. Finishing lets you choose the colours of your night sky.
+  Last comes *First Footprints*: find Tansy, a green and silent world, go down to it, warm its egg, and follow whoever hatches home to its herd. Finishing gives you the egg basket.
 - **Free Play** has no goals. Keep up to thirty worlds, from 0.4 AU out to 100,000, where a star's pull gives out, and change anything about them.
 - **Thirteen kinds of world**: rocky worlds, ocean worlds, ice worlds, dwarf planets, gas giants, ice giants, hot Jupiters and Super Saturns, plus Bloom worlds, Aurora worlds, Pearl giants, Lantern worlds and Crystal worlds to unlock.
 - **Eight kinds of star**: yellow, orange and white stars, red dwarfs, blue giants, red giants, white dwarfs and pulsars, each in its real range of sizes. A brighter star pushes the warm zone outwards.
@@ -26,6 +27,9 @@ A relaxing 3D sandbox where you build a miniature solar system and bring its wor
 - **Moons**: give a world up to ten, then pick a name, size and colour for each. Up close, the names follow the moons round.
 - **Rings from moons**: drag a moon inside the glowing line and it breaks up. The pieces wind into a band of rings in that moon's colour, and the rings remember its name.
 - **Night lights**: once life has settled everywhere, lanterns come on along a dark coast, then spread inland and join up. If the climate turns bad they go out again.
+- **Animals**: once a world is alive all over, eggs appear along its shore. Tap one and it rocks; tap again and it hatches at sunrise. Herds live on the land, whales in the sea and flocks in the sky, in their own world's colours. Nobody ever dies: if it gets too hot or cold they curl up in their eggs and sleep until it is mild.
+- **Go down**: stand on a living world, walk right round it, and watch the other worlds rise over the horizon. Tap anyone and they look up, hop and call, on their world's own instrument.
+- **The egg basket**: after First Footprints, put eggs on any living world you like.
 - **Visitors**: every few minutes a comet, a shower of shooting stars or a world with no star passes through. Bells and a glint say where to look, and all of them come back.
 - **Music of the orbits**: turn it on and every world plays as it goes round, quick and high close in, slow and deep far out. It all shares one scale, so nothing sounds wrong.
 - **Your own music**: give any world one of six instruments and draw its eight-note tune with a finger. Close worlds still play high and quick, distant ones deep and slow.
@@ -46,10 +50,12 @@ A relaxing 3D sandbox where you build a miniature solar system and bring its wor
 | Move the warm zone | Show it with the sun button, then drag its handle | The same, with one finger |
 | Move a moon | Visit its world, then drag the moon | The same, with one finger |
 | Draw on a night sea | Move the mouse over the dark water | Drag a finger across it |
+| Walk about on a world | Go down, then drag, or use the arrow keys | Go down, then drag with one finger |
+| Meet an animal | Click it | Tap it |
 | Ring a Crystal world | Click or drag across it | Tap it, or drag a finger across |
 | Resize the inspector | – | Drag its handle: peek, half, full |
 
-Shortcuts: `Space` pauses, `O` shows orbits, `H` shows the habitable zone, `S` compares real sizes, `M` plays the music, `C` takes out the camera, `R` resets the view.
+Shortcuts: `Space` pauses, `O` shows orbits, `H` shows the habitable zone, `S` compares real sizes, `M` plays the music, `C` takes out the camera, `G` goes down to a world and up again, `R` resets the view.
 
 ### How a world comes alive
 
@@ -58,6 +64,7 @@ Shortcuts: `Space` pauses, `O` shows orbits, `H` shows the habitable zone, `S` c
 3. **Air** holds in warmth. Thickening it can thaw a world just past the warm zone.
 4. **Life** spreads from the shores while conditions hold, and fades if they don't.
 5. **Lights** follow once life has settled everywhere, as long as some land stays above the sea.
+6. **Animals** come after the lights. Their eggs need 10°C to hatch.
 
 Orbits are guided ellipses that follow Kepler's third law. Worlds don't pull on each other. Distances from the star are to scale with each other, all the way out to 100,000 AU; only orbits closer than about 1 AU are nudged outwards, to clear the star. Beside those distances, worlds are drawn thousands of times too big and the star dozens of times, or there would be nothing to see. Sizes are shown in real kilometres, but giants and stars in orbit are usually drawn smaller than life; the size comparison draws everything to one scale. In orbit at real sizes, worlds and the star are to scale with each other but still far too big for the distances between them, and the largest stars are cut down to fit; the banner says by how much. Temperature and habitability are simplified game rules, not scientific predictions.
 
@@ -66,6 +73,10 @@ Orbits are guided ellipses that follow Kepler's third law. Worlds don't pull on 
 ![An Aurora world](docs/screenshots/desktop-aurora.jpg)
 ![A moon breaking up into rings](docs/screenshots/desktop-rings.jpg)
 ![Lights along the coast at night, and a glowing sea](docs/screenshots/desktop-night.jpg)
+![An egg about to hatch at sunrise](docs/screenshots/desktop-hatching.jpg)
+![A herd, awake and at home on Tansy](docs/screenshots/desktop-herd.jpg)
+![A moon rising over a meadow](docs/screenshots/desktop-moonrise.jpg)
+![A flock over a Bloom world](docs/screenshots/desktop-flock.jpg)
 ![Little Cosmos on a phone](docs/screenshots/phone.jpg)
 
 ## Saving
@@ -93,6 +104,7 @@ npm run test:e2e   # full play-through in Chrome (must be installed)
 ```
 src/
   simulation/   Orbits, climate, terraforming. No React, no Three.js.
+  creatures/    The animals: their bodies, fur, colours and movement
   missions/     Mission engine and definitions
   store/        Zustand stores: universe, missions, interface, settings
   persistence/  Versioned save schema and swappable storage adapter

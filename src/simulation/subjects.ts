@@ -1,6 +1,6 @@
 /** What a picture is of. The album keeps an empty frame for each kind until there is one to put in it. */
 export type Subject =
-  | 'two-shadows' | 'comet' | 'shooting-stars' | 'lost-world' | 'night-lights' | 'rings' | 'living' | 'star'
+  | 'two-shadows' | 'comet' | 'shooting-stars' | 'lost-world' | 'night-lights' | 'rings' | 'living' | 'star' | 'animals'
   | 'world' | 'sizes' | 'system';
 
 export interface Frame {
@@ -13,6 +13,7 @@ export interface Frame {
 /** The frames in the album, in the order they hang. The other kinds of picture have no frame of their own. */
 export const FRAMES: readonly Frame[] = [
   { subject: 'living', title: 'A living world', hint: 'Somewhere green, by daylight.' },
+  { subject: 'animals', title: 'Somebody who lives there', hint: 'Go down somewhere green and look around.' },
   { subject: 'star', title: 'The star, up close', hint: 'Tap the brightest thing there is.' },
   { subject: 'rings', title: 'A world with rings', hint: 'Some are born with them. Some are made.' },
   { subject: 'comet', title: 'A comet', hint: 'It has two tails, and comes by every so often.' },
@@ -31,6 +32,8 @@ export interface Scene {
   view: 'system' | 'planet' | 'star' | 'sizes' | 'visitor';
   universe: string;
   planet: { name: string; rings: boolean; life: number; lit: boolean } | null;
+  /** What whoever is in front of the camera belongs to, down on a world: a herd, a pod or a flock. */
+  family?: string | null;
   dark: boolean;
   shadows: number;
   /** What is passing through, if it can be seen. */
@@ -47,6 +50,7 @@ export function subjectOf(s: Scene): { subject: Subject; title: string } {
   if (s.visitor === 'lost-world') return { subject: 'lost-world', title: 'A world without a star' };
   if (s.visitor === 'meteors' && p) return { subject: 'shooting-stars', title: `Shooting stars over ${p.name}` };
   if (s.thrown) return { subject: 'comet', title: 'A comet of my own' };
+  if (p && s.family) return { subject: 'animals', title: `A ${s.family} on ${p.name}` };
   if (p && s.dark && p.lit) return { subject: 'night-lights', title: `Lights on ${p.name}` };
   if (p?.rings) return { subject: 'rings', title: `The rings of ${p.name}` };
   if (p && !s.dark && p.life >= 0.4) return { subject: 'living', title: `Life on ${p.name}` };

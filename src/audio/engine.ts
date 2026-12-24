@@ -4,7 +4,7 @@
  */
 import { hertz } from '../simulation/music';
 import { useSettings } from '../store/settingsStore';
-import type { SculptTool } from '../types/planet';
+import type { Creature, SculptTool } from '../types/planet';
 import { pluck, type Instrument } from './voices';
 
 class SoundEngine {
@@ -146,7 +146,7 @@ class SoundEngine {
   }
 
   /** A note from a world: a step of the scale they share, how loud, and how far to the left (-1) or right (1). */
-  play(instrument: Instrument, step: number, level: number, pan = 0, always = false) {
+  play(instrument: Instrument, step: number, level: number, pan = 0, always = false, delay = 0) {
     const { ctx, band } = this;
     if (!ctx || !band || ctx.state !== 'running' || !useSettings.getState().soundOn || level < 0.004 || this.playing > 48) return;
     // One recording serves the notes around it, a little faster or slower.
@@ -175,7 +175,7 @@ class SoundEngine {
     if (always) out.connect(this.wet);
     this.playing++;
     source.onended = () => { this.playing--; source.disconnect(); gain.disconnect(); out.disconnect(); };
-    source.start();
+    source.start(ctx.currentTime + delay);
   }
 
   /** Two worlds falling into step: one note, and the same note an octave up. */
@@ -396,6 +396,36 @@ class SoundEngine {
     }[tool] as [number, number, number, number, number];
     this.rush(from, to, seconds, level);
     this.tone(note * (1 + Math.floor(Math.random() * 3) * 0.125), 0, seconds * 1.6, tool === 'smooth' ? 0.02 : 0.06, 'triangle');
+  }
+
+  /** Somebody calling, on their own world's instrument. Little ones are an octave and a bit higher. */
+  call(instrument: Instrument, kind: Creature, home: number, young: boolean, level: number, pan = 0, delay = 0) {
+    const up = home + (young ? 7 : 0);
+    const [steps, apart] = { grazer: [[2, 5, 4], 0.17], whale: [[-6, -3, -4, -1], 0.42], flyer: [[9, 11, 9, 12], 0.085] }[kind] as [number[], number];
+    steps.forEach((step, i) => this.play(instrument, Math.max(0, up + step), level * (i ? 0.8 : 1), pan, true, delay + i * apart));
+    // Whales sing under the water as well as over it.
+    if (kind === 'whale') [0, 2].forEach((i) => this.tone(hertz(Math.max(0, up - 8 + i)), delay + i * 0.5, 3.2, level * 0.3, 'triangle'));
+  }
+  /** Knuckles on a shell, and something inside knocking back. */
+  knock(level = 1) {
+    this.rush(1500, 500, 0.06, 0.12 * level);
+    this.tone(392, 0, 0.16, 0.09 * level, 'triangle');
+    [0.3, 0.44].forEach((at) => { this.tone(587.3, at, 0.12, 0.045 * level, 'triangle'); this.rush(2400, 1200, 0.03, 0.05 * level, at); });
+  }
+  /** A shell giving way bit by bit, and light coming out. */
+  hatch() {
+    [0, 0.22, 0.38, 0.72, 0.86, 1.02, 1.12].forEach((at, i) => { this.rush(3600 - i * 160, 900, 0.045, 0.1 + i * 0.014, at); this.tone(740 + (i % 3) * 90, at, 0.07, 0.03, 'triangle'); });
+    [10, 12, 14, 15, 17, 20].forEach((step, i) => this.tone(hertz(step), 1.2 + i * 0.09, 2.8, 0.06 - i * 0.005));
+  }
+  /** Dawn: a slow chord that opens as the light comes up. */
+  dawn() {
+    [0, 3, 5, 7].forEach((step, i) => this.tone(hertz(step), 0.6 + i * 1.3, 8.5, 0.075, 'triangle'));
+    [10, 12, 14, 15].forEach((step, i) => this.tone(hertz(step), 4.2 + i * 1.05, 5.5, 0.032));
+  }
+  /** Somebody large leaving the water, or coming back to it. */
+  splash(level: number, leaving: boolean) {
+    this.rush(leaving ? 500 : 900, leaving ? 1500 : 220, leaving ? 0.9 : 1.6, 0.16 * level);
+    if (!leaving) this.tone(82.4, 0, 0.7, 0.14 * level, 'triangle');
   }
 
   select() {
