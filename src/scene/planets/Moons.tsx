@@ -72,6 +72,7 @@ export function Moons() {
     // The line-up compares worlds, so their moons slip away until it is over.
     const shown = 1 - runtime.gathered;
     let loudest = 0;
+    const from = camera.position;
     for (const p of useUniverse.getState().planets) {
       const b = runtime.bodies.get(p.id);
       if (!b) continue;
@@ -96,12 +97,12 @@ export function Moons() {
           pull * x * z, pull * y * z, w + pull * z * z, 0,
           0, 0, 0, 1,
         );
-        m.makeRotationFromQuaternion(q.setFromEuler(e)).multiply(s).setPosition(v.x + b.x, v.y + b.y, v.z + b.z);
-        const across = (w + pull) / (perPixel * v.setFromMatrixPosition(m).distanceTo(camera.position));
+        m.makeRotationFromQuaternion(q.setFromEuler(e)).multiply(s).setPosition(v.x + (b.x - from.x), v.y + (b.y - from.y), v.z + (b.z - from.z));
+        const across = (w + pull) / (perPixel * v.setFromMatrixPosition(m).length());
         const crowd = ballFor(across, true) === sphereLow ? nearby : distant;
         const n = crowd.n++;
         crowd.mesh.setMatrixAt(n, m);
-        crowd.parents.setXYZW(n, b.x, b.y, b.z, b.radius);
+        crowd.parents.setXYZW(n, b.x - from.x, b.y - from.y, b.z - from.z, b.radius);
         t.set(moonLook(p, i).color);
         crowd.tints.setXYZ(n, t.r, t.g, t.b);
         crowd.strains.setX(n, strain);
@@ -113,6 +114,7 @@ export function Moons() {
     }
     for (const { mesh, n, parents, tints, strains } of [nearby, distant]) {
       mesh.count = n;
+      mesh.position.copy(from);
       mesh.instanceMatrix.needsUpdate = true;
       parents.needsUpdate = true;
       tints.needsUpdate = true;

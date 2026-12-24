@@ -10,7 +10,7 @@ import {
   restyleMoon, sceneRadius, tiltDegrees,
 } from '../../simulation/planetFactory';
 import { partnerWanted } from '../../missions/catalog';
-import { farNote } from '../../simulation/farAway';
+import { distanceNote } from '../../simulation/farAway';
 import { partnerOf } from '../../simulation/harmony';
 import { moonMotion } from '../../simulation/moons';
 import { madeFrom, ringBands, ringEdges } from '../../simulation/rings';
@@ -65,7 +65,7 @@ function useOrbitTuning() {
       clearTimeout(timer.current);
       const ui = useUi.getState();
       if (!ui.tuningOrbit) ui.setTuningOrbit(true);
-      if (ui.view !== 'system') ui.setView('system'); // step back to see the whole orbit
+      if (ui.view !== 'system' || ui.scope !== 'chosen') ui.setView('system', 'chosen'); // step back to see the whole orbit
       timer.current = setTimeout(() => useUi.getState().setTuningOrbit(false), 4000);
     },
     end: () => {
@@ -398,13 +398,10 @@ export function DeleteButton({ id, name, label, onDelete }: { id: string; name: 
   );
 }
 
-/** Says which world this one keeps time with, for anyone listening. */
-/** Puts a very long distance into words. */
-export function FarNote({ distance }: { distance: number }) {
-  const note = farNote(distance);
-  return note && <p className="settle text-sm text-soft" data-testid="far-note">{note}</p>;
-}
+/** Puts a distance into words. */
+export const DistanceNote = ({ distance }: { distance: number }) => <p className="-mt-2 mb-2 text-sm text-soft" data-testid="distance-note">{distanceNote(distance)}</p>;
 
+/** Says which world this one keeps time with, for anyone listening. */
 function InStep({ planet, guided }: { planet: Planet; guided: boolean }) {
   const planets = useUniverse((s) => s.planets);
   const music = useSettings((s) => s.music);
@@ -463,7 +460,7 @@ export function PlanetControls({ planet }: { planet: Planet }) {
             onChange={(distance, dragged) => moveWorld(planet.id, distance, dragged, near)} onAdjustStart={tuning.start} onAdjustEnd={tuning.end}
           />
           <InStep planet={planet} guided={guided === 'distance'} />
-          <FarNote distance={planet.distance} />
+          <DistanceNote distance={planet.distance} />
           <Slider
             label="Eccentricity" value={planet.eccentricity} range={LIMITS.eccentricity}
             display={planet.eccentricity < 0.02 ? 'Circular' : planet.eccentricity.toFixed(2)}

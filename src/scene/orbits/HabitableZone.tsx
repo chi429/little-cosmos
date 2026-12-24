@@ -13,9 +13,7 @@ import { useUi } from '../../store/uiStore';
 import { currentWarmth, useUniverse, zoneOf } from '../../store/universeStore';
 import { damp } from '../../utils/math';
 import { sharedUniforms } from '../shared';
-
-/** Reaches past the furthest orbit, as a bright star's warm zone can be a long way out. */
-const disc = new THREE.RingGeometry(3, 340, 180, 1);
+import { ribbon } from './Orbit';
 
 interface Band { range: readonly [number, number]; shown: boolean }
 
@@ -44,11 +42,11 @@ function OrbitBand({ read, goal }: { read: () => Band | null; goal?: boolean }) 
       u.uOuter!.value = damp(u.uOuter!.value, auToScene(band.range[1], room), pace, dt);
     }
     // Guides are for playing with, not for the album.
-    const shown = !!band?.shown && !useUi.getState().photo;
+    const shown = !!band?.shown && !useUi.getState().photo && !runtime.gathered;
     u.uOpacity!.value = damp(u.uOpacity!.value, shown ? 1 : 0, 5, dt);
     if (mesh.current) mesh.current.visible = u.uOpacity!.value > 0.01;
   });
-  return <mesh ref={mesh} geometry={disc} material={material} rotation-x={-Math.PI / 2} position-y={goal ? -0.01 : -0.02} raycast={() => null} />;
+  return <mesh ref={mesh} geometry={ribbon} material={material} frustumCulled={false} position-y={goal ? -0.01 : -0.02} raycast={() => null} />;
 }
 
 const readZone = (): Band => {

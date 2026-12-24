@@ -1,16 +1,17 @@
-import { farNote, lightTime } from '../../src/simulation/farAway';
+import { distanceNote, lightTime } from '../../src/simulation/farAway';
 import { describe, expect, it } from 'vitest';
 import {
   environmentState, habitabilityScore, habitableZone, isTemperate, surfaceTemperature,
 } from '../../src/simulation/habitability';
 import {
-  advancePhase, auToScene, sceneToAu, orbitOrientation, orbitalPeriod, pointOnOrbit, solveKepler,
+  advancePhase, auToScene, closestOnOrbit, sceneToAu, orbitOrientation, orbitalPeriod, pointOnOrbit, solveKepler,
 } from '../../src/simulation/orbitalPhysics';
 import {
   DISTANCE_SCALE, NEAR_SCALE, LAND_INFO, LIMITS, MAX_MOONS, MOON_SCALE, SIZE_SCALE, axialTilt, missionScale, compareSize, familiarSizes, radiusKm, sceneRadius, convertPlanet, createNova, createPlanet, findOpenDistance, findOpenPhase,
   initialPlanets, moonLook, moonPosition, restyleMoon, tiltDegrees,
 } from '../../src/simulation/planetFactory';
 import { MAX_BELTS, beltEdges, clearing, createBelt } from '../../src/simulation/belts';
+import { fullReach, innerReach, isWide } from '../../src/simulation/reach';
 import { SimulationRuntime } from '../../src/simulation/runtime';
 import { canAddWater, canSeedLife, seedLife, stepEnvironment, addWater } from '../../src/simulation/terraforming';
 import type { AsteroidBelt, LandKind, Planet } from '../../src/types/planet';
@@ -232,17 +233,55 @@ describe('tilt', () => {
 });
 
 describe('a wider system', () => {
-  it('keeps the familiar orbits where they were and draws the far ones in', () => {
-    expect(auToScene(1)).toBeCloseTo(11.1);
-    expect(auToScene(4.6)).toBeCloseTo(33.06);
+  it('is drawn to scale, all the way out', () => {
+    // Twice as far away is drawn twice as far away.
+    for (let d = 2; d <= LIMITS.distance[1] / 2; d *= 1.7) expect(auToScene(d * 2) / auToScene(d) / 2).toBeCloseTo(1, 1.7);
+    // Our own planets, compared with Earth. Mercury and Venus are nudged out to clear the star.
+    for (const [au, off] of [[0.72, 0.09], [1.52, 0.05], [5.2, 0.06], [9.58, 0.06], [30.1, 0.06]] as const)
+      expect(Math.abs(auToScene(au) / auToScene(1) / au - 1)).toBeLessThan(off);
     let last = 0;
     for (let d = 0.4; d <= LIMITS.distance[1]; d *= 1.01) {
       expect(auToScene(d)).toBeGreaterThan(last);
       last = auToScene(d);
     }
-    expect(auToScene(30)).toBeLessThan(70);
-    expect(auToScene(250)).toBeLessThan(95);
-    expect(auToScene(LIMITS.distance[1])).toBeLessThan(170);
+  });
+  it('keeps worlds as large as Earth and Venus from touching as they pass', () => {
+    expect(auToScene(1) - auToScene(0.72)).toBeGreaterThan(1 + 0.95);
+  });
+  it('can show the crowd near the star without the worlds far beyond it', () => {
+    const at = (distance: number) => createPlanet('rocky', { distance, eccentricity: 0 });
+    const inner = [0.39, 0.72, 1, 1.52].map(at);
+    const ours = [...inner, ...[5.2, 9.58, 19.2, 30.1].map(at)];
+    const near = innerReach(ours, DEFAULT_STAR, false);
+    expect(near).toBeGreaterThan(auToScene(1.52));
+    expect(near).toBeLessThan(auToScene(5.2));
+    expect(isWide(fullReach(ours, [], DEFAULT_STAR, false), near)).toBe(true);
+    // One world nearly out of the star's reach doesn't change that.
+    expect(innerReach([...ours, at(100_000)], DEFAULT_STAR, false)).toBeLessThan(auToScene(31));
+    // Nor does having thirty of them, with no gap anywhere.
+    const many = Array.from({ length: 30 }, (_, i) => at(0.42 * 1.17 ** i));
+    expect(isWide(fullReach(many, [], DEFAULT_STAR, false), innerReach(many, DEFAULT_STAR, false))).toBe(true);
+    // There is nothing to choose between in a small system, or an empty one.
+    expect(isWide(fullReach(initialPlanets(), [], DEFAULT_STAR, false), innerReach(initialPlanets(), DEFAULT_STAR, false))).toBe(false);
+    expect(isWide(fullReach([], [], DEFAULT_STAR, false), innerReach([], DEFAULT_STAR, false))).toBe(false);
+  });
+  it('knows which part of an orbit is closest', () => {
+    for (const e of [0, 0.3, 0.6])
+      for (let E = -3; E < 3; E += 0.5) {
+        const on = pointOnOrbit(270, e, 1.1, E);
+        const near = closestOnOrbit(270, e, 1.1, on);
+        expect(Math.hypot(near.x - on.x, near.z - on.z)).toBeLessThan(1e-9);
+        expect(near.anomaly).toBeCloseTo(E, 9);
+      }
+  });
+  it('gives giants and dwarfs homes about as far out as the real ones', () => {
+    expect(['gas', 'super-saturn', 'ice-giant', 'dwarf'].map((t) => distanceNote(findOpenDistance(t as Planet['type'], [])))).toEqual(
+      ['Jupiter', 'Saturn', 'Uranus', 'Pluto'].map((name) => `Where ${name} is in our solar system.`),
+    );
+    // A second one keeps well clear of the first.
+    const first = createPlanet('gas');
+    const second = findOpenDistance('gas', [first]);
+    expect(Math.max(second / 5.2, 5.2 / second)).toBeGreaterThan(1.2);
   });
   it('can tell how far out any place in the scene is', () => {
     for (const room of [0, 12])
@@ -250,10 +289,13 @@ describe('a wider system', () => {
     expect(sceneToAu(0)).toBe(0); // inside the star
   });
   it('puts the furthest distances into words', () => {
-    expect([30, 199].map(farNote)).toEqual([null, null]);
-    expect(farNote(250)).toBe('Further than any spacecraft has been. Starlight takes 35 hours to get here.');
-    expect(farNote(5000)).toBe('Out where comets sleep. Starlight takes 29 days to get here.');
-    expect(farNote(LIMITS.distance[1])).toMatch(/^The edge of the star’s pull\..* 1\.6 years to get here\.$/);
+    expect([0.4, 1, 2.77, 5.2, 30, 45, 120].map(distanceNote)).toEqual([
+      'Where Mercury is in our solar system.', 'Where Earth is in our solar system.', 'Between Mars and Jupiter in our solar system.',
+      'Where Jupiter is in our solar system.', 'Where Neptune is in our solar system.', 'Further out than Pluto.', '3 times as far out as Pluto.',
+    ]);
+    expect(distanceNote(250)).toBe('Further than any spacecraft has been. Starlight takes 35 hours to get here.');
+    expect(distanceNote(5000)).toBe('Out where comets sleep. Starlight takes 29 days to get here.');
+    expect(distanceNote(LIMITS.distance[1])).toMatch(/^The edge of the star’s pull\..* 1\.6 years to get here\.$/);
     expect([20_000, 63_241].map(lightTime)).toEqual(['4 months', 'a year']);
   });
   it('gives missions far from a hot star a slider with room for a finger', () => {

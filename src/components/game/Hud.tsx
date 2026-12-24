@@ -15,6 +15,7 @@ import { BeltControls, BeltGlyph, BeltHeading, beltSpan } from './BeltInspector'
 import { MissionPanel, MissionStrip } from './MissionPanel';
 import { InspectorPortrait, PlanetControls, PlanetHeading } from './PlanetInspector';
 import { PlanetNavigator } from './PlanetNavigator';
+import { ScopeSwitch, useWideSystem } from './ScopeSwitch';
 import { SimulationControls } from './SimulationControls';
 import { SizesBanner } from './SizesBanner';
 import { CometBanner, VisitorBanner } from './Visitors';
@@ -77,7 +78,8 @@ function DesktopHud() {
   const mission = useUniverse((s) => s.mode === 'discovery') && !Banner;
   // On a tablet the panel leaves too little room for both bars at full size.
   const tight = useNarrow(960, inspected ? 412 : 40);
-  useInsets(Banner ? 154 : 70, inspected ? 372 : 0, 96, mission ? 200 : 0);
+  const wide = useWideSystem();
+  useInsets(Banner ? 154 : 70, inspected ? 372 : 0, wide ? 148 : 96, mission ? 200 : 0);
   return (
     <>
       <TopBar />
@@ -97,6 +99,7 @@ function DesktopHud() {
           <div className="scroll-quiet min-h-0 flex-1 overflow-y-auto px-5 pt-3 pb-5">{inspected.controls}</div>
         </aside>
       )}
+      {wide && <ScopeSwitch className="absolute bottom-26 left-5" />}
       <div className={`absolute bottom-5 left-5 flex items-end gap-3 ${inspected ? 'right-[392px]' : 'right-5'}`}>
         <div className="panel pointer-events-auto shrink-0"><SimulationControls compact={tight} camera /></div>
         <div className="panel pointer-events-auto min-w-0 overflow-hidden"><PlanetNavigator compact={tight} /></div>
@@ -136,7 +139,8 @@ function PortraitHud() {
   const Banner = banner === SizesBanner && close && !docked ? null : banner;
   const mission = useUniverse((s) => s.mode === 'discovery') && !Banner;
   // A fully open sheet frames the scene as if it were half open.
-  useInsets((mission ? 140 : 60) + (Banner === SizesBanner ? 118 : Banner ? 76 : 0), 0, docked ? sheetPx + 150 : sheetHeight('half', viewport), 0);
+  const wide = useWideSystem();
+  useInsets((mission ? 140 : 60) + (Banner === SizesBanner ? 118 : Banner ? 76 : 0), 0, docked ? sheetPx + (wide ? 208 : 150) : sheetHeight('half', viewport), 0);
   return (
     <>
       <div className="pointer-events-none absolute inset-x-0 top-0 z-20 mx-auto flex max-w-[560px] flex-col gap-2 pt-[max(10px,env(safe-area-inset-top))] pr-[max(12px,env(safe-area-inset-right))] pl-[max(12px,env(safe-area-inset-left))] [&>*]:pointer-events-auto">
@@ -148,6 +152,7 @@ function PortraitHud() {
         className={`pointer-events-none absolute inset-x-0 mx-auto flex max-w-[560px] flex-col items-center gap-2 px-3 transition-opacity duration-200 ${docked ? '' : 'invisible opacity-0'}`}
         style={{ bottom: `calc(${sheetPx + 10}px + ${inspected ? '0px' : 'env(safe-area-inset-bottom)'})` }}
       >
+        {wide && <ScopeSwitch />}
         <div className="panel pointer-events-auto"><SimulationControls compact /></div>
         <div className="panel pointer-events-auto max-w-full overflow-hidden"><PlanetNavigator compact /></div>
       </div>
@@ -161,6 +166,7 @@ function LandscapeHud() {
   const inspected = useInspected();
   const Banner = useBanner();
   const mission = useUniverse((s) => s.mode === 'discovery') && !Banner;
+  const wide = useWideSystem();
   useInsets(Banner ? 70 : 50, inspected ? 300 : 0, Banner ? 104 : 70, 0);
   return (
     <>
@@ -169,6 +175,7 @@ function LandscapeHud() {
         {Banner && <Banner className="ml-auto max-w-md flex-1" />}
         {mission && <div className="ml-auto max-w-sm min-w-0 flex-1"><MissionStrip /></div>}
       </div>
+      {wide && <ScopeSwitch className="absolute bottom-[calc(max(8px,env(safe-area-inset-bottom))+84px)] left-[max(12px,env(safe-area-inset-left))]" />}
       <div className={`absolute bottom-[max(8px,env(safe-area-inset-bottom))] left-[max(12px,env(safe-area-inset-left))] flex items-end gap-2 ${inspected ? 'right-[312px]' : 'right-3'}`}>
         <div className="panel pointer-events-auto shrink-0"><SimulationControls compact /></div>
         <div className="panel pointer-events-auto min-w-0 overflow-hidden"><PlanetNavigator compact /></div>

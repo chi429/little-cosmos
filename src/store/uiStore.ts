@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { Visitor } from '../simulation/visitors';
 import type { SculptTool } from '../types/planet';
+import type { Scope } from '../simulation/reach';
 import type { WallpaperShape } from '../simulation/wallpaper';
 
 export type Dialog =
@@ -30,6 +31,8 @@ interface UiState {
   dialog: Dialog;
   sheet: SheetState;
   view: CameraView;
+  /** How much of a wide system the overview takes in. */
+  scope: Scope;
   /** The close-up shows the world's dark side. */
   night: boolean;
   /** Bumped to replay a camera move even if the view is unchanged. */
@@ -71,7 +74,7 @@ interface UiState {
   open: (dialog: Dialog) => void;
   close: () => void;
   setSheet: (sheet: SheetState) => void;
-  setView: (view: CameraView) => void;
+  setView: (view: CameraView, scope?: Scope) => void;
   /** Turns the close-up to the dark side, or back to the sunlit one. */
   setNight: (on: boolean) => void;
   setRealSizes: (on: boolean) => void;
@@ -105,6 +108,7 @@ export const useUi = create<UiState>()((set) => ({
   dialog: 'intro',
   sheet: 'half',
   view: 'system',
+  scope: 'all',
   night: false,
   viewNonce: 0,
   realSizes: false,
@@ -129,7 +133,7 @@ export const useUi = create<UiState>()((set) => ({
   open: (dialog) => set({ dialog }),
   close: () => set({ dialog: null }),
   setSheet: (sheet) => set({ sheet }),
-  setView: (view) => set((s) => ({ view, night: false, throwing: false, sculpting: false, viewNonce: s.viewNonce + 1 })),
+  setView: (view, scope = 'all') => set((s) => ({ view, scope, night: false, throwing: false, sculpting: false, viewNonce: s.viewNonce + 1 })),
   setNight: (night) => set((s) => ({ view: 'planet', night, throwing: false, sculpting: false, viewNonce: s.viewNonce + 1 })),
   setRealSizes: (realSizes) => set({ realSizes }),
   setTuningOrbit: (tuningOrbit) => set({ tuningOrbit }),

@@ -2,9 +2,9 @@ import type { LandKind, Landscape, MoonLook, Planet, PlanetType } from '../types
 import { alongLog, clamp, logScale, seeded, uid, type Scale } from '../utils/math';
 import { auToScene, orbitOrientation, pointOnOrbit, solveKepler } from './orbitalPhysics';
 
-export const MAX_PLANETS = 12;
+export const MAX_PLANETS = 30;
 /** Missions may bring a few more than a player can add, so nobody has to delete a world to play one. */
-export const MAX_WORLDS = 15;
+export const MAX_WORLDS = 33;
 export const MAX_MOONS = 10;
 
 export const LIMITS = {
@@ -198,6 +198,7 @@ const TYPE_DEFAULTS: Record<PlanetType, Partial<Planet>> = {
   },
 };
 
+/** Where each type arrives. Giants and dwarfs start about as far out as the real ones they are like. */
 const TYPE_DISTANCE: Record<PlanetType, number> = {
   // Close enough in to play often.
   crystal: 0.68,
@@ -206,13 +207,13 @@ const TYPE_DISTANCE: Record<PlanetType, number> = {
   bloom: 1.2,
   lantern: 1.2,
   aurora: 1.55,
-  gas: 2.7,
+  gas: 5.2, // Jupiter
   ice: 3.8,
   'hot-jupiter': 0.45,
-  'ice-giant': 3.1,
-  'super-saturn': 4.4,
-  pearl: 3.3,
-  dwarf: 4.5,
+  'super-saturn': 9.6, // Saturn
+  pearl: 13,
+  'ice-giant': 19.2, // Uranus
+  dwarf: 39.5, // Pluto
 };
 
 /** Types that only make sense in one part of the system. */
@@ -327,6 +328,8 @@ export function axialTilt(p: Pick<Planet, 'type' | 'seed' | 'tilt'>): { lean: nu
 const NAMES = [
   'Orrin', 'Vela', 'Tamsin', 'Pell', 'Isolde', 'Bracken', 'Juno', 'Calla', 'Wren', 'Osk',
   'Marlo', 'Sable', 'Fenn', 'Ilya', 'Thistle', 'Roe', 'Quill', 'Ansel', 'Dove', 'Hale',
+  'Tarn', 'Isla', 'Rune', 'Clover', 'Umber', 'Sorrel', 'Fable', 'Linden', 'Zephyr', 'Opal',
+  'Rook', 'Willa', 'Cobalt', 'Hazel', 'Echo',
 ];
 
 export function suggestName(existing: readonly Planet[]): string {
@@ -343,17 +346,21 @@ const underStar = (au: number, warmth: number) =>
 export function findOpenDistance(type: PlanetType, existing: readonly Planet[], warmth = 1): number {
   // Worked out as if the star were yellow, so every type lands in the climate that suits it.
   const home = TYPE_DISTANCE[type];
-  const gap = (d: number) => Math.min(9, ...existing.map((p) => Math.abs(p.distance / warmth - d)));
+  // Real orbits are spread out in proportion: a gap that is roomy near the star is nothing further out.
+  const apart = (a: number, b: number) => Math.abs(Math.log(a / b));
+  const gap = (d: number) => Math.min(9, ...existing.map((p) => apart(p.distance / warmth, d)));
   let best = home;
   let bestScore = -Infinity;
   const nearest = LIMITS.distance[0] / warmth;
   const furthest = LIMITS.distance[1] / warmth;
-  const range = TYPE_RANGE[type] ?? [nearest, 12];
+  const range = TYPE_RANGE[type] ?? [nearest, home * 4];
   // The dimmest stars leave little room close in and the hottest little far out; always keep a sliver to choose from.
   const lo = Math.max(Math.min(range[0], furthest - 0.25), nearest);
   const hi = Math.min(Math.max(range[1], lo + 0.25), furthest);
-  for (let d = lo; d <= hi; d += 0.05) {
-    const score = Math.min(gap(d), 0.35) * 3 - Math.abs(d - home) * 0.6;
+  const steps = Math.max(8, Math.ceil(apart(hi, lo) / 0.02));
+  for (let i = 0; i <= steps; i++) {
+    const d = lo * (hi / lo) ** (i / steps);
+    const score = Math.min(gap(d), 0.24) * 4 - apart(d, home) * 0.7;
     if (score > bestScore) {
       bestScore = score;
       best = d;

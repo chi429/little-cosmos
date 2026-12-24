@@ -145,6 +145,7 @@ function HelpDialog() {
     ['Look around', 'Drag to turn the system. Scroll or pinch to zoom.'],
     ['Visit a world', 'Tap a planet, or pick it from the list. Its settings open beside it.'],
     ['Shape it', 'Every change shows straight away, even while time is paused. Tilt a world, squash it, raise mountains on it, or send it out to the very edge of the star’s pull.'],
+    ['See near and far', 'Distances are to scale, so far-off worlds are a very long way out. When they are, tap Inner worlds to move in on the ones near the star, and Whole system to see them all.'],
     ['Compare real sizes', 'Tap the ruler to line your worlds up side by side at their true sizes, next to the star. Tap In orbit to see them go round it at those sizes. The cross puts everything back.'],
     ['Change the star', 'Tap the star to swap it for a red dwarf, a blue giant or even a pulsar. Hotter stars push the warm zone outwards.'],
     ['Shape the land', 'On a solid world, choose Shape it by hand under Landscape. Tap or draw to raise mountains and volcanoes, leave craters or dig seas. Drag the sky, or use two fingers, to turn the world.'],
@@ -167,7 +168,7 @@ function HelpDialog() {
       <dl className="flex flex-col gap-4">
         {items.map(([t, d]) => <div key={t}><dt className="font-display text-lg">{t}</dt><dd className="text-soft">{d}</dd></div>)}
       </dl>
-      <p className="mt-5 border-t border-line pt-4 text-sm text-soft">Orbits are guided and drawn closer together than they are, and giants and stars in orbit are drawn smaller than life unless you ask for real sizes. Temperature and habitability follow simplified game rules inspired by real science, not precise predictions.</p>
+      <p className="mt-5 border-t border-line pt-4 text-sm text-soft">Distances from the star are to scale with each other. The worlds and the star are drawn far too big beside them, or they would be too small to see, and giants and stars are drawn smaller than life unless you ask for real sizes. Orbits are guided. Temperature and habitability follow simplified game rules inspired by real science, not precise predictions.</p>
     </Dialog>
   );
 }

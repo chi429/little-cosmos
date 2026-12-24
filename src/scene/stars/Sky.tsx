@@ -118,7 +118,9 @@ export function Sky() {
   // The dome travels with the camera; the star layers don't, which gives parallax.
   const begun = useRef(false);
   useFrame(({ camera }, dt) => {
+    // Past the nearest thing the camera can see, which is a long way off when it is far back itself.
     sky.current?.position.copy(camera.position);
+    sky.current?.scale.setScalar(Math.max(800, camera.position.length() * 0.05));
     const latest = painting.current;
     if (latest?.step() && painted.current !== latest.target) {
       painted.current?.dispose();

@@ -9,7 +9,8 @@ import { liningUp } from '../missions/twoMoons';
 import { ageing } from '../simulation/ageing';
 import { isMild, living } from '../simulation/carrying';
 import { habitableZone } from '../simulation/habitability';
-import { MOON_LANES, TRIO, axialTilt, moonLook, moonOrbit, ringOuter, ringScale } from '../simulation/planetFactory';
+import { MOON_LANES, TRIO, axialTilt, moonLook, moonOrbit, ringScale } from '../simulation/planetFactory';
+import { fullReach, innerReach, isWide, leastReach, worldReach, type Scope } from '../simulation/reach';
 import { runtime } from '../simulation/runtime';
 import { LINEUP_POLAR, createLineup, exhibit, lineUp, realStarRadius, standAt, trueRadius, trueStarRadius } from '../simulation/sizes';
 import { eclipses } from '../simulation/eclipse';
@@ -36,7 +37,7 @@ const STAR_SPAN = Math.max(...Object.values(STAR_INFO).map((s) => s.radius[2])) 
 /** How far from straight up the whole system is seen: higher over a star at its real size, to see worlds pass behind it. */
 const OVERVIEW_POLAR = { usual: 1.1, real: 0.78 };
 
-/** As far back as the camera goes: enough to see a round orbit at the edge of the star's pull, even on a tall phone. */
+/** The camera can always go back at least this far, and further if there is more to see. */
 const MAX_DISTANCE = 900;
 
 const NOTHING_COVERED: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
@@ -96,36 +97,47 @@ const zoneToFollow = (s: UniverseState) => {
   return carryingStep(s, useMissions.getState().progress) ? auToScene(zoneOf(s).outer, orbitRoom(s.star)) * 1.03 : 0;
 };
 
-/** How far the outermost world or belt gets from the star, or the warm zone if that is being looked at. */
-const systemReach = (s: UniverseState, real: boolean) => {
+/** How far out the overview has to reach, in scene units. */
+const systemReach = (s: UniverseState, real: boolean, scope: Scope): number => {
   const { planets, belts, star } = s;
-  const room = orbitRoom(star, real);
-  return Math.max(
-    auToScene(2.2, room),
-    ...planets.map((p) => orbitSize(p, star, real) * (1 + p.eccentricity) + p.radius * (p.type === 'super-saturn' && p.rings ? ringOuter(p.type) : 1)),
-    ...belts.map((b) => beltEdges(b, room)[1]),
-    s.showHabitableZone || s.starSelected ? auToScene(zoneOf(s).outer, room) : 0,
-    zoneToFollow(s),
-  );
+  const zone = auToScene(zoneOf(s).outer, orbitRoom(star, real));
+  const calling = zoneToFollow(s);
+  // The outermost world or belt, or the warm zone if that is being looked at.
+  const all = Math.max(fullReach(planets, belts, star, real), s.showHabitableZone || s.starSelected ? zone : 0, calling);
+  const least = leastReach(star, real);
+  const chosen = () => {
+    const p = planets.find((o) => o.id === s.selectedId);
+    const b = belts.find((o) => o.id === s.selectedBeltId);
+    if (p) {
+      const orbit = worldReach(p, star, real) * 1.25;
+      return Math.max(least, orbit, zone < orbit * 2.5 ? zone * 1.05 : 0);
+    }
+    return b ? Math.max(least, beltEdges(b, orbitRoom(star, real))[1] * 1.15) : s.starSelected ? Math.max(least, zone * 1.15) : all;
+  };
+  // Worlds that have to be carried come first, however far out others are.
+  const part = calling ? Math.max(least, calling, ...living(planets).map((p) => worldReach(p, star, real)))
+    : scope === 'near' ? innerReach(planets, star, real) : scope === 'chosen' ? chosen() : all;
+  return isWide(all, part) ? part : all;
 };
 
 /** Distance at which the outermost orbit fits the clear part of the screen. */
-function systemDistance(width: number, height: number) {
+function systemDistance(width: number, height: number, scope = useUi.getState().scope) {
   const { realSizes } = useUi.getState();
   const insets = margins(width, height);
   const u = useUniverse.getState();
   // Worlds that are to be carried, or soon will be, have to be clear of the panels, where a hand can get at them.
   const carrying = ageing.current !== null || carryingStep(u, useMissions.getState().progress) !== null;
-  const reach = systemReach(u, realSizes);
+  const reach = systemReach(u, realSizes, scope);
   const w = Math.max(200, width - insets.left - insets.right);
   const h = Math.max(200, height - insets.top - insets.bottom);
   const tan = Math.tan((FOV * Math.PI) / 360);
   const byWidth = reach / (tan * (w / height));
   const byHeight = (reach * (realSizes ? 0.84 : carrying ? 0.82 : 0.72)) / (tan * (h / height));
   // A wallpaper has room for every world, with some to spare for rings.
-  if (framedPaper()) return clamp(Math.max(byHeight, (reach * 1.12 * height) / (tan * w)), 30, MAX_DISTANCE - 40);
-  // On tall phones, let the outer orbits run off the sides rather than shrink everything.
-  return clamp(Math.max(byHeight, byWidth * (carrying ? 1.05 : w < h ? 0.82 : 0.86)), 30, MAX_DISTANCE - 40);
+  if (framedPaper()) return Math.max(byHeight, (reach * 1.12 * height) / (tan * w), 30);
+  // On tall phones, let the outer orbits run off the sides rather than shrink everything. If they are what there is to see, don't.
+  const wide = scope !== 'near' && isWide(reach, innerReach(u.planets, u.star, realSizes));
+  return Math.max(byHeight, byWidth * (carrying ? 1.05 : wide ? 0.98 : w < h ? 0.82 : 0.86), 30);
 }
 
 /** High enough above three worlds in step to see all that they draw. */
@@ -272,7 +284,9 @@ export function CameraRig() {
     const fromTarget = c.target.clone();
     if (b && riding) fromTarget.sub(new THREE.Vector3(b.x, b.y, b.z));
     const fromGathered = view === 'sizes' || runtime.gathered > 0 ? runtime.gathered : null;
-    move.current = { t: 0, seconds, fromTarget, from, to, planetId: b ? selectedId : null, visitor: !!visitor, bearing: b ? bearingOf(b.orbit) : 0, fromGathered, riding };
+    // The further there is to go, the longer it takes.
+    const long = clamp((Math.abs(Math.log(from.radius / to.radius)) - 4) * 0.12, 0, 1.2) + (b && !riding ? clamp(Math.log10(fromTarget.distanceTo(target.current.set(b.x, b.y, b.z)) / 60) * 0.35, 0, 1.2) : 0);
+    move.current = { t: 0, seconds: seconds < 0.1 ? seconds : seconds + long, fromTarget, from, to, planetId: b ? selectedId : null, visitor: !!visitor, bearing: b ? bearingOf(b.orbit) : 0, fromGathered, riding };
     last.current = null;
     trail.current = null;
   };
@@ -308,7 +322,8 @@ export function CameraRig() {
   const spectacle = useUi((s) => s.spectacle);
   // Coarse, so the overview only reframes when the system has clearly grown or shrunk.
   const realSizes = useUi((s) => s.realSizes);
-  const extent = useUniverse((s) => Math.round(systemReach(s, realSizes) / 2));
+  const scope = useUi((s) => s.scope);
+  const extent = useUniverse((s) => Math.round(Math.log(systemReach(s, realSizes, scope)) / 0.06));
   // Nor while the warm zone is held, or it would slide out from under the finger.
   const holdingZone = useUi((s) => s.holdingZone || s.carrying !== null);
   const settledExtent = useRef(extent);
@@ -394,14 +409,20 @@ export function CameraRig() {
         const turned = b ? shortest(bearingOf(b.orbit) - m.bearing) : 0;
         // Rise slightly mid-flight so long moves arc instead of sliding.
         const arc = Math.sin(k * Math.PI) * 0.14;
+        const { from: { radius: before }, to: { radius: after } } = m;
+        // Between worlds that are a long way apart, step back on the way to see where the journey goes.
+        const peak = m.riding || m.fromGathered !== null ? 0 : m.fromTarget.distanceTo(target.current) * 0.6;
+        const hopping = peak > Math.max(36, before * 1.5, after * 1.5);
         const s = new THREE.Spherical(
-          Math.exp(THREE.MathUtils.lerp(Math.log(m.from.radius), Math.log(m.to.radius), k)),
+          hopping ? Math.pow(peak, Math.sin(k * Math.PI)) * Math.pow(k < 0.5 ? before : after, 1 - Math.sin(k * Math.PI))
+            : Math.exp(THREE.MathUtils.lerp(Math.log(before), Math.log(after), k)),
           clamp(THREE.MathUtils.lerp(m.from.phi, m.to.phi, k) - arc, 0.1, 1.54),
           THREE.MathUtils.lerp(m.from.theta + (m.riding ? turned : 0), m.to.theta + turned, k),
         );
         // Turn towards the subject as fast as the view closes in, so it stays on screen throughout.
-        const zoom = m.from.radius - m.to.radius;
-        const left = Math.abs(zoom) > 0.01 && m.fromGathered === null ? (s.radius - m.to.radius) / zoom : 1 - k;
+        const zoom = before - after;
+        const left = hopping ? (k < 0.5 ? 1 - (0.5 * (s.radius - before)) / (peak - before) : (0.5 * (s.radius - after)) / (peak - after))
+          : Math.abs(zoom) > 0.01 && m.fromGathered === null ? (s.radius - after) / zoom : 1 - k;
         if (m.riding) c.target.copy(m.fromTarget).multiplyScalar(left).add(target.current);
         else c.target.lerpVectors(target.current, m.fromTarget, left);
         camera.position.setFromSpherical(s).add(c.target);
@@ -453,7 +474,7 @@ export function CameraRig() {
     c.autoRotate = cinematic && !hearts.framing; // hearts stay the right way up
     const b = view === 'planet' && last.current ? runtime.bodies.get(last.current.id) : undefined;
     c.minDistance = move.current ? 0 : flat ? framed.current / 16 : view === 'visitor' ? 3.4 : b ? b.radius * 2.4 : Math.max(8, runtime.starRadius * 2.4);
-    c.maxDistance = move.current ? Infinity : flat ? framed.current * 1.15 : b || view === 'visitor' ? 90 : MAX_DISTANCE;
+    c.maxDistance = move.current ? Infinity : flat ? framed.current * 1.15 : b || view === 'visitor' ? 90 : Math.max(MAX_DISTANCE, systemDistance(size.width, size.height, 'all') * 1.3);
     // Limits are for where a glide ends. Cutting one short on the way would leave it too close.
     c.minDistance /= Math.max(1, rescale.current);
     c.maxDistance /= Math.min(1, rescale.current);
@@ -471,7 +492,11 @@ export function CameraRig() {
     // Worlds at their real sizes can be so small that the camera comes closer than it usually sees.
     let nearest = Infinity;
     for (const w of runtime.bodies.values()) nearest = Math.min(nearest, Math.hypot(camera.position.x - w.x, camera.position.y - w.y, camera.position.z - w.z) - w.radius);
-    (camera as THREE.PerspectiveCamera).near = clamp(nearest * 0.4, 0.001, 0.1);
+    // Far back there is nothing near to see, and starting further out keeps what is there in the right order.
+    const away = camera.position.length();
+    const clear = Math.min(nearest, away - runtime.starRadius, useUniverse.getState().belts.length ? Math.abs(camera.position.y) : Infinity);
+    (camera as THREE.PerspectiveCamera).near = clear > 100 ? clear * 0.02 : clamp(nearest * 0.4, 0.001, 0.1);
+    (camera as THREE.PerspectiveCamera).far = Math.max(7600, away * 8);
     (camera as THREE.PerspectiveCamera).fov = lerp(FOV, LONG_FOV, runtime.gathered);
     (camera as THREE.PerspectiveCamera).setViewOffset(
       size.width, size.height, shift.current.x + shake * Math.sin(age * 61), shift.current.y + shake * Math.cos(age * 47), size.width, size.height,

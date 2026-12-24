@@ -137,10 +137,14 @@ export const SKY_FRAGMENT = sky('', 'textureCube(uCloudMap,normalize(vDir)).rgb'
 /** The same sky, with the cloud worked out again for every pixel. Far slower, but sharp at any size. */
 export const SHARP_SKY_FRAGMENT = sky(CLOUD, 'cloud(normalize(vDir))');
 
-/** Orbit drawn as a camera-width ribbon, built entirely in the vertex shader. */
+/**
+ * Orbit drawn as a camera-width ribbon, built entirely in the vertex shader. An orbit can be a million times wider than
+ * a world on it, so everything is measured from the camera, and its corners gather where it passes closest by.
+ */
 export const ORBIT_VERTEX = /* glsl */ `
 attribute float aAngle;attribute float aSide;
-uniform float uA,uE,uOmega,uWidth;varying float vAngle;varying float vSide;varying vec3 vPos;varying float vWide;varying float vPulse;
+uniform float uA,uE,uOmega,uWidth,uNear,uGather;uniform vec3 uFrom;   // the closest part: where it is along the orbit, and from the camera
+varying float vAngle;varying float vSide;varying vec3 vPos;varying float vWide;varying float vPulse;
 uniform vec4 uRipple[3];   // where a note set it off, its age, its strength, and 1 for a hum
 uniform float uCalm;
 /** Light from recent notes. It runs ahead and behind along the orbit, spreading out as it fades. */
@@ -158,18 +162,19 @@ float pulse(float angle){
   }
   return sum;
 }
-vec3 at(float E){
-  float x=uA*(cos(E)-uE);float z=uA*sqrt(1.-uE*uE)*sin(E);
-  float c=cos(uOmega),s=sin(uOmega);return vec3(x*c-z*s,0.,x*s+z*c);
-}
+vec3 turned(float x,float z){float c=cos(uOmega),s=sin(uOmega);return vec3(x*c-z*s,0.,x*s+z*c);}
 void main(){
-  vAngle=aAngle;vSide=aSide;
-  vec3 p=at(aAngle);vec3 t=normalize(at(aAngle+.002)-p);vec3 n=vec3(-t.z,0.,t.x);
-  vPulse=pulse(aAngle);
+  float d=aAngle-3.14159265;
+  if(uGather>.01)d=3.14159265*sinh(uGather*d/3.14159265)/sinh(uGather);
+  float E=uNear+d,b=uA*sqrt(1.-uE*uE);
+  vAngle=E;vSide=aSide;
+  vec3 p=uFrom+2.*sin(d*.5)*turned(-uA*sin(uNear+d*.5),b*cos(uNear+d*.5));
+  vec3 t=normalize(turned(-uA*sin(E),b*cos(E)));vec3 n=vec3(-t.z,0.,t.x);
+  vPulse=pulse(E);
   // Room for the glow, which has to be drawn here for screens that have no bloom.
   vWide=1.+6.*smoothstep(.01,.5,vPulse);
-  float w=uWidth*vWide*length(cameraPosition-p);vPos=p;
-  gl_Position=projectionMatrix*viewMatrix*vec4(p+n*aSide*w,1.);
+  float w=uWidth*vWide*length(p);vPos=p;
+  gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*(p+n*aSide*w),1.);
 }
 `;
 export const ORBIT_FRAGMENT = /* glsl */ `
@@ -217,7 +222,12 @@ void main(){
 }
 `;
 export const ZONE_VERTEX = /* glsl */ `
-varying vec2 vPos;void main(){vPos=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}
+attribute float aAngle;attribute float aSide;uniform float uInner,uOuter;varying vec2 vPos;
+void main(){
+  // A little over either edge, for the lines along them.
+  vPos=vec2(cos(aAngle),-sin(aAngle))*mix(uInner*.98,uOuter*1.02,aSide*.5+.5);
+  gl_Position=projectionMatrix*modelViewMatrix*vec4(vPos.x,0.,-vPos.y,1.);
+}
 `;
 
 export const BURST_VERTEX = /* glsl */ `

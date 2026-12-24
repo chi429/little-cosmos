@@ -69,8 +69,8 @@ export function Star() {
     u.uGrain.value = lerp(u.uGrain.value, look.grain, k);
     u.uBeam.value = damp(u.uBeam.value, type === 'pulsar' ? 1 : 0, 3, dt);
     const perPixel = camera.position.length() * pixelAt(camera, size);
-    // A dead star at its real size would be too small to see, so it stays a point of light.
-    const r = Math.max(runtime.starRadius * (1 + ageing.throb), perPixel * 2.4 * runtime.real);
+    // A dead star at its real size, or any star from far enough away, would be too small to see, so it stays a point of light.
+    const r = Math.max(runtime.starRadius * (1 + ageing.throb), perPixel * lerp(3.2, 2.4, runtime.real));
     u.uStar.value = r;
     // Small stars keep a halo wide enough to notice from afar.
     fierce.current = damp(fierce.current, ageing.current ? 0 : clamp(Math.log10(starWarmth(star) / ownWarmth(star)), -2, 4.5), 3, dt);

@@ -1,11 +1,11 @@
 /** Rocks and dust of an asteroid belt. Both are placed entirely in the vertex shader. */
+import { MAX_WORLDS } from '../simulation/planetFactory';
 
 export const ROCK_VERTEX = /* glsl */ `
-#define WORLDS 15   // MAX_WORLDS
 attribute vec4 aPlace;   // offset across the belt (-1 to 1), angle, height, size
 attribute vec4 aShape;   // tumbling axis, random
 uniform float uInner,uOuter,uTurn,uTime,uPerPixel,uReveal,uScale;
-uniform vec3 uWorlds[WORLDS];   // x, z and the radius kept clear
+uniform vec3 uWorlds[${MAX_WORLDS}];uniform int uNearby;   // x, z and the radius kept clear, for the worlds close enough to matter
 varying vec3 vWorld;varying vec3 vNormalW;varying float vShade;varying float vFacets;
 mat3 turn(vec3 k,float a){float c=cos(a),s=sin(a),t=1.-c;
 return mat3(t*k.x*k.x+c,t*k.x*k.y+s*k.z,t*k.x*k.z-s*k.y,t*k.x*k.y-s*k.z,t*k.y*k.y+c,t*k.y*k.z+s*k.x,t*k.x*k.z+s*k.y,t*k.y*k.z-s*k.x,t*k.z*k.z+c);}
@@ -19,8 +19,8 @@ void main(){
 
   // Worlds sweep their surroundings clean.
   float keep=smoothstep(aShape.w*.6,aShape.w*.6+.4,uReveal);
-  for(int i=0;i<WORLDS;i++)
-    if(uWorlds[i].z>0.)keep*=smoothstep(uWorlds[i].z,uWorlds[i].z*1.35,distance(c.xz,uWorlds[i].xy));
+  for(int i=0;i<uNearby;i++)
+    keep*=smoothstep(uWorlds[i].z,uWorlds[i].z*1.35,distance(c.xz,uWorlds[i].xy));
 
   float pixel=uPerPixel*distance(cameraPosition,c);
   float size=max(aPlace.w*uScale,pixel*.62)*keep;

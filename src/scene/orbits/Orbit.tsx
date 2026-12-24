@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { ORBIT_FRAGMENT, ORBIT_VERTEX } from '../../shaders/space';
 import { hearts } from '../../simulation/hearts';
 import { RIPPLES, orbitMusic } from '../../simulation/music';
+import { closestOnOrbit } from '../../simulation/orbitalPhysics';
 import { runtime } from '../../simulation/runtime';
 import { useUi } from '../../store/uiStore';
 import { useUniverse } from '../../store/universeStore';
@@ -13,6 +14,18 @@ import { damp, smoothstep } from '../../utils/math';
 
 const SEGMENTS = 288;
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
+/** Pieces of an orbit no longer than this share of how far away they are look smooth. */
+const FINE = 0.35;
+
+/** How tightly corners have to gather for the closest pieces of an orbit to be fine enough: see the shader. */
+function gathering(size: number, away: number) {
+  const times = (size * Math.PI * 2) / SEGMENTS / (FINE * Math.max(away, 1e-6));
+  if (times <= 1.0001) return 0;
+  // Solves sinh(k) / k = times.
+  let k = Math.min(Math.sqrt(6 * (times - 1)), Math.log(times) + 3);
+  for (let i = 0; i < 6; i++) k -= (Math.sinh(k) - times * k) / (Math.cosh(k) - times);
+  return k;
+}
 
 /** A closed strip: an angle round the star and a side, -1 or 1, for shaders to place. */
 export const ribbon = (() => {
@@ -45,6 +58,7 @@ export const Orbit = memo(function Orbit({ id, color }: { id: string; color: str
         fragmentShader: ORBIT_FRAGMENT,
         uniforms: {
           uDirect: sharedUniforms.uDirect,
+          uNear: { value: 0 }, uGather: { value: 0 }, uFrom: { value: new THREE.Vector3() },
           uA: { value: 1 }, uE: { value: 0 }, uOmega: { value: 0 }, uWidth: { value: 0.001 },
           uAnomaly: { value: 0 }, uSelected: { value: 0 }, uOpacity: { value: 0 },
           uTint: { value: new THREE.Color() }, uBody: { value: new THREE.Vector3() },
@@ -67,7 +81,12 @@ export const Orbit = memo(function Orbit({ id, color }: { id: string; color: str
     u.uE!.value = b.eccentricity;
     u.uOmega!.value = b.omega;
     u.uAnomaly!.value = b.anomaly;
-    u.uBody!.value.set(b.x, b.z, b.radius);
+    const { x, y, z } = camera.position;
+    const near = closestOnOrbit(b.semiMajor, b.eccentricity, b.omega, camera.position);
+    u.uNear!.value = near.anomaly;
+    u.uFrom!.value.set(near.x - x, -y, near.z - z);
+    u.uGather!.value = gathering(b.semiMajor, u.uFrom!.value.length());
+    u.uBody!.value.set(b.x - x, b.z - z, b.radius);
     // About 1.5 CSS pixels either side of the centre line.
     u.uWidth!.value = 1.5 * pixelAt(camera, size);
     u.uSelected!.value = damp(u.uSelected!.value, selectedId === id ? 1 : 0, 6, dt);
@@ -76,7 +95,7 @@ export const Orbit = memo(function Orbit({ id, color }: { id: string; color: str
     const close = smoothstep(0.006, 0.05, b.radius);
     // Everything but the three worlds in step makes way for them.
     const aside = hearts.current && !hearts.current.ids.includes(id) ? 1 - 0.85 * hearts.quiet : 1;
-    u.uOpacity!.value = damp(u.uOpacity!.value, visible ? (view === 'planet' ? 0.45 * close : 1) * aside : 0, 5, dt);
+    u.uOpacity!.value = damp(u.uOpacity!.value, visible ? (view === 'planet' ? 0.45 * close : 1) * aside * (1 - runtime.gathered) : 0, 5, dt);
     const ripples = orbitMusic.ripples.get(id);
     u.uRipple!.value.forEach((v: THREE.Vector4, i: number) => {
       const r = ripples?.[i];

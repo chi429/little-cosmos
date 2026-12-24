@@ -14,7 +14,7 @@ A relaxing 3D sandbox where you build a miniature solar system and bring its wor
   Next comes *Ocean of Life*: raise Naia's sea until only islands are left, bring it to life, and wait for the first light. Finishing unlocks the Lantern world. Then *A World with Two Moons*: give Mira a second moon, line both up with the star, and photograph two shadows at once. Finishing gives you comets to flick across the sky.
   Then *A Stable Solar System*: bring Pip, Lyra and Bo into time with each other, and watch the light between them draw two hearts. Finishing unlocks the Crystal world.
   Last comes *The Red Giant*: let your star grow old, carry your living worlds after its warm zone as it swells, watch its outer layers roll past as a glowing cloud, then bring everyone home to the little white star that is left. Finishing lets you choose the colours of your night sky.
-- **Free Play** has no goals. Keep up to twelve worlds, from 0.4 AU out to 100,000, where a star's pull gives out, and change anything about them.
+- **Free Play** has no goals. Keep up to thirty worlds, from 0.4 AU out to 100,000, where a star's pull gives out, and change anything about them.
 - **Thirteen kinds of world**: rocky worlds, ocean worlds, ice worlds, dwarf planets, gas giants, ice giants, hot Jupiters and Super Saturns, plus Bloom worlds, Aurora worlds, Pearl giants, Lantern worlds and Crystal worlds to unlock.
 - **Eight kinds of star**: yellow, orange and white stars, red dwarfs, blue giants, red giants, white dwarfs and pulsars, each in its real range of sizes. A brighter star pushes the warm zone outwards.
 - **Night skies**: six sets of colours for the sky once you have finished The Red Giant, and a star that has grown old leaves its cloud there for good.
@@ -59,7 +59,7 @@ Shortcuts: `Space` pauses, `O` shows orbits, `H` shows the habitable zone, `S` c
 4. **Life** spreads from the shores while conditions hold, and fades if they don't.
 5. **Lights** follow once life has settled everywhere, as long as some land stays above the sea.
 
-Orbits are guided ellipses that follow Kepler's third law. Worlds don't pull on each other. Orbits past 4.6 AU are drawn closer together than they are, so a world at 100,000 AU still fits on screen. Sizes are shown in real kilometres, but giants and stars in orbit are usually drawn smaller than life; the size comparison draws everything to one scale. In orbit at real sizes, distances are still squeezed, and the largest stars are cut down to fit; the banner says by how much. Temperature and habitability are simplified game rules, not scientific predictions.
+Orbits are guided ellipses that follow Kepler's third law. Worlds don't pull on each other. Distances from the star are to scale with each other, all the way out to 100,000 AU; only orbits closer than about 1 AU are nudged outwards, to clear the star. Beside those distances, worlds are drawn thousands of times too big and the star dozens of times, or there would be nothing to see. Sizes are shown in real kilometres, but giants and stars in orbit are usually drawn smaller than life; the size comparison draws everything to one scale. In orbit at real sizes, worlds and the star are to scale with each other but still far too big for the distances between them, and the largest stars are cut down to fit; the banner says by how much. Temperature and habitability are simplified game rules, not scientific predictions.
 
 ![Life spreading on Nova](docs/screenshots/desktop-life.jpg)
 ![Worlds lined up at their real sizes](docs/screenshots/desktop-sizes.jpg)

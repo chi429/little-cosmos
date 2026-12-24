@@ -207,7 +207,7 @@ export function castShadows(u: SurfaceUniforms, planetId: string, rotation: THRE
   const moons = moonMotion.of(planetId);
   const r = u.uRadius.value;
   moons.forEach((m, i) => {
-    const { x, y, z } = moonAt.set(m.x, m.y, m.z).applyEuler(rotation).multiplyScalar(r).add(u.uCenter.value);
+    const { x, y, z } = moonAt.set(m.x, m.y, m.z).applyEuler(rotation).multiplyScalar(r);
     u.uMoons.value[i]!.set(x, y, z, m.size * r * shown);
   });
   u.uMoonCount.value = shown > 0.001 ? moons.length : 0;
@@ -238,7 +238,7 @@ export function showWreck(u: SurfaceUniforms, p: Planet, wreck: Wreck | null, ro
   ring.set(Math.atan2(at.z, at.x), winding(age), spread(age), showing(age));
   u.uNewBand.value = p.ringBands.length > 1 ? u.uBandEnds.value[p.ringBands.length - 2]! : -1;
   u.uHeat.value = heat(age);
-  const { x, y, z } = blastAt.set(at.x, at.y, at.z).applyEuler(rotation).multiplyScalar(u.uRadius.value).add(u.uCenter.value);
+  const { x, y, z } = blastAt.set(at.x, at.y, at.z).applyEuler(rotation).multiplyScalar(u.uRadius.value);
   u.uBlast.value.set(x, y, z, flash(age));
 }
 const blastAt = new THREE.Vector3();

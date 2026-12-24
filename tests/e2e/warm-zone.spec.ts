@@ -66,7 +66,7 @@ for (const [label, viewport] of [['desktop', { width: 1280, height: 800 }], ['ph
       await expect(page.locator('[data-zone-handle]')).toHaveCount(0);
       await page.getByRole('button', { name: 'Show habitable zone' }).click();
       await shot(page, '1-shown');
-      await drag(page, 1.7);
+      await drag(page, phone ? 1.7 : 2.1);
       await shot(page, '2-dragged-out');
       await pick(page, 'Maris');
       await expect(state).toHaveText('Too hot'); // the zone has left it behind
@@ -100,12 +100,12 @@ for (const [label, viewport] of [['desktop', { width: 1280, height: 800 }], ['ph
 
       await pick(page, 'Maris');
       await slideDistance(page, 70_000);
-      await expect(page.getByTestId('far-note')).toContainText('Out where comets sleep.');
+      await expect(page.getByTestId('distance-note')).toContainText('Out where comets sleep.');
       await expect(page.getByTestId('env-state')).not.toHaveText(/Too|Frozen/);
       await noOverflow(page);
       await shot(page, '4-world-at-edge', 3500);
       await slideDistance(page, 100_000);
-      await expect(page.getByTestId('far-note')).toContainText('The edge of the star’s pull.');
+      await expect(page.getByTestId('distance-note')).toContainText('The edge of the star’s pull.');
       await page.waitForTimeout(2600);
       const at = await locate(page, 'Maris');
       expect(at.x).toBeGreaterThan(0);

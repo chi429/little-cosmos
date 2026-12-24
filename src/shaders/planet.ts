@@ -24,6 +24,16 @@ float formed(vec4 m,vec4 hand,vec3 d){return hand.g>.004?mix(m.r,textureLod(uMap
 float rawHeight(float ground,vec4 m,vec4 hand,float craterAmt){return .5+(ground-.5)*uHeight+m.b*craterAmt*(1.-hand.g)+hand.r;}
 `;
 
+/**
+ * Far from the star a graphics chip can't tell apart places as close together as two sides of a world. So everything
+ * about a world is measured from its own centre: vWorld, uMoons and uBlast. uCenter only says which way the star is.
+ */
+export const EYE = /* glsl */ `
+uniform mat4 modelViewMatrix;
+/** Where the camera is, from the centre of what is being drawn. */
+#define EYE (-(modelViewMatrix[3].xyz*mat3(viewMatrix)))
+`;
+
 /** Shadows of a world's moons on its face and its rings. Needs uRadius. */
 export const MOON_SHADOW = /* glsl */ `
 uniform vec4 uMoons[${MAX_MOONS}];uniform int uMoonCount;   // where each one is, and its radius
@@ -47,9 +57,8 @@ varying vec3 vObj;varying vec3 vWorld;varying vec3 vNormalW;
 ${FLATTEN}
 void main(){
   vObj=position;
-  vec4 w=modelMatrix*vec4(position,1.);
-  vWorld=w.xyz;vNormalW=normalize(TO_WORLD(normal));
-  gl_Position=projectionMatrix*viewMatrix*w;
+  vWorld=mat3(modelMatrix)*position;vNormalW=normalize(TO_WORLD(normal));
+  gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
 }
 `;
 
@@ -67,9 +76,9 @@ void main(){
     // What was shaped by hand stands out even where the rest of the land does not.
     lift=uLift*(h-.5)+max(.1-uLift,0.)*(h-max(rawHeight(m.r,m,vec4(0.),0.),SEA));
   }
-  vec4 w=modelMatrix*vec4(position*(1.+lift),1.);
-  vWorld=w.xyz;vNormalW=normalize(TO_WORLD(normal));
-  gl_Position=projectionMatrix*viewMatrix*w;
+  vec3 p=position*(1.+lift);
+  vWorld=mat3(modelMatrix)*p;vNormalW=normalize(TO_WORLD(normal));
+  gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
 }
 `;
 
@@ -79,13 +88,13 @@ varying vec3 vObj;varying vec3 vWorld;varying vec3 vNormalW;
 uniform samplerCube uMap;uniform float uTime,uSeed,uEncode,uDirect,uRings,uRadius,uAtmos,uTemp;
 uniform vec3 uColor,uCenter,uPole,uSun;uniform vec4 uBlast;
 #define SUN (vec3(1.,.955,.88)*uSun)
-${RING}${MOON_SHADOW}
+${EYE}${RING}${MOON_SHADOW}
 vec3 rotY(vec3 p,float a){float c=cos(a),s=sin(a);return vec3(c*p.x+s*p.z,p.y,-s*p.x+c*p.z);}
 float ringShadow(vec3 L){
   if(uRings<.01)return 1.;
   float dn=dot(L,uPole);if(abs(dn)<1e-3)return 1.;
-  float t=dot(uCenter-vWorld,uPole)/dn;if(t<0.)return 1.;
-  float r=length(vWorld+L*t-uCenter)/uRadius;
+  float t=-dot(vWorld,uPole)/dn;if(t<0.)return 1.;
+  float r=length(vWorld+L*t)/uRadius;
   float form=mix(1.,uWreck.w*min(1.,uWreck.z/6.),fresh((r-RING_IN)/(uRingOut-RING_IN)));
   return 1.-.78*uRings*form*ringDensity(r,uSeed);
 }
@@ -116,7 +125,7 @@ float heightAt(vec3 d,float lod){
 
 void main(){
   vec3 d=normalize(vObj);
-  vec3 L=normalize(-vWorld);vec3 V=normalize(cameraPosition-vWorld);vec3 N=normalize(vNormalW);
+  vec3 L=normalize(-uCenter-vWorld);vec3 V=normalize(EYE-vWorld);vec3 N=normalize(vNormalW);
   if(uLamp.w>.001)L=normalize(mix(L,uLamp.xyz,uLamp.w)+vec3(0.,.01,0.));
   vec4 m=textureCube(uMap,d);
   float px=length(fwidth(d));
@@ -313,7 +322,7 @@ float hash1(float n){return fract(sin(n*78.233+uSeed)*43758.5453);}
 float n1(float x){float i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(hash1(i),hash1(i+1.),f);}
 void main(){
   vec3 d=normalize(vObj);
-  vec3 L=normalize(-vWorld);vec3 V=normalize(cameraPosition-vWorld);vec3 N=normalize(vNormalW);
+  vec3 L=normalize(-uCenter-vWorld);vec3 V=normalize(EYE-vWorld);vec3 N=normalize(vNormalW);
   vec4 m=textureCube(uMap,d);
   vec4 m2=textureCube(uMap,rotY(d,uTime*.006*(1.+d.y)));
   float mixv=mix(m.r,m2.r,.35);
@@ -372,10 +381,10 @@ export const ATMOSPHERE_FRAGMENT = /* glsl */ `
 precision highp float;
 varying vec3 vWorld;
 uniform vec3 uCenter,uAir,uPole;uniform float uRadius,uShell,uDensity,uEncode,uFlat;
-${ROUNDED}
+${EYE}${ROUNDED}
 void main(){
-  vec3 V=normalize(rounded(vWorld-cameraPosition));
-  vec3 oc=rounded(uCenter-cameraPosition);
+  vec3 V=normalize(rounded(vWorld-EYE));
+  vec3 oc=rounded(-EYE);
   vec3 off=V*dot(oc,V)-oc;
   float alt=clamp((length(off)/uRadius-1.)/(uShell-1.),0.,1.);
   float a=(exp(-alt*6.5)*.9+exp(-alt*2.2)*.14)*(1.-alt)*(1.-alt);
@@ -390,7 +399,7 @@ void main(){
 
 export const RING_VERTEX = /* glsl */ `
 varying vec2 vPos;varying vec3 vWorld;
-void main(){vPos=position.xy;vec4 w=modelMatrix*vec4(position,1.);vWorld=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}
+void main(){vPos=position.xy;vWorld=mat3(modelMatrix)*position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}
 `;
 export const RING_FRAGMENT = /* glsl */ `
 precision highp float;
@@ -400,7 +409,7 @@ uniform vec4 uBlast;
 #define BANDS 6
 uniform vec4 uBands[BANDS];      // colour, and 1 for a world's own ice
 uniform float uBandEnds[BANDS];  // outer edge of each, as a share of the way across
-${ROUNDED}
+${EYE}${ROUNDED}
 ${RING}${MOON_SHADOW}
 /** Neighbouring bands fray into each other rather than meeting at a line. */
 vec4 band(float r,float t){
@@ -423,10 +432,10 @@ void main(){
     dens*=mix(1.,smoothstep(uWreck.z*ragged,uWreck.z*.4,away)*uWreck.w,newer);
   }
   if(dens<.004)discard;
-  vec3 L=normalize(-uCenter);vec3 v=vWorld-uCenter;
+  vec3 L=normalize(-uCenter);
   // The rings lie in the plane of the equator, so only the light needs rounding.
   vec3 S=normalize(rounded(L));
-  float along=dot(v,S);float off=length(v-S*along)/uRadius;
+  float along=dot(vWorld,S);float off=length(vWorld-S*along)/uRadius;
   // Soft-edged and never black, or the planet's shadow looks like a piece missing from the ring.
   float soft=.05+.08*max(0.,-along/uRadius);
   float shadow=(along<0.?smoothstep(1.-soft,1.+soft,off):1.)*moonShadow(vWorld,L);
@@ -438,7 +447,7 @@ void main(){
   vec3 hue=mix(vec3(1.16,.84,.64),vec3(.74,.90,1.14),clamp(t*.8+ringNoise(r*2.6+uSeed*1.7)*.5-.12,0.,1.));
   col*=mix(vec3(1.),hue,smoothstep(1.2,2.4,uRingOut-RING_IN)*.85*made.a);
   // Light scattering forward through the ice when looking towards the star.
-  float fwd=pow(max(dot(normalize(vWorld-cameraPosition),L),0.),5.);
+  float fwd=pow(max(dot(normalize(vWorld-EYE),L),0.),5.);
   vec3 lit=col*uSun*(.72+fwd*.8)*mix(.22,1.,shadow);
   if(uBlast.w>.003){float q=length(uBlast.xyz-vWorld)/uRadius;lit+=col*vec3(1.,.6,.3)*uBlast.w*1.6/(.2+q*q);}
   // New rings are still warm.
@@ -450,21 +459,23 @@ void main(){
 
 export const MOON_VERTEX = /* glsl */ `
 attribute vec4 aParent;attribute vec3 aTint;attribute float aStrain;
-varying vec3 vObj;varying vec3 vWorld;varying vec3 vNormalW;varying vec4 vParent;varying vec3 vTint;varying float vStrain;
+varying vec3 vObj;varying vec3 vWorld;varying vec3 vNormalW;varying vec4 vParent;varying vec3 vTint;varying float vStrain;varying vec3 vStar;
 void main(){
   vObj=position;vParent=aParent;vTint=aTint;vStrain=aStrain;
-  mat4 M=modelMatrix*instanceMatrix;vec4 w=M*vec4(position,1.);
-  vWorld=w.xyz;vNormalW=normalize(mat3(M)*normal);
-  gl_Position=projectionMatrix*viewMatrix*w;
+  // Moons are placed around the camera, wherever that is, for the same reason that worlds are measured from their centres.
+  vec4 w=instanceMatrix*vec4(position,1.);vStar=-modelMatrix[3].xyz;
+  vWorld=w.xyz;vNormalW=normalize(mat3(instanceMatrix)*normal);
+  gl_Position=projectionMatrix*modelViewMatrix*w;
 }
 `;
 export const MOON_FRAGMENT = /* glsl */ `
 precision highp float;
-varying vec3 vObj;varying vec3 vWorld;varying vec3 vNormalW;varying vec4 vParent;varying vec3 vTint;varying float vStrain;
+varying vec3 vObj;varying vec3 vWorld;varying vec3 vNormalW;varying vec4 vParent;varying vec3 vTint;varying float vStrain;varying vec3 vStar;
 uniform samplerCube uMap;uniform float uEncode;uniform float uNeeded;uniform vec3 uSun;
+${EYE}
 float hgt(vec3 d){vec4 m=textureCube(uMap,d);return m.r*.5+m.b*.55;}
 void main(){
-  vec3 d=normalize(vObj);vec3 L=normalize(-vWorld);vec3 N=normalize(vNormalW);
+  vec3 d=normalize(vObj);vec3 L=normalize(vStar-vWorld);vec3 N=normalize(vNormalW);
   vec4 m=textureCube(uMap,d);
   vec3 T=normalize(cross(abs(d.y)>.98?vec3(1.,0.,0.):vec3(0.,1.,0.),d));vec3 B=cross(d,T);
   float e=max(.008,length(fwidth(d)));float h=hgt(d);
@@ -475,7 +486,7 @@ void main(){
   vec3 col=vTint*mix(.42,1.05,smoothstep(.3,.7,m.r))*(1.+m.b*.9);
   vec3 lit=col*uSun*(max(dot(n,L),0.)*2.*eclipse+.012);
   // Light from its world, for when a hand has to find it in the dark.
-  lit+=col*vec3(.62,.72,1.)*uNeeded*(.10+.34*pow(1.-clamp(dot(n,normalize(cameraPosition-vWorld)),0.,1.),2.));
+  lit+=col*vec3(.62,.72,1.)*uNeeded*(.10+.34*pow(1.-clamp(dot(n,normalize(EYE-vWorld)),0.,1.),2.));
   // Under strain it cracks, and the cracks open onto a molten heart.
   if(vStrain>.004){
     float w=.012+.085*vStrain*vStrain;

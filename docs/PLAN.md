@@ -122,11 +122,22 @@ These come from the game's own orbit sizes, using round orbits. Venus and Earth 
 
 A child asked for endless distance, because a limit felt wrong, and for a warm zone that could be moved to match.
 
-- **Orbits go out to 100,000 AU, not for ever.** Real stars do have a limit: about that far out, the pull of other stars wins. So the slider ends where a world would drift away, and says so (`simulation/farAway.ts`). Nothing about older orbits changed on screen, as the squeeze past 4.6 AU already had room for it.
+- **Orbits go out to 100,000 AU, not for ever.** Real stars do have a limit: about that far out, the pull of other stars wins. So the slider ends where a world would drift away, and says so (`simulation/farAway.ts`). At first, orbits past 4.6 AU were squeezed together so that everything fitted on screen. That has since gone: see the next section.
 - **Moving the warm zone changes the star's heat.** A zone that moved by itself would break the one rule the climate follows. A star now carries an optional `warmth` (`simulation/stars.ts`), and everything that asked how warm the star was gets the answer from there. The star's panel says how bright a real one would have to be.
 - The handle is part of the page rather than the scene, so holding it never turns the view (`scene/orbits/ZoneGrip.tsx`). The camera stays still until it is let go, then makes room.
 - The furthest the zone goes is set by The Frozen Frontier: its goal, just past the warm zone, still has to fit inside the edge.
 - That far out, a mission's goal would be under two pixels wide on a phone's distance slider. The slider zooms in on the mission's part of space, as it does in A Stable Solar System.
+
+## Added later: distances to scale, and thirty worlds
+
+The same child noticed that far orbits didn't make sense. They didn't: past 4.6 AU they were squeezed together, so Neptune sat barely past Saturn.
+
+- **Twice as far away is now drawn twice as far away, all the way out** (`auToScene` in `simulation/orbitalPhysics.ts`). Only orbits closer than about 1 AU are nudged outwards, as the star is drawn far larger than it should be.
+- **A line under the distance slider compares it with the planets we know**, such as "Where Jupiter is in our solar system" (`simulation/farAway.ts`).
+- **Two views of a wide system.** To scale, one far-off world makes the rest too small to see. When that happens, a switch offers *Inner worlds* or *Whole system* (`simulation/reach.ts`). Moving a world frames its own orbit. Small systems look and behave as they did.
+- **Everything about a world is measured from its own centre, and every orbit line from the camera.** At 100,000 AU a graphics chip can't tell apart places as close as two sides of a world, so shading worked out from the star would fall apart (`shaders/planet.ts`, `shaders/space.ts`).
+- Giants and dwarfs start about as far out as the real ones they are like. Worlds in the missions and the first system stay where they were.
+- **Up to thirty worlds.** With more than twelve, only the one being visited has the finest map, to save a phone's memory. Where names would overlap, the larger world keeps its own, and so does the chosen one.
 
 ## Added later: land shaped by hand
 

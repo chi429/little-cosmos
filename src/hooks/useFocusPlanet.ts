@@ -22,7 +22,7 @@ export function focusBelt(id: string) {
   useUniverse.getState().selectBelt(id);
   const ui = useUi.getState();
   if (ui.sheet === 'collapsed') ui.setSheet('half');
-  ui.setView('system');
+  ui.setView('system', 'chosen');
   sound.select();
 }
 /** Select the star and move in to see its surface, unless sizes are being compared. */

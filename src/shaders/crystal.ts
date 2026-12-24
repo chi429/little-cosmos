@@ -10,11 +10,11 @@ varying vec3 vObj,vWorld,vEye,vStar,vNormalO;varying float vRim,vGlow;
 void main(){
   vObj=position;vRim=aRim;vNormalO=normal;
   vGlow=uLit[int(aFace+.5)];
-  vec4 w=modelMatrix*vec4(position,1.);vWorld=w.xyz;
+  vWorld=mat3(modelMatrix)*position;
   // Everything is worked out in the gem's own space, where its faces never move.
-  mat4 into=inverse(modelMatrix);
-  vEye=(into*vec4(cameraPosition,1.)).xyz;vStar=into[3].xyz;
-  gl_Position=projectionMatrix*viewMatrix*w;
+  mat3 into=inverse(mat3(modelMatrix));
+  vEye=into*-(modelViewMatrix[3].xyz*mat3(viewMatrix));vStar=into*-modelMatrix[3].xyz;
+  gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
 }
 `;
 
@@ -22,7 +22,7 @@ export const CRYSTAL_FRAGMENT = /* glsl */ `
 precision highp float;
 varying vec3 vObj,vWorld,vEye,vStar,vNormalO;varying float vRim,vGlow;
 uniform vec4 uFaces[${FACES}];uniform float uLit[${FACES}];
-uniform vec3 uColor,uSun;uniform float uTime,uSeed,uEncode,uRadius;
+uniform vec3 uColor,uSun,uCenter;uniform float uTime,uSeed,uEncode,uRadius;
 ${NOISE}
 ${MOON_SHADOW}
 /** What can be seen in this direction: the star, a broad glow around it, and a little of the sky. */
@@ -48,7 +48,7 @@ float reach(vec3 p,vec3 d,out vec3 n,out float lit){
 void main(){
   vec3 N=normalize(vNormalO);vec3 I=normalize(vObj-vEye);
   vec3 L=normalize(vStar-vObj);
-  float shade=moonShadow(vWorld,normalize(-vWorld));
+  float shade=moonShadow(vWorld,normalize(-uCenter-vWorld));
   float facing=clamp(-dot(I,N),0.,1.);
   float fres=.05+.95*pow(1.-facing,4.);
 

@@ -17,22 +17,19 @@ export interface OrbitPoint {
   z: number;
 }
 
-const SCENE_PER_AU = 6.1;
-/** Past here orbits bunch up, so even the furthest still fits on screen with the inner worlds. */
-const FAR_AU = 4.6;
-const FAR_SPREAD = 12;
+const SCENE_PER_AU = 9;
+/** Nothing is drawn closer in than this, as the star is far larger here than it should be. */
+const CLEAR_OF_STAR = 5;
 
-/** Stylised AU → scene units. Offset keeps close-in worlds clear of the star; a large star needs more `room`. */
-export const auToScene = (au: number, room = 0) =>
-  5 + room + Math.min(au, FAR_AU) * SCENE_PER_AU +
-  (au > FAR_AU ? FAR_SPREAD * Math.log(1 + ((au - FAR_AU) * SCENE_PER_AU) / FAR_SPREAD) : 0);
+/**
+ * AU → scene units, to scale: twice as far away is drawn twice as far away, all the way out.
+ * Only the closest orbits are nudged outwards, to keep them clear of the star; at 1 AU that is
+ * already down to a twentieth. A star larger than ours pushes every orbit out by `room`.
+ */
+export const auToScene = (au: number, room = 0) => room + Math.cbrt((au * SCENE_PER_AU) ** 3 + CLEAR_OF_STAR ** 3);
 
 /** The other way round: how many AU out a place in the scene stands for. */
-export const sceneToAu = (at: number, room = 0) => {
-  const out = Math.max(0, at - 5 - room);
-  const near = FAR_AU * SCENE_PER_AU;
-  return out <= near ? out / SCENE_PER_AU : FAR_AU + (FAR_SPREAD / SCENE_PER_AU) * (Math.exp((out - near) / FAR_SPREAD) - 1);
-};
+export const sceneToAu = (at: number, room = 0) => Math.cbrt(Math.max(0, Math.max(0, at - room) ** 3 - CLEAR_OF_STAR ** 3)) / SCENE_PER_AU;
 
 /** Kepler's third law: P² ∝ a³. */
 export const orbitalPeriod = (distance: number, speed = 1) =>
@@ -69,6 +66,16 @@ export function pointOnOrbit(
   out.x = px * c - pz * s;
   out.z = px * s + pz * c;
   return out;
+}
+
+/** The part of an orbit that is about closest to somewhere, and how far along it that is. */
+export function closestOnOrbit(semiMajor: number, e: number, omega: number, to: OrbitPoint) {
+  const c = Math.cos(omega);
+  const s = Math.sin(omega);
+  const across = (to.x * c + to.z * s) / semiMajor + e;
+  const along = (to.z * c - to.x * s) / (semiMajor * Math.sqrt(1 - e * e));
+  const anomaly = Math.atan2(along, across);
+  return { anomaly, ...pointOnOrbit(semiMajor, e, omega, anomaly) };
 }
 
 /** How far round its orbit a world goes in this time, in radians. */

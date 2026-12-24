@@ -32,6 +32,8 @@ const ringGeometry = new THREE.RingGeometry(1.42, ringOuter('gas'), 160, 1);
 const wideRingGeometry = new THREE.RingGeometry(1.42, ringOuter('super-saturn'), 220, 1);
 const hitMaterial = new THREE.MeshBasicMaterial({ visible: false });
 const UNTOUCHED: readonly Stroke[] = [];
+/** With more worlds than this, only the one being visited has the finest map, or they would fill a phone's memory. */
+const CROWD = 12;
 /** The radius of a world in the small pictures of it, in pixels. */
 const THUMBNAIL = 45;
 const toPortraitLayer = (o: THREE.Object3D | null) => o?.layers.enable(PORTRAIT_LAYER);
@@ -73,6 +75,8 @@ export const PlanetBody = memo(function PlanetBody({ planet, order }: { planet: 
     glintMaterial.dispose();
   }, [material, ringMaterial, glintMaterial]);
 
+  const crowded = useUniverse((s) => s.planets.length > CROWD && s.selectedId !== id);
+  const fineness = low || crowded ? 256 : 512;
   const { kind, detail } = planet.land;
   const terrain = landSeed(planet);
   const baked = useRef<THREE.WebGLCubeRenderTarget | null>(null);
@@ -84,13 +88,15 @@ export const PlanetBody = memo(function PlanetBody({ planet, order }: { planet: 
     const map = [family, seed, terrain, kind, detail].join();
     const same = made.current === map; // only sharper or softer
     const bake = () => {
-      const next = family === 'gas' ? bakeCubemap(gl, 'gas', seed, low ? 256 : 512)
-        : bakeCubemap(gl, 'solid', terrain, low ? 256 : 512, { kind, detail });
+      const next = family === 'gas' ? bakeCubemap(gl, 'gas', seed, fineness)
+        : bakeCubemap(gl, 'solid', terrain, fineness, { kind, detail });
       uniforms.uMap.value = next.texture;
       baked.current?.dispose();
       baked.current = next;
-      ground.current = null;
-      firstLights.places.delete(id); // the coast has moved
+      if (!same) {
+        ground.current = null;
+        firstLights.places.delete(id); // the coast has moved
+      }
       shown.current = kind;
       made.current = map;
     };
@@ -101,7 +107,7 @@ export const PlanetBody = memo(function PlanetBody({ planet, order }: { planet: 
       if (!same) uniforms.uHeight.value *= 0.3;
     }, 60);
     return () => clearTimeout(t);
-  }, [gl, family, seed, terrain, kind, detail, low, uniforms]);
+  }, [gl, family, seed, terrain, kind, detail, fineness, uniforms]);
   useEffect(() => () => {
     baked.current?.dispose();
     baked.current = null;
@@ -180,11 +186,18 @@ export const PlanetBody = memo(function PlanetBody({ planet, order }: { planet: 
     ring.current.visible = uniforms.uRings.value > 0.01;
     ring.current.geometry = uniforms.uRingOut.value > ringOuter('gas') + 0.01 ? wideRingGeometry : ringGeometry;
 
+    // From far enough away, a world is lost in the light of its star. What is left there to see and tap is the star.
+    const away = state.camera.position.length();
+    const apart = runtime.gathered ? 1 : smoothstep(4, 11, Math.hypot(
+      state.camera.position.x / away - (state.camera.position.x - b.x) / distance,
+      state.camera.position.y / away - (state.camera.position.y - b.y) / distance,
+      state.camera.position.z / away - (state.camera.position.z - b.z) / distance,
+    ) / pixelAt(state.camera, state.size));
     // Keep small, distant worlds easy to tap.
-    hit.current.scale.setScalar(Math.max(b.radius * 1.12, perPixel * 24));
+    hit.current.scale.setScalar(Math.max(b.radius * 1.12, perPixel * 24 * apart));
     // Below a few pixels, a point of light keeps them from vanishing.
     if (glint.current) {
-      const lit = smoothstep(3.2, 1.6, r / perPixel) * clamp(age.current, 0, 1);
+      const lit = smoothstep(3.2, 1.6, r / perPixel) * clamp(age.current, 0, 1) * apart;
       glint.current.visible = lit > 0.01;
       // Just in front of the world, which would otherwise cover it.
       glint.current.position.copy(state.camera.position).sub(position.current.position).setLength(r * 1.5);

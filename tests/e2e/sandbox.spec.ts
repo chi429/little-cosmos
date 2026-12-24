@@ -46,6 +46,7 @@ test('dragging turns the camera without selecting anything', async ({ page }) =>
     before = await locate(page, 'Lumi');
     expect(before).toEqual(last);
   }).toPass({ timeout: 15_000 });
+  await page.getByRole('slider', { name: 'Size' }).scrollIntoViewIfNeeded();
   const box = (await page.getByRole('slider', { name: 'Size' }).boundingBox())!;
   await page.mouse.move(box.x + box.width * 0.4, box.y + box.height / 2);
   await page.mouse.down();

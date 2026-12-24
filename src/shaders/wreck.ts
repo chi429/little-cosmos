@@ -43,9 +43,9 @@ void main(){
   p*=vec3(1.,.62+.3*fract(k*.37),.72+.28*fract(k*.71));
   vLocal=p;vTone=.7+.5*fract(k*.19);
   p=turn(normalize(aShape.xyz),k+uAge*(.6+2.6*fract(k*.53)))*p;
-  vec4 w=modelMatrix*vec4(place(aRand)+p*size,1.);
-  vWorld=w.xyz;vLit=shaded(w.xyz,uCenter,uRadius);
-  gl_Position=projectionMatrix*viewMatrix*w;
+  vec4 at=vec4(place(aRand)+p*size,1.);
+  vWorld=(modelMatrix*at).xyz;vLit=shaded(vWorld,uCenter,uRadius);
+  gl_Position=projectionMatrix*modelViewMatrix*at;
 }
 `;
 export const CHUNK_FRAGMENT = /* glsl */ `
@@ -71,8 +71,8 @@ uniform float uRadius,uPixel,uHeat,uFade;uniform vec3 uCenter,uColor,uSun;
 varying vec3 vColor;varying float vA;varying float vPuff;
 ${PLACE}
 void main(){
-  vec4 w=modelMatrix*vec4(place(aRand),1.);
-  vec4 mv=viewMatrix*w;
+  vec4 at=vec4(place(aRand),1.);
+  vec4 w=modelMatrix*at,mv=modelViewMatrix*at;
   // One in twelve is a soft puff rather than a grain.
   float pick=fract(aRand.z*91.7);vPuff=step(.917,pick);
   float early=exp(-uAge*.9);

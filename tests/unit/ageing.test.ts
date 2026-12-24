@@ -165,8 +165,8 @@ describe('carrying worlds', () => {
 
   it('knows a near miss from a world left on the other side of the system', () => {
     const { outer } = habitableZone(0.45, 4);
-    expect(nearZone(p('a', 0.45, outer * 1.05), 4, 0, 2)).toBe(true);
-    expect(nearZone(p('a', 0.45, 1), 4, 0, 2)).toBe(false);
+    expect(nearZone(p('a', 0.45, outer * 1.05), 4, 0, 3)).toBe(true);
+    expect(nearZone(p('a', 0.45, 1), 4, 0, 3)).toBe(false);
   });
 
   it('looks after worlds with something living on them, and no others', () => {

@@ -217,12 +217,13 @@ describe('both missions', () => {
   });
 });
 
-it('caps the system at twelve worlds', () => {
+it('caps the system at thirty worlds, each with a name of its own', () => {
   while (u().addPlanet('rocky')) {
     /* fill it */
   }
-  expect(u().planets).toHaveLength(12);
-  expect(new Set(u().planets.map((p) => p.name)).size).toBe(12);
+  expect(u().planets).toHaveLength(30);
+  expect(new Set(u().planets.map((p) => p.name)).size).toBe(30);
+  expect(u().planets.some((p) => /^World \d/.test(p.name))).toBe(false);
 });
 
 describe('The Ring Maker', () => {

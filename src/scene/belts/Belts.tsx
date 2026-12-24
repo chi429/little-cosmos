@@ -57,7 +57,7 @@ const createBeltUniforms = (b: AsteroidBelt) => {
     uInner: { value: inner }, uOuter: { value: outer }, uTurn: { value: 0 }, uPerPixel: { value: 0.001 }, uScale: { value: 1 },
     uDensity: { value: b.density }, uReveal: { value: 0 }, uSelected: { value: 0 },
     uColor: { value: new THREE.Color(b.color) },
-    uWorlds: { value: Array.from({ length: MAX_WORLDS }, () => new THREE.Vector3()) },
+    uWorlds: { value: Array.from({ length: MAX_WORLDS }, () => new THREE.Vector3()) }, uNearby: { value: 0 },
   };
 };
 export function createBeltMaterials(b: AsteroidBelt) {
@@ -83,6 +83,7 @@ const Belt = memo(function Belt({ belt }: { belt: AsteroidBelt }) {
   const geometry = useMemo(() => rockGeometry(count, belt.seed), [count, belt.seed]);
   useEffect(() => () => { geometry.near.dispose(); geometry.far.dispose(); }, [geometry]);
   const mesh = useRef<THREE.Mesh>(null);
+  const band = useRef<THREE.Mesh>(null);
 
   const { uniforms, rocks, dust } = useMemo(() => createBeltMaterials(latest.current), []);
   useEffect(() => () => { rocks.dispose(); dust.dispose(); }, [rocks, dust]);
@@ -104,18 +105,25 @@ const Belt = memo(function Belt({ belt }: { belt: AsteroidBelt }) {
     u.uPerPixel.value = pixelAt(camera, size);
     // Usually as large as small worlds, to be worth looking at; really none is wider than Ceres.
     u.uScale.value = lerp(1, ROCK_REAL, runtime.real);
-    u.uWorlds.value.forEach((v, i) => {
-      const p = planets[i];
-      const body = p && runtime.bodies.get(p.id);
-      if (body) v.set(body.x, body.z, clearing(p, body.radius));
-      else v.setZ(0);
-    });
+    u.uNearby.value = 0;
+    for (const p of planets) {
+      const body = runtime.bodies.get(p.id);
+      if (!body) continue;
+      const clear = clearing(p, body.radius);
+      const at = Math.hypot(body.x, body.z);
+      // Rocks near either edge stray a little over it.
+      const stray = (u.uOuter.value - u.uInner.value) * 0.05 + clear * 1.35;
+      if (at > u.uInner.value - stray && at < u.uOuter.value + stray) u.uWorlds.value[u.uNearby.value++]!.set(body.x, body.z, clear);
+    }
     const out = Math.hypot(camera.position.x, camera.position.z);
     const nearest = Math.hypot(Math.max(0, u.uInner.value - out, out - u.uOuter.value), camera.position.y);
     // A wallpaper is looked at for longer, and from closer.
     const g = lens.paper || LARGEST * u.uScale.value > SHAPELY * u.uPerPixel.value * nearest ? geometry.near : geometry.far;
     g.instanceCount = Math.round(count * u.uDensity.value);
-    if (mesh.current) mesh.current.geometry = g;
+    // Lined-up worlds stand in front of nothing but the sky.
+    const shown = runtime.gathered < 1;
+    if (mesh.current) { mesh.current.geometry = g; mesh.current.visible = shown; }
+    if (band.current) band.current.visible = shown;
   });
 
   const raycast = useMemo(() => {
@@ -125,7 +133,7 @@ const Belt = memo(function Belt({ belt }: { belt: AsteroidBelt }) {
       const r = point ? Math.hypot(point.x, point.z) : 0;
       if (!point || r < uniforms.uInner.value || r > uniforms.uOuter.value) return;
       // Reported as far away, so a world in front of or inside the belt is always picked first.
-      hits.push({ distance: caster.ray.origin.distanceTo(point) + 1e4, point, object: this });
+      hits.push({ distance: caster.ray.origin.distanceTo(point) + 1e9, point, object: this });
     };
   }, [uniforms]);
 
@@ -133,6 +141,7 @@ const Belt = memo(function Belt({ belt }: { belt: AsteroidBelt }) {
     <>
       <mesh ref={mesh} geometry={geometry.near} material={rocks} frustumCulled={false} raycast={() => null} />
       <mesh
+        ref={band}
         geometry={ribbon} material={dust} frustumCulled={false} raycast={raycast}
         onClick={(e) => {
           if (e.delta > 8) return; // a drag, not a tap

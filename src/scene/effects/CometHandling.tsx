@@ -44,7 +44,7 @@ export function CometHandling() {
       if (!spot) return;
       canvas.setPointerCapture(e.pointerId);
       pointer.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
-      thrown.hold(spot, clamp(camera.position.length() / 70, 0.55, 5));
+      thrown.hold(spot, Math.max(0.55, camera.position.length() / 70));
       sound.kindle();
     };
     const move = (e: PointerEvent) => {

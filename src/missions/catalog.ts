@@ -99,7 +99,7 @@ export const ACHIEVEMENTS: Achievement[] = [
   {
     id: 'full-sky',
     title: 'Full sky',
-    description: 'Fill the system with twelve worlds.',
+    description: 'Gather twelve worlds round one star.',
     test: (ps) => ps.length >= 12,
   },
 ];

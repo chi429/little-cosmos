@@ -63,7 +63,7 @@ export function StarControls({ star }: { star: Star }) {
   const warmth = starWarmth(star);
   const zone = habitableZone(undefined, warmth);
   // Step back from the star to see where the zone goes.
-  const stepBack = () => { if (useUi.getState().view !== 'system') useUi.getState().setView('system'); };
+  const stepBack = () => { const { view, scope, setView } = useUi.getState(); if (view !== 'system' || scope !== 'chosen') setView('system', 'chosen'); };
   const swallowed = SWALLOWS.find(([, reach]) => star.size > reach)?.[0];
   const [least, typical, most] = info.size;
   return (
