@@ -512,11 +512,14 @@ export function CameraRig() {
         if (comparing && runtime.lineup) target.current.copy(runtime.lineup.centre as THREE.Vector3);
         else target.current.set((visitor ?? b)?.x ?? 0, (visitor ?? b)?.y ?? 0, (visitor ?? b)?.z ?? 0);
         const turned = b ? shortest(bearingOf(b.orbit) - m.bearing) : 0;
-        // Rise slightly mid-flight so long moves arc instead of sliding.
-        const arc = Math.sin(k * Math.PI) * 0.14;
         const { from: { radius: before }, to: { radius: after } } = m;
+        const gone = m.riding ? m.fromTarget.length() : m.fromTarget.distanceTo(target.current);
+        // Rise slightly mid-flight so long moves arc instead of sliding. With next to nowhere to go, as when leaving
+        // the title for the same view, that would only tip the whole system up and straight back, like a bounce.
+        const far = Math.max(gone / Math.max(before, after), Math.abs(Math.log(before / after)), Math.abs(m.to.theta - m.from.theta));
+        const arc = Math.sin(k * Math.PI) * 0.14 * THREE.MathUtils.smoothstep(far, 0.5, 1.5);
         // Between worlds that are a long way apart, step back on the way to see where the journey goes.
-        const peak = m.riding || m.fromGathered !== null ? 0 : m.fromTarget.distanceTo(target.current) * 0.6;
+        const peak = m.riding || m.fromGathered !== null ? 0 : gone * 0.6;
         const hopping = peak > Math.max(36, before * 1.5, after * 1.5);
         const s = new THREE.Spherical(
           hopping ? Math.pow(peak, Math.sin(k * Math.PI)) * Math.pow(k < 0.5 ? before : after, 1 - Math.sin(k * Math.PI))

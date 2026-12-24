@@ -91,6 +91,31 @@ test('resizing the window keeps the view the player chose, without a bounce', as
   expect(Math.hypot(after.x - before.x, after.y - before.y)).toBeLessThan(4);
 });
 
+for (const way of [/^Return to/, 'Discovery']) {
+  test(`coming in from the title by “${way === 'Discovery' ? way : 'Return'}” does not make the system bounce`, async ({ page }) => {
+    await enter(page, 'free');
+    await page.getByRole('button', { name: 'Pause time' }).click(); // so that only the camera can move anything
+    await page.waitForTimeout(1500); // for the autosave
+    await page.reload();
+    const button = page.getByRole('main').getByRole('button', { name: way });
+    await expect(button).toBeVisible();
+    await page.waitForTimeout(3800); // the title has a flight of its own
+    // The picture slides to make room for the panels, but tipping it would also change how tall the system looks.
+    const heights = await button.evaluate(async (el: HTMLElement) => {
+      el.click();
+      const seen: number[] = [];
+      for (const end = performance.now() + 1800; performance.now() < end;) {
+        await new Promise(requestAnimationFrame);
+        const ys = [...document.querySelectorAll<HTMLElement>('[data-planet-label]')].map((l) => Number(l.dataset.y)).filter(Number.isFinite);
+        if (ys.length > 1) seen.push(Math.max(...ys) - Math.min(...ys));
+      }
+      return seen;
+    });
+    expect(heights.length).toBeGreaterThan(10);
+    expect(Math.max(...heights) - Math.min(...heights)).toBeLessThan(6);
+  });
+}
+
 test('create, customise, rename and delete a world', async ({ page }) => {
   const clean = watchErrors(page);
   await enter(page, 'free');
