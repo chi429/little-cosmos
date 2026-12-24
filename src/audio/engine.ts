@@ -2,6 +2,7 @@
  * All sound is synthesised here; there are no audio files. Nothing is heard
  * until unlock() runs from a user gesture.
  */
+import type { Ring } from '../simulation/finds';
 import { hertz } from '../simulation/music';
 import { useSettings } from '../store/settingsStore';
 import type { Creature, SculptTool } from '../types/planet';
@@ -486,6 +487,29 @@ class SoundEngine {
     [10, 12, 13, 15, 17, 20].forEach((step, i) => this.tone(hertz(step), breaks + 0.2 + i * 0.14, 8, 0.092 - i * 0.007));
     [15, 18, 20, 22].forEach((step, i) => this.tone(hertz(step), breaks + 1.7 + i * 0.5, 7, 0.05 - i * 0.006));
   }
+  /** Something coming down out of the sky: nothing at all to begin with, then the rush of it, and the blow a moment after its light. */
+  fall(shows: number, lands: number, felt: number) {
+    const way = lands - shows;
+    [19, 17, 15].forEach((step, i) => this.tone(hertz(step), shows + i * 0.14, 2.2, 0.03 - i * 0.006));
+    this.rush(260, 1900, way * 0.92, 0.1, shows + 0.2);
+    this.rush(3600, 700, way * 0.8, 0.045, shows + 0.5);
+    // Bits breaking off it.
+    [0.55, 0.6, 0.78, 0.82].forEach((k, i) => this.rush(4200 - i * 500, 1400, 0.12, 0.06, shows + way * k));
+    // Felt through the ground first, and high enough for a phone to play some of it.
+    this.rush(900, 70, 1.6, 0.3, felt);
+    this.rush(240, 48, 4.6, 0.34, felt + 0.05);
+    [-10, -9, -5].forEach((step, i) => this.tone(hertz(step), felt + i * 0.04, 5 - i, 0.24 - i * 0.05, 'triangle'));
+    [0, 0.21, 0.5, 0.92, 1.5].forEach((at, i) => this.rush(620 - i * 60, 180, 0.4, 0.09 - i * 0.012, felt + 0.7 + at));
+    // And then how quiet it is.
+    [5, 8, 10, 13, 15].forEach((step, i) => this.tone(hertz(step), felt + 2.6 + i * 0.42, 6, 0.045 - i * 0.004));
+  }
+  /** There it is. */
+  found() { [10, 13, 15, 18].forEach((step, i) => this.tone(hertz(step), i * 0.11, 2.4, 0.055 - i * 0.006)); }
+  /** Into a pocket: a rustle, and the same chord the other way round, low enough to be the end of something. */
+  keep() {
+    this.rush(1800, 420, 0.22, 0.08);
+    [0, 5, 8, 10, 13, 15, 20].forEach((step, i) => this.tone(hertz(step), 0.12 + i * 0.1, 4.6, 0.075 - i * 0.007, i < 2 ? 'triangle' : 'sine'));
+  }
   /** A low note that comes up slowly, and is gone again by the end. */
   private depth(hz: number, delay: number, seconds: number, level: number) {
     const { ctx } = this;
@@ -509,6 +533,35 @@ class SoundEngine {
   hum(young: boolean, level: number, pan = 0, delay = 0) {
     const steps = [[7, 8, 7], [8, 10, 8], [7, 5, 7]][Math.floor(Math.random() * 3)]!.map((step) => step + (young ? 5 : 0));
     this.sing(steps, 0.55, level * 0.75, { pan, delay, type: 'triangle', waver: 0.02, rate: 6 });
+  }
+  /**
+   * A stone that has been tapped: its world's own instrument, and over it whatever the stone is made of.
+   * `step` is the note, and `small` runs from 0 for a boulder to 1 for a crumb.
+   */
+  stone(ring: Ring, instrument: Instrument, step: number, small = 0.5, level = 1, pan = 0, delay = 0) {
+    const hz = hertz(step + 5);
+    const own = (up: number, loud: number) => this.play(instrument, step + up, 0.2 * loud * level, pan, true, delay);
+    const part = (times: number, seconds: number, loud: number, type?: OscillatorType) => this.tone(hz * times, delay, seconds * (1.25 - small * 0.5), loud * level, type);
+    if (ring === 'chime') { own(5, 0.7); part(2, 1.8, 0.05); part(5.4, 0.7, 0.018); part(8.9, 0.3, 0.008); }
+    else if (ring === 'sing') { own(5, 0.45); part(2, 3.2, 0.06); part(4.02, 2.2, 0.018); }
+    // The voice of a bell: its notes don't belong to any scale, and the lowest goes on longest.
+    else if (ring === 'toll') { own(-5, 0.5); part(0.5, 5, 0.12, 'triangle'); part(1, 4.2, 0.08); part(1.2, 3, 0.04); part(1.5, 2.4, 0.03); part(2, 2, 0.035); part(2.67, 1.1, 0.018); }
+    else if (ring === 'knock') { own(0, 0.8); part(0.75, 0.16, 0.13, 'triangle'); this.rush(700, 260, 0.07, 0.12 * level, delay); }
+    else if (ring === 'click') { own(5, 0.7); part(3.1, 0.09, 0.05, 'triangle'); this.rush(3200, 1500, 0.035, 0.13 * level, delay); }
+    else if (ring === 'crunch') { own(0, 0.45); [0, 0.06, 0.1, 0.17].forEach((at, i) => this.rush(4200 - i * 500, 1600, 0.05, (0.1 - i * 0.015) * level, delay + at)); }
+    // Sand sliding down: a hum that comes up from nowhere, and grains hissing over it.
+    else { own(-5, 0.3); [0.5, 0.502, 1].forEach((times, i) => this.depth(hz * times, delay, 2.6, (0.12 - i * 0.03) * level)); this.rush(2600, 1500, 1.9, 0.035 * level, delay); }
+  }
+  /** A stone coming up out of the dust, or going back to where it lay. */
+  lift(up: boolean) {
+    this.rush(up ? 900 : 700, up ? 2400 : 240, up ? 0.28 : 0.16, 0.09);
+    (up ? [10, 15] : [8]).forEach((step, i) => this.tone(hertz(step), i * 0.09, 1.1, 0.05));
+  }
+  /** The spark: a crack, and what is left of it ringing. */
+  spark() {
+    this.rush(6200, 900, 0.09, 0.3);
+    this.rush(3000, 5200, 0.5, 0.045, 0.05);
+    [20, 22, 25].forEach((step, i) => this.tone(hertz(step), 0.05 + i * 0.05, 1.2, 0.026));
   }
   /** Knuckles on a shell, and something inside knocking back. */
   knock(level = 1) {

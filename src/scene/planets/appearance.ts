@@ -8,6 +8,7 @@ import { LANTERNS, firstLights } from '../../simulation/firstLights';
 import { TOUCHES, seaGlow } from '../../simulation/seaGlow';
 import { supportsLife } from '../../simulation/terraforming';
 import { MAX_BANDS, ringBands, ringEdges, ringFill } from '../../simulation/rings';
+import { FALL, falling } from '../../simulation/falling';
 import { flash, heat, showing, spread, winding, type Wreck } from '../../simulation/wreck';
 import { sharedUniforms } from '../shared';
 import { FACES, facesOf } from '../../simulation/crystal';
@@ -83,6 +84,8 @@ export const createSurfaceUniforms = (p: Planet, warmth: number) => ({
   uNewBand: { value: 2 },
   uHeat: { value: 0 },
   uBlast: { value: new THREE.Vector4() },
+  /** Where something has just come down, and how hot the ground still is there. */
+  uEmber: { value: new THREE.Vector4(FALL.x, FALL.y, FALL.z, 0) },
   uMoons: { value: Array.from({ length: MAX_MOONS }, () => new THREE.Vector4()) },
   uMoonCount: { value: 0 },
   uAtmos: { value: p.atmosphere },
@@ -250,6 +253,18 @@ export function showWreck(u: SurfaceUniforms, p: Planet, wreck: Wreck | null, ro
   u.uBlast.value.set(x, y, z, flash(age));
 }
 const blastAt = new THREE.Vector3();
+const UP = new THREE.Vector3(0, 1, 0);
+
+/** Lights the ground with whatever is falling on it, and leaves it glowing where that landed. */
+export function showFalling(u: SurfaceUniforms, id: string, rotation: THREE.Euler, spin: number) {
+  const here = falling.planetId === id;
+  u.uEmber.value.w = here ? falling.heat : 0;
+  if (!here) return;
+  const { at, much } = falling.light;
+  if (much < 0.003) return;
+  const { x, y, z } = blastAt.set(at.x, at.y, at.z).applyAxisAngle(UP, spin).applyEuler(rotation).multiplyScalar(u.uRadius.value);
+  u.uBlast.value.set(x, y, z, much);
+}
 
 /** How warm a world looks. While its star grows old a living one shows the strain, and no more than that. */
 const looksLike = (p: Planet, warmth: number) => {

@@ -11,6 +11,7 @@ import { useMissions } from '../../store/missionStore';
 import { useSettings, type Quality } from '../../store/settingsStore';
 import { useUi } from '../../store/uiStore';
 import { useUniverse } from '../../store/universeStore';
+import type { Find } from '../../simulation/finds';
 import type { Sort } from '../../simulation/nature';
 import { DEFAULT_STAR, MAX_STARS } from '../../simulation/stars';
 import type { PlanetType } from '../../types/planet';
@@ -23,6 +24,7 @@ import { Album, AlbumPicture } from './Album';
 import { BeltGlyph } from './BeltInspector';
 import { CometGlyph } from './CometGlyph';
 import { FieldGuide, GuidePage } from './FieldGuide';
+import { StonePage, StoneShelf } from './StoneShelf';
 import { StarGlyph } from './StarInspector';
 import { TypeGlyph } from './TypeGlyph';
 
@@ -161,6 +163,7 @@ function HelpDialog() {
     ['Stay for the night', 'Once life has settled everywhere, lights come on in the dark. See a world’s night side from its settings, and draw on the glowing sea.'],
     ['Meet the animals', 'When life has settled everywhere, eggs appear along the shore. Tap Go down to stand on the world, then tap an egg, and tap it again. Drag to walk about, and tap anyone to say hello.'],
     ['Have a world to yourself', 'Turn off Creatures here in a world’s settings, and it goes quiet. Nobody is lost: they sleep until you turn it on again.'],
+    ['Collect stones', 'Go down to a world with solid ground and tap a stone to hear it ring. Pick it up to look closer: at its grains, at what it is made of, and with two tools that real rovers carry. Every kind you find goes on a shelf in Discoveries.'],
     ['Name the moons', 'Pick a moon in a world’s settings and type a name. If it ever breaks up, its rings remember it.'],
     ['Cast shadows', 'Drag a moon between its world and the star, and its shadow falls on the world.'],
     ['Meet the visitors', 'Every few minutes something passes through. When you hear bells, tap the glint to go and see. If you miss one, it will be back.'],
@@ -185,14 +188,18 @@ function CollectionDialog() {
   const { unlocked, completed, discoveries, progress } = useMissions();
   const [picture, setPicture] = useState<Shown | null>(null);
   const [page, setPage] = useState<Sort | null>(null);
+  const [stone, setStone] = useState<Find | null>(null);
   if (page)
     return <Dialog title="Discoveries" wide leaf={page}><GuidePage id={page} onTurn={setPage} onBack={() => setPage(null)} /></Dialog>;
+  if (stone)
+    return <Dialog title="Discoveries" wide leaf={stone}><StonePage find={stone} onTurn={setStone} onBack={() => setStone(null)} /></Dialog>;
   if (picture)
     return <Dialog title="Discoveries" wide leaf="picture"><AlbumPicture picture={picture} onBack={() => setPicture(null)} /></Dialog>;
   return (
     <Dialog title="Discoveries" wide>
       <Album onOpen={setPicture} />
       <FieldGuide onOpen={setPage} />
+      <StoneShelf onOpen={setStone} />
       <h3 className="mt-7 mb-3 text-lg">Worlds</h3>
       <ul className="grid grid-cols-3 gap-x-2 gap-y-4 sm:grid-cols-5">
         {(Object.keys(TYPE_INFO) as PlanetType[]).map((t) => {

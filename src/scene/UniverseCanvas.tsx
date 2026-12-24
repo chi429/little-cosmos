@@ -22,6 +22,7 @@ import { print } from './print';
 import { Belts } from './belts/Belts';
 import { Bursts } from './effects/Bursts';
 import { CometHandling } from './effects/CometHandling';
+import { FallingStar } from './effects/FallingStar';
 import { LastBreath } from './effects/LastBreath';
 import { Music } from './effects/Music';
 import { PostEffects } from './effects/PostEffects';
@@ -51,6 +52,9 @@ import { sharedUniforms } from './shared';
 import { Finest, Steady } from './Steady';
 import { Sky } from './stars/Sky';
 import { Star } from './stars/Star';
+import { HeldStone } from './stones/HeldStone';
+import { StonePainter } from './stones/StonePainter';
+import { Stones } from './stones/Stones';
 
 /** Climate runs at 10 Hz, however fast time goes; that is plenty and keeps React quiet. */
 const CLIMATE_STEP = 0.1;
@@ -159,6 +163,8 @@ export function UniverseCanvas({ onLost }: { onLost: () => void }) {
         <CloudSea />
         <Creatures />
         <Meadow />
+        <FallingStar />
+        <Stones /><HeldStone />
         <Wreck />
         <LastBreath />
         <Visitors />
@@ -169,7 +175,7 @@ export function UniverseCanvas({ onLost }: { onLost: () => void }) {
         <LabelProjector />
         <ZoneGrip />
         <Carrying />
-        <PortraitRenderer /><LikenessPainter />
+        <PortraitRenderer /><LikenessPainter /><StonePainter />
         {!low && <PostEffects />}
         <Exposure />
       </Curtain>

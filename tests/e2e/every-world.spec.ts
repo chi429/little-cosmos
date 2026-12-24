@@ -5,7 +5,7 @@ import { noOverflow, smallControls, watchErrors } from './helpers';
 
 const SHOTS = process.env.SHOTS;
 
-const EARLIER = ['first-life', 'frozen-frontier', 'ring-maker', 'ocean-of-life', 'two-moons', 'stable-system', 'red-giant', 'first-footprints', 'deep-sky'];
+const EARLIER = ['first-life', 'frozen-frontier', 'ring-maker', 'ocean-of-life', 'two-moons', 'stable-system', 'red-giant', 'first-footprints', 'deep-sky', 'fallen-star'];
 const world = (id: string, name: string, type: string, distance: number, phase: number, more: object = {}) =>
   ({ id, name, type, radius: 0.9, distance, color: '#dcbf95', moons: 0, seed: 238, phase, ...more });
 const alive = { atmosphere: 0.45, water: 0.55, waterTarget: 0.55, life: 1, lifeSeeded: true, lights: 0.8, stability: 1, habitability: 96 };

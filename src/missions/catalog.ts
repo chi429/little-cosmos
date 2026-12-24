@@ -2,6 +2,7 @@ import { ringColors } from '../simulation/rings';
 import { FIRST_LIGHT } from '../simulation/terraforming';
 import type { Planet, PlanetType } from '../types/planet';
 import { deepSky } from './deepSky';
+import { fallenStar } from './fallenStar';
 import { firstFootprints } from './firstFootprints';
 import { firstLife } from './firstLife';
 import { frozenFrontier } from './frozenFrontier';
@@ -23,6 +24,7 @@ export const MISSIONS: Record<string, MissionDefinition> = {
   [redGiant.id]: redGiant,
   [firstFootprints.id]: firstFootprints,
   [deepSky.id]: deepSky,
+  [fallenStar.id]: fallenStar,
 };
 
 export const isAvailable = (m: MissionDefinition, completed: readonly string[]) =>
@@ -104,6 +106,11 @@ export const ACHIEVEMENTS: Achievement[] = [
     title: 'Land, sea and sky',
     description: 'Have a herd, a pod and a flock at home on one world.',
     test: (ps) => ps.some((p) => new Set(p.nests?.filter((n) => n.stage === 'home').map((n) => n.kind)).size >= 3),
+  },
+  {
+    id: 'every-stone',
+    title: 'A world in your pocket',
+    description: 'Find all 14 kinds of stone.',
   },
   {
     id: 'garden-pair',

@@ -23,7 +23,7 @@ import { Axis } from './Axis';
 import { subjects } from './portraits';
 import { createGround } from './survey';
 import {
-  castShadows, createGlintMaterial, createRingMaterial, createSurfaceMaterial, createSurfaceUniforms, easeAppearance, familyOf, giants, shiftBands, showWreck, surfaces,
+  castShadows, createGlintMaterial, createRingMaterial, createSurfaceMaterial, createSurfaceUniforms, easeAppearance, familyOf, giants, shiftBands, showFalling, showWreck, surfaces,
 } from './appearance';
 import { gemGeometry } from './gem';
 import { Handmade } from './handmade';
@@ -188,6 +188,7 @@ export const PlanetBody = memo(function PlanetBody({ planet, order }: { planet: 
     uniforms.uRadius.value = r;
     uniforms.uPole.value.set(0, 1, 0).applyEuler(tilt.current.rotation);
     showWreck(uniforms, latest.current, wreck, tilt.current.rotation);
+    showFalling(uniforms, id, tilt.current.rotation, b.spin);
     castShadows(uniforms, id, tilt.current.rotation, 1 - runtime.gathered);
     ring.current.visible = uniforms.uRings.value > 0.01;
     ring.current.geometry = uniforms.uRingOut.value > ringOuter('gas') + 0.01 ? wideRingGeometry : ringGeometry;

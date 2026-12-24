@@ -520,6 +520,20 @@ export const createAria = (warmth = 1): Planet =>
     phase: 0.7,
   });
 
+/** Bare rock under hardly any air, where nobody ever goes. Whatever falls on it gets all the way down. */
+export const createCinder = (warmth = 1, planets: readonly Planet[] = []): Planet =>
+  createPlanet('rocky', {
+    name: 'Cinder',
+    radius: 0.8,
+    distance: findOpenDistance('rocky', planets, warmth),
+    color: '#82766e',
+    atmosphere: 0.05,
+    airTarget: 0.05,
+    land: { kind: 'natural', height: 1.45, detail: 1, shuffle: 0 },
+    seed: 571,
+    phase: 3.4,
+  });
+
 /** The three worlds of A Stable Solar System, from the star outwards. */
 export const TRIO = ['pip', 'lyra', 'bo'] as const;
 /** What two laps to one means for distance. */

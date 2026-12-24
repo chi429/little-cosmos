@@ -123,6 +123,8 @@ export interface Planet {
   nests?: readonly Nest[];
   /** The player would rather have it to themselves: whoever lives here stays out of sight until they are asked back. */
   quiet?: boolean;
+  /** It had a sea once that has gone, and left its salt behind. */
+  flooded?: boolean;
   /** How settled the climate is, 0–1. Builds while conditions stay suitable. */
   stability: number;
   /** Drives procedural terrain, natural axial tilt and orbit orientation. */

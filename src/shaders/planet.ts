@@ -141,6 +141,8 @@ uniform vec4 uLamp;
 uniform vec4 uTool;
 /** How far clouds have parted for somebody standing underneath them, 0-1. */
 uniform float uClear;
+/** Where something has come down out of the sky, and how hot the ground still is there. */
+uniform vec4 uEmber;
 uniform mat4 modelMatrix;
 ${FLATTEN}${TERRAIN}${NOISE}${NIGHT}${PLANTS}${REEF}
 float craterAmt;float sea;
@@ -328,6 +330,8 @@ void main(){
   vec3 lit=col*(SUN*day*1.85*shade*(1.-.55*cloudShade)+vec3(.010,.014,.024)*(1.+uAtmos)+.10*uLamp.w);
   // Standing on it, a whole sky lights whatever the star doesn't reach.
   lit+=col*vec3(.055,.085,.140)*glowDay*close*min(1.,uAtmos*2.2);
+  // And where nothing lives, starlight does at night, just enough to see where you are going.
+  lit+=col*vec3(.070,.098,.155)*(.55+.45*dot(n,N))*smoothstep(.06,-.16,nlG)*close*(1.-uLife);
   vec3 H=normalize(L+V);
   vec3 nSea=normalize(N+(snoise(d*70.+uTime*.05)*.012)*T);
   if(close>.01&&isSea>.01){
@@ -344,6 +348,18 @@ void main(){
   float cl=smoothstep(-soft,.75,nlG+(c1-cs)*.55);
   vec3 cloudCol=mix(vec3(.90,.62,.45),vec3(1.),smoothstep(0.,.35,nlG))*SUN*cl*1.28*shade+vec3(.006,.009,.016);
   lit=mix(lit,cloudCol,cloud*.93);
+  if(uEmber.w>.003){
+    float off=distance(d,uEmber.xyz);
+    if(off<.24){
+      // Melted at the bottom, and glowing through the cracks further up.
+      float n1=snoise(d*64.+3.),n2=snoise(d*171.);
+      float melt=smoothstep(.034,.004,off+n1*.010+n2*.004);
+      float cracks=smoothstep(.13,.0,abs(n1*.7+n2*.3))*smoothstep(.070,.018,off+n2*.006);
+      lava+=(vec3(3.,.95,.17)*melt*melt+vec3(2.2,.36,.05)*max(cracks,melt*.6))*uEmber.w*(.86+.14*sin(uTime*.9+n1*7.));
+      vec3 up=normalize(TO_WORLD(uEmber.xyz*.998-d));
+      lit+=col*vec3(1.,.42,.13)*uEmber.w*(.30+.70*max(dot(n,up),0.))*exp(-off*off*230.)*.9;
+    }
+  }
   lit+=lava*(1.-cloud);
   lit+=mix(col,vec3(.9),cloud)*blast(n);
 

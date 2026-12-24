@@ -32,6 +32,7 @@ import { wrecks } from '../simulation/wreck';
 import type { PlanetType } from '../types/planet';
 import { DEEP_SKY } from '../missions/deepSky';
 import { FIRST_FOOTPRINTS } from '../missions/firstFootprints';
+import { findStar, keepStar, liftStar, watchSky } from './fallenStar';
 import { followSong, goDown, helpAlong, singBack, withCompany } from './wildlife';
 import type { Scale } from '../utils/math';
 import { turned } from '../utils/sphere';
@@ -640,6 +641,14 @@ export function runMissionAction(kind: MissionAction, everyoneElse = false) {
       return planetId ? followSong(planetId) : undefined;
     case 'sing-back':
       return void (planetId && singBack(planetId));
+    case 'watch-sky':
+      return planetId ? watchSky(planetId) : undefined;
+    case 'find-star':
+      return planetId ? findStar(planetId) : undefined;
+    case 'lift-star':
+      return planetId ? liftStar(planetId) : undefined;
+    case 'keep-star':
+      return planetId ? keepStar(planetId) : undefined;
     case 'open-camera':
       if (!planetId) return;
       // First, so the camera knows what it is there for.

@@ -76,6 +76,12 @@ export const seedLife = (p: Planet, warmth = 1): Planet =>
 export const supportsLife = (p: Planet, warmth = 1) =>
   hasGround(p.type) && p.water >= MIN_WATER_FOR_LIFE && p.atmosphere >= MIN_AIR_FOR_LIFE && isTemperate(surfaceTemperature(p, warmth));
 
+/** Water enough for a sea. */
+export const SEA_WATER = 0.25;
+/** A world that has just lost its sea remembers that it had one. */
+export const remembering = (was: Planet, is: Planet): Planet =>
+  was.water >= SEA_WATER && is.water < SEA_WATER && !is.flooded ? { ...is, flooded: true } : is;
+
 const approach = (v: number, target: number, step: number) =>
   Math.abs(target - v) <= step ? target : v + Math.sign(target - v) * step;
 
@@ -119,5 +125,5 @@ export function stepEnvironment(p: Planet, dt: number, warmth = 1): Planet {
     lights === p.lights
   )
     return p;
-  return { ...p, water, atmosphere, stability, life, lifeSeeded, lights };
+  return remembering(p, { ...p, water, atmosphere, stability, life, lifeSeeded, lights });
 }

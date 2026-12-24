@@ -2,18 +2,21 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { callOf, goUp, hushed, meet, placeEgg, reunion, singBack } from '../../app/wildlife';
+import { putBack, ringStone } from '../../app/stones';
 import { sound } from '../../audio/engine';
 import { hatching } from '../../simulation/hatching';
 import { herds } from '../../simulation/herds';
 import { isGiant } from '../../simulation/planetFactory';
+import { falling } from '../../simulation/falling';
 import { rising } from '../../simulation/rising';
 import { runtime } from '../../simulation/runtime';
+import { stones } from '../../simulation/stones';
 import { stroll } from '../../simulation/stroll';
 import { animalsOut } from '../../store/settingsStore';
 import { useUi } from '../../store/uiStore';
 import { useUniverse } from '../../store/universeStore';
 import { ontoLand, placeUnder } from '../planets/touch';
-import { animalAt } from './finding';
+import { animalAt, stoneAt } from './finding';
 
 /** How far a finger can stray and still have only tapped, in pixels. */
 const TAP = 9;
@@ -64,8 +67,11 @@ export function StrollHandling() {
     const move = (e: PointerEvent) => {
       const f = held.get(e.pointerId);
       if (!f) {
-        if (e.pointerType === 'mouse' && !e.buttons && e.target === canvas && walking())
-          canvas.style.cursor = useUi.getState().basket || hushed(stroll.planetId) || animalAt(e.clientX, e.clientY, 16, camera as THREE.PerspectiveCamera, canvas) ? 'pointer' : 'grab';
+        if (e.pointerType === 'mouse' && !e.buttons && e.target === canvas && walking()) {
+          const { basket, held: inHand } = useUi.getState();
+          const eye = camera as THREE.PerspectiveCamera;
+          canvas.style.cursor = !inHand && (basket || hushed(stroll.planetId) || animalAt(e.clientX, e.clientY, 16, eye, canvas) || stoneAt(e.clientX, e.clientY, 16, eye, canvas)) ? 'pointer' : 'grab';
+        }
         return;
       }
       e.stopPropagation();
@@ -78,7 +84,7 @@ export function StrollHandling() {
         canvas.style.cursor = 'grabbing';
       }
       if (!tap || held.size > 1) held.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      if (held.size > 1 && before) stroll.zoom(Math.log(before / Math.max(1, gap())) * 0.6);
+      if (held.size > 1 && before && !useUi.getState().held) stroll.zoom(Math.log(before / Math.max(1, gap())) * 0.6);
     };
     const up = (e: PointerEvent) => {
       if (!held.delete(e.pointerId)) return;
@@ -92,7 +98,9 @@ export function StrollHandling() {
     };
     /** Whoever is there says hello. Bare ground is somewhere to go, or somewhere to put an egg. */
     const touch = (x: number, y: number, slack: number) => {
-      const { photo, basket } = useUi.getState();
+      const { photo, basket, held: inHand } = useUi.getState();
+      // With something in the hand, that is all there is.
+      if (inHand) return ringStone();
       const b = runtime.bodies.get(stroll.planetId!);
       const planet = useUniverse.getState().planets.find((p) => p.id === stroll.planetId);
       if (!b || !planet) return;
@@ -104,6 +112,8 @@ export function StrollHandling() {
       if (hushed(planet.id)) { if (!photo && !singBack(planet.id) && at) stroll.go(at); return; }
       const a = animalAt(x, y, slack, camera as THREE.PerspectiveCamera, canvas);
       if (a) return meet(a);
+      const s = photo ? null : stoneAt(x, y, slack, camera as THREE.PerspectiveCamera, canvas);
+      if (s) return ringStone(s);
       if (at && !photo) stroll.go(at);
     };
     const click = (e: MouseEvent) => {
@@ -114,13 +124,13 @@ export function StrollHandling() {
       if (!walking() || e.target !== canvas) return;
       e.preventDefault();
       e.stopPropagation();
-      stroll.zoom(THREE.MathUtils.clamp(e.deltaY * (e.ctrlKey ? 0.006 : 0.0011), -0.2, 0.2));
+      if (!useUi.getState().held) stroll.zoom(THREE.MathUtils.clamp(e.deltaY * (e.ctrlKey ? 0.006 : 0.0011), -0.2, 0.2));
     };
     const press = (e: KeyboardEvent) => {
       if (!useUi.getState().down || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
-      const { photo, spectacle, dialog, basket } = useUi.getState();
+      const { photo, spectacle, dialog, basket, held: inHand } = useUi.getState();
       // The first button has the focus on arriving, which other shortcuts leave alone.
-      if ((e.key === 'Escape' || (e.key === 'g' && (e.target as HTMLElement).closest('button'))) && !photo && !spectacle && !dialog) { if (basket) useUi.getState().setBasket(null); else goUp(); return; }
+      if ((e.key === 'Escape' || (e.key === 'g' && (e.target as HTMLElement).closest('button'))) && !photo && !spectacle && !dialog) { if (inHand) putBack(); else if (basket) useUi.getState().setBasket(null); else goUp(); return; }
       if (!walking() || (e.target as HTMLElement).closest('input, select, textarea, [role="slider"], [role="radio"]')) return;
       if (KEYS[e.key]) { e.preventDefault(); keys.current.add(e.key); }
       else if (e.key === '+' || e.key === '=') stroll.zoom(-0.12);
@@ -155,17 +165,19 @@ export function StrollHandling() {
     const dt = Math.min(raw, 0.05);
     const b = stroll.planetId ? runtime.bodies.get(stroll.planetId) : undefined;
     if (!b || !useUi.getState().down) { fingers.current.clear(); keys.current.clear(); return; }
-    if (hatching.current || rising.current) { stroll.wheel = null; moved.current.x = moved.current.y = 0; return; }
+    if (hatching.current || rising.current || falling.current) { stroll.wheel = null; moved.current.x = moved.current.y = 0; return; }
     const spin = stroll.turnSky(dt);
     if (spin !== null) { b.spin = spin; b.swing = 0; }
     stroll.held = fingers.current.size > 0;
     const { x, y } = moved.current;
-    if (stroll.held) stroll.drag(x, y, dt);
+    const inHand = !!useUi.getState().held;
+    if (stroll.held) { if (inHand) stones.spin(x, y, dt); else stroll.drag(x, y, dt); }
     moved.current.x = moved.current.y = 0;
     let ahead = 0;
     let round = 0;
     for (const k of keys.current) { ahead += KEYS[k]![0]; round += KEYS[k]![1]; }
-    if (walking()) stroll.steer(ahead, round);
+    if (inHand) { if (ahead || round) stones.spin(-round * dt * 0.4, -ahead * dt * 0.4, dt); }
+    else if (walking()) stroll.steer(ahead, round);
     const company = reunion();
     if (company) herds.keepStill(company);
     stroll.behold(company, freeFrame(camera as THREE.PerspectiveCamera, size.width, size.height));
@@ -173,7 +185,7 @@ export function StrollHandling() {
 
     // Every so often somebody nearby has something to say, to nobody in particular.
     chatter.current -= dt;
-    if (chatter.current > 0 || !walking()) return;
+    if (chatter.current > 0 || !walking() || inHand) return;
     chatter.current = THREE.MathUtils.randFloat(...CHATTER);
     const planet = useUniverse.getState().planets.find((p) => p.id === b.id);
     if (!animalsOut(planet)) return;

@@ -15,7 +15,8 @@ A relaxing 3D sandbox where you build a miniature solar system and bring its wor
   Then *A Stable Solar System*: bring Pip, Lyra and Bo into time with each other, and watch the light between them draw two hearts. Finishing unlocks the Crystal world.
   Next comes *The Red Giant*: let your star grow old, carry your living worlds after its warm zone as it swells, watch its outer layers roll past as a glowing cloud, then bring everyone home to the little white star that is left. Finishing lets you choose the colours of your night sky.
   Next comes *First Footprints*: find Tansy, a green and silent world, go down to it, warm its egg, and follow whoever hatches home to its herd. Finishing gives you the egg basket.
-  Last comes *The Deep Sky*: follow a song down into the clouds of a giant, sing back, and find out who has been singing. Finishing unlocks the Reef world.
+  Next comes *The Deep Sky*: follow a song down into the clouds of a giant, sing back, and find out who has been singing. Finishing unlocks the Reef world.
+  Last comes *The Fallen Star*: go down to Cinder in the dark, watch something fall out of the sky, and find out what it is made of. Finishing gives you a pocket for every stone you have found.
 - **Free Play** has no goals. Keep up to thirty worlds, from 0.4 AU out to 100,000, where a star's pull gives out, and change anything about them.
 - **Fourteen kinds of world**: rocky worlds, ocean worlds, ice worlds, dwarf planets, gas giants, ice giants, hot Jupiters and Super Saturns, plus Bloom worlds, Aurora worlds, Pearl giants, Lantern worlds, Crystal worlds and Reef worlds to unlock.
 - **Eight kinds of star**: yellow, orange and white stars, red dwarfs, blue giants, red giants, white dwarfs and pulsars, each in its real range of sizes. A brighter star pushes the warm zone outwards.
@@ -28,6 +29,9 @@ A relaxing 3D sandbox where you build a miniature solar system and bring its wor
 - **Sculpting**: shape a solid world by hand. Draw mountain ranges, raise volcanoes, leave craters, dig out seas and smooth it all down again. What you make stays put whatever the rest of the land does.
 - **Moons**: give a world up to ten, then pick a name, size and colour for each. Up close, the names follow the moons round.
 - **Rings from moons**: drag a moon inside the glowing line and it breaks up. The pieces wind into a band of rings in that moon's colour, and the rings remember its name.
+- **Stones**: go down to a world with solid ground and there are stones lying about, fourteen kinds in all. Which ones depends on the world: how hot it is, how much air and sea it has, and what has fallen on it. Each kind rings with a sound of its own.
+- **Closer looks**: pick a stone up and look at its grains, then at the elements it is made of. Zap it with a spark or shine a violet torch on it, as rovers do on Mars. Every card says who found that out and how sure they are, and the shelves in Discoveries lead to where it was published.
+- **Quiet worlds**: turn off *Creatures here* and a world is all yours. Its families sleep until you turn it on again.
 - **Night lights**: once life has settled everywhere, lanterns come on along a dark coast, then spread inland and join up. If the climate turns bad they go out again.
 - **Animals**: once a world is alive all over, eggs appear along its shore. Tap one and it rocks; tap again and it hatches at sunrise. Herds live on the land, whales in the sea and flocks in the sky, in their own world's colours. Nobody ever dies: if it gets too hot or cold they curl up in their eggs and sleep until it is mild.
 - **Every world its own**: who hatches depends on the world, for reasons that are true on Earth too. They are tall on a small world, six-legged on a heavy one, woolly in the cold, big-eared in the heat, and dark with great round eyes beside a red dwarf. Change a world and the next eggs change with it.
@@ -57,6 +61,7 @@ A relaxing 3D sandbox where you build a miniature solar system and bring its wor
 | Draw on a night sea | Move the mouse over the dark water | Drag a finger across it |
 | Walk about on a world | Go down, then drag, or use the arrow keys | Go down, then drag with one finger |
 | Meet an animal | Click it | Tap it |
+| Ring a stone | Go down, then click it. Click again to pick it up | Go down, then tap it. Tap again to pick it up |
 | Ring a Crystal world | Click or drag across it | Tap it, or drag a finger across |
 | Resize the inspector | – | Drag its handle: peek, half, full |
 

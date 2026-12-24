@@ -27,6 +27,7 @@ import { USUAL_REACH, stroll } from '../simulation/stroll';
 import { DEEP_SKY, VERSES, isStillSecret, sungFlag, versesSung } from '../missions/deepSky';
 import type { MissionProgress } from '../missions/missionEngine';
 import { FIRST_FOOTPRINTS } from '../missions/firstFootprints';
+import { standFor, starStory } from '../missions/fallenStar';
 import type { Creature, Nest, Planet } from '../types/planet';
 import { apart, between, dot, level, spinForSun, towards, turn, turned, walk, type Point } from '../utils/sphere';
 
@@ -39,7 +40,7 @@ export const sunFrom = (b: Body): Point => {
 };
 
 /** Whether this is the world that a mission being played is about. */
-const isAbout = (missionId: string, planetId: string) => {
+export const isAbout = (missionId: string, planetId: string) => {
   const { progress } = useMissions.getState();
   return progress.status === 'active' && progress.missionId === missionId && progress.planetId === planetId;
 };
@@ -48,7 +49,8 @@ export const isTheirStory = ({ status, missionId, planetId }: MissionProgress, i
   status === 'active' && planetId === id && (missionId === FIRST_FOOTPRINTS || missionId === DEEP_SKY);
 /** Remembers something for a mission that goes down to a world, if this is the one. */
 export const mark = (flag: string, planetId: string) => {
-  if (isTheirStory(useMissions.getState().progress, planetId)) useMissions.getState().mark(flag);
+  const { progress } = useMissions.getState();
+  if (isTheirStory(progress, planetId) || starStory(progress, planetId)) useMissions.getState().mark(flag);
 };
 
 /** Makes a world quiet, or wakes everybody on it. Nobody is lost: they are exactly where they were. */
@@ -112,6 +114,8 @@ export const canGoDown = (p: Planet | undefined): p is Planet => !!p && grounds.
 
 /** Somewhere worth arriving at: by the family the player has come to see, or the one nearest to what they were looking at, or on the nearest shore. */
 function landing(p: Planet, view: Point, to?: number): { at: Point; facing: Point } {
+  const told = standFor(useMissions.getState().progress, p.id);
+  if (told) return told;
   const lost = hushed(p.id) && !hasFlag('found');
   const families = herds.planetId === p.id && !lost ? herds.families.filter((f) => f.members.length) : [];
   const near = families.find((f) => f === herds.families[to ?? -1]) ?? [...families].sort((a, b) => dot(b.members[0]!.at, view) - dot(a.members[0]!.at, view))[0];
@@ -187,11 +191,12 @@ export function goDown(to?: number) {
   const { at, facing } = landing(p, turned(viewer.from(b), b, 'own'), to);
   // Someone who was looking at the dark side has come to see the night.
   const giant = isGiant(p.type);
-  const sun = hushed(p.id) ? BEFORE_DAWN : ui.night ? NIGHT : giant ? EARLY : MORNING;
+  const dark = ui.night || starStory(useMissions.getState().progress, p.id)?.kept === false;
+  const sun = hushed(p.id) ? BEFORE_DAWN : dark ? NIGHT : giant ? EARLY : MORNING;
   const ahead = giant ? sidelit(b, at, facing, sun) : facing;
   if (hushed(p.id)) hideChoir(p, at, ahead);
   stroll.arrive(p.id, at, ahead, giant ? GIANT_REACH : USUAL_REACH);
-  stroll.wheelTo(sun, sunFrom(b), b, calm() ? 0 : 2.4, !ui.night);
+  stroll.wheelTo(sun, sunFrom(b), b, calm() ? 0 : 2.4, !dark);
   ui.setDown(true);
   mark('down', p.id);
   sound.air();
@@ -328,7 +333,7 @@ export function endHatching() {
 }
 
 /** Goes down to a world for whatever a mission wants there. Says whether the player was down there already. */
-function isDownOn(planetId: string): boolean {
+export function isDownOn(planetId: string): boolean {
   const ui = useUi.getState();
   if (ui.down && stroll.planetId === planetId) return true;
   if (useUniverse.getState().selectedId !== planetId || ui.view !== 'planet') focusPlanet(planetId);

@@ -16,3 +16,6 @@ export const useLayout = () => useSyncExternalStore(subscribe, read);
 /** True when there are fewer CSS pixels across than this, once `taken` of them are used up. */
 export const useNarrow = (below: number, taken = 0) =>
   useSyncExternalStore(subscribe, () => window.innerWidth - taken < below);
+
+/** The size of the window, in CSS pixels. */
+export const useScreen = () => ({ width: useSyncExternalStore(subscribe, () => window.innerWidth), height: useSyncExternalStore(subscribe, () => window.innerHeight) });

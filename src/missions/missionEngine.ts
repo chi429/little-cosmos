@@ -8,9 +8,10 @@ import type { Planet, PlanetType } from '../types/planet';
 
 export type MissionAction = 'create-world' | 'select-world' | 'add-water' | 'thicken-air' | 'seed-life' | 'show-moons' | 'cast-shadow' | 'show-night'
   | 'add-moon' | 'open-camera' | 'play-music' | 'tune-world' | 'young-star' | 'age-star' | 'carry-world'
-  | 'go-down' | 'tap-egg' | 'say-hello' | 'follow-home' | 'follow-song' | 'sing-back';
+  | 'go-down' | 'tap-egg' | 'say-hello' | 'follow-home' | 'follow-song' | 'sing-back'
+  | 'watch-sky' | 'find-star' | 'lift-star' | 'keep-star';
 /** Something a mission gives that isn't a kind of world. */
-export type Gift = 'comets' | 'sky' | 'eggs';
+export type Gift = 'comets' | 'sky' | 'eggs' | 'pocket';
 export type ControlHighlight = 'distance' | 'eccentricity' | 'terraform' | 'water' | 'moons' | null;
 
 export interface MissionProgress {

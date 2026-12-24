@@ -16,9 +16,12 @@ function StepAction({ compact }: { compact?: boolean }) {
   const watching = useUi((s) => s.moon !== null && s.view === 'planet');
   const night = useUi((s) => s.night && s.view === 'planet');
   const close = useUi((s) => s.view === 'planet');
+  const held = useUi((s) => !!s.held);
   const selectedId = useUniverse((s) => s.selectedId);
   if (!action) return null;
   const { kind, label, all } = action;
+  // Whatever there is to do with it is on the card in their hand.
+  if (held && (kind === 'lift-star' || kind === 'keep-star')) return null;
   if (kind === 'add-moon' && !world) return null;
   if (kind === 'show-moons' && world && ((watching && selectedId === world.id) || !world.moons)) return null;
   if (kind === 'show-night' && night && selectedId === world?.id) return null;

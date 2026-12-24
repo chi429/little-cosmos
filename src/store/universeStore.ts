@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { ageing } from '../simulation/ageing';
 import { carrier } from '../simulation/carrying';
 import { habitableZone } from '../simulation/habitability';
-import { addWater, seedLife, stepEnvironment, thickenAir } from '../simulation/terraforming';
+import { addWater, remembering, seedLife, stepEnvironment, thickenAir } from '../simulation/terraforming';
 import {
   LIMITS, MAX_PLANETS, MAX_WORLDS, convertPlanet, createPlanet, findOpenDistance, findOpenPhase, initialPlanets, suggestName,
 } from '../simulation/planetFactory';
@@ -18,8 +18,10 @@ import { ringing } from '../simulation/crystal';
 import { firstLights } from '../simulation/firstLights';
 import { hatching } from '../simulation/hatching';
 import { herds } from '../simulation/herds';
+import { falling } from '../simulation/falling';
 import { rising } from '../simulation/rising';
 import { songs } from '../simulation/songs';
+import { stones } from '../simulation/stones';
 import { stroll } from '../simulation/stroll';
 import { loom } from '../simulation/harmony';
 import { hearts } from '../simulation/hearts';
@@ -132,8 +134,8 @@ export const useUniverse = create<UniverseState>()((set, get) => ({
     set((s) => ({ planets: s.planets.map(wider), belts: s.belts.map(wider) }));
   },
   updatePlanet: (id, patch) =>
-    set((s) => ({ planets: mapOne(s.planets, id, (p) => ({ ...p, ...patch })) })),
-  changeType: (id, type) => set((s) => ({ planets: mapOne(s.planets, id, (p) => convertPlanet(p, type)) })),
+    set((s) => ({ planets: mapOne(s.planets, id, (p) => remembering(p, { ...p, ...patch })) })),
+  changeType: (id, type) => set((s) => ({ planets: mapOne(s.planets, id, (p) => remembering(p, convertPlanet(p, type))) })),
   addPlanet: (type) => {
     const { planets } = get();
     if (planets.length >= MAX_PLANETS) return null;
@@ -201,9 +203,11 @@ export const useUniverse = create<UniverseState>()((set, get) => ({
     firstLights.reset();
     hatching.reset();
     rising.reset();
+    falling.reset();
     songs.reset();
     herds.leave();
     stroll.leave();
+    stones.reset();
     seaGlow.reset();
     eclipses.reset();
     visitors.reset();

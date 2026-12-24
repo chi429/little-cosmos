@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { sound } from '../audio/engine';
 import { endAgeing, endEclipse, endHearts, playMusic, showFirstLights, toggleSizes } from './actions';
+import { endFalling } from './fallenStar';
 import { endHatching, endRising, toggleDown } from './wildlife';
 import { focusPlanet } from '../hooks/useFocusPlanet';
 import { ACHIEVEMENTS, MISSIONS } from '../missions/catalog';
@@ -11,6 +12,7 @@ import { firstLights, newlyLit } from '../simulation/firstLights';
 import { hatching } from '../simulation/hatching';
 import { SKIPPABLE_AFTER, hearts } from '../simulation/hearts';
 import { moonMotion } from '../simulation/moons';
+import { FALLING_SKIPPABLE, falling } from '../simulation/falling';
 import { RISING_SKIPPABLE, rising } from '../simulation/rising';
 import { runtime } from '../simulation/runtime';
 import { wrecks } from '../simulation/wreck';
@@ -112,6 +114,7 @@ export function useGameDirector() {
       if (hearts.current) return hearts.current.age > SKIPPABLE_AFTER ? endHearts() : undefined;
       if (hatching.current) return hatching.current.age > 4 ? endHatching() : undefined;
       if (rising.current) return rising.current.age > RISING_SKIPPABLE ? endRising() : undefined;
+      if (falling.current) return falling.current.age > FALLING_SKIPPABLE ? endFalling() : undefined;
       const { current: lights } = firstLights;
       if (lights ? lights.age < 6.5 : (eclipses.current?.age ?? wrecks.current?.age ?? Infinity) <= 2.5) return;
       firstLights.finish();

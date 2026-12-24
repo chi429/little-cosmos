@@ -12,6 +12,8 @@ import { Postcard } from '../ui/Postcard';
 import { SkyColors } from './SkyColors';
 import { TypeGlyph } from './TypeGlyph';
 import { EggGlyph } from './EggTray';
+import { Picture } from './StonePicture';
+import { SMALL } from '../../scene/stones/portraits';
 
 /** The world keeps turning behind the message; nothing covers it. */
 export function MissionComplete() {
@@ -50,6 +52,11 @@ export function MissionComplete() {
               <>
                 <div className="flex -space-x-3">{(['grazer', 'whale', 'flyer'] as const).map((k, i) => <EggGlyph key={k} kind={k} type="ocean" className={`size-14 ${['-rotate-12', '', 'rotate-12'][i]}`} />)}</div>
                 <p className="max-w-56">The egg basket<span className="block text-sm text-soft [@media(max-height:360px)]:hidden">Put an egg down on any living world: on land, or in the sea.</span></p>
+              </>
+            ) : def.rewards.gift === 'pocket' ? (
+              <>
+                <div className="flex -space-x-2">{(['iron-stone', 'glass-bead', 'sharp-stone'] as const).map((f) => <Picture key={f} what={f} width={SMALL} height={SMALL} className="size-16" />)}</div>
+                <p className="max-w-56">A pocket for stones<span className="block text-sm text-soft [@media(max-height:360px)]:hidden">Take out any stone you’ve found, on any world you can walk on.</span></p>
               </>
             ) : def.rewards.gift === 'sky' ? (
               <div className="text-center">

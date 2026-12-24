@@ -169,6 +169,7 @@ function parsePlanet(raw: unknown, index: number): Planet {
     lights: num(raw.lights, 0, unit),
     ...nests(raw.nests),
     ...(raw.quiet === true && { quiet: true }),
+    ...(raw.flooded === true && { flooded: true }),
     stability: num(raw.stability, 0, unit),
     seed: num(raw.seed, d.seed, [0, 1e6]),
     phase: num(raw.phase, d.phase, [-1e3, 1e3]),

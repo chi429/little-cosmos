@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import type { Find } from '../simulation/finds';
 import type { Visitor } from '../simulation/visitors';
 import type { Creature, SculptTool } from '../types/planet';
 import type { Scope } from '../simulation/reach';
@@ -23,6 +24,9 @@ export interface Toast {
   title: string;
   body?: string;
 }
+
+/** A stone somebody is holding. `fresh` says that it's the first of its kind they have found, and `own` tells it from others like it. */
+export interface Held { kind: Find; own: number; from: 'ground' | 'pocket'; fresh: boolean }
 
 /** Something only the player can decide, and what happens if they say yes. */
 export interface Question { title: string; body: string; yes: string; no: string; then: () => void }
@@ -69,6 +73,8 @@ interface UiState {
   down: boolean;
   /** The egg in the player's hand, looking for somewhere to be put down. */
   basket: Creature | null;
+  /** The stone in the player's hand, being looked at. */
+  held: Held | null;
   /** Animals are out of the way for a picture. They are back as soon as the camera is put away. */
   hiding: boolean;
   /** The shape of wallpaper the camera makes, or null for an ordinary picture. */
@@ -104,6 +110,7 @@ interface UiState {
   /** Goes down to the selected world, or comes back up from it. */
   setDown: (on: boolean) => void;
   setBasket: (kind: Creature | null) => void;
+  setHeld: (held: Held | null) => void;
   setHiding: (on: boolean) => void;
   setTool: (tool: SculptTool) => void;
   setBrush: (brush: number) => void;
@@ -142,6 +149,7 @@ export const useUi = create<UiState>()((set) => ({
   brush: 1,
   down: false,
   basket: null,
+  held: null,
   hiding: false,
   wallpaper: null,
   finest: false,
@@ -154,8 +162,8 @@ export const useUi = create<UiState>()((set) => ({
   close: () => set({ dialog: null, question: null }),
   ask: (question) => set({ dialog: 'question', question }),
   setSheet: (sheet) => set({ sheet }),
-  setView: (view, scope = 'all') => set((s) => ({ view, scope, night: false, throwing: false, sculpting: false, down: false, basket: null, viewNonce: s.viewNonce + 1 })),
-  setNight: (night) => set((s) => ({ view: 'planet', night, throwing: false, sculpting: false, down: false, basket: null, viewNonce: s.viewNonce + 1 })),
+  setView: (view, scope = 'all') => set((s) => ({ view, scope, night: false, throwing: false, sculpting: false, down: false, basket: null, held: null, viewNonce: s.viewNonce + 1 })),
+  setNight: (night) => set((s) => ({ view: 'planet', night, throwing: false, sculpting: false, down: false, basket: null, held: null, viewNonce: s.viewNonce + 1 })),
   setRealSizes: (realSizes) => set({ realSizes }),
   setTuningOrbit: (tuningOrbit) => set({ tuningOrbit }),
   setHoldingZone: (holdingZone) => set({ holdingZone }),
@@ -164,11 +172,12 @@ export const useUi = create<UiState>()((set) => ({
   setMoon: (moon) => set({ moon }),
   setFalling: (falling) => set({ falling }),
   setSpectacle: (spectacle) => set({ spectacle }),
-  setPhoto: (photo) => set(photo ? { photo, spectacle: false, throwing: false, sculpting: false } : { photo, hiding: false }),
-  setSculpting: (sculpting) => set((s) => ({ view: 'planet', night: false, moon: null, throwing: false, photo: false, sculpting, down: false, basket: null, viewNonce: s.viewNonce + 1 })),
+  setPhoto: (photo) => set(photo ? { photo, spectacle: false, throwing: false, sculpting: false, held: null } : { photo, hiding: false }),
+  setSculpting: (sculpting) => set((s) => ({ view: 'planet', night: false, moon: null, throwing: false, photo: false, sculpting, down: false, basket: null, held: null, viewNonce: s.viewNonce + 1 })),
   // Coming up, the camera has to set out for its usual place; going down, it follows the ground.
-  setDown: (down) => set((s) => (s.down === down ? s : { view: 'planet', night: false, moon: null, throwing: false, sculpting: false, down, basket: down ? s.basket : null, viewNonce: s.viewNonce + (down ? 0 : 1) })),
+  setDown: (down) => set((s) => (s.down === down ? s : { view: 'planet', night: false, moon: null, throwing: false, sculpting: false, down, basket: down ? s.basket : null, held: null, viewNonce: s.viewNonce + (down ? 0 : 1) })),
   setBasket: (basket) => set({ basket }),
+  setHeld: (held) => set({ held }),
   setHiding: (hiding) => set({ hiding }),
   setTool: (tool) => set({ tool }),
   setBrush: (brush) => set({ brush }),
