@@ -9,7 +9,7 @@ import { NOTES_PER_LAP, TUNE_RANGE, VOICES } from '../simulation/music';
 import { KINDS, MAX_FAMILIES, createNest, familiesOf } from '../simulation/creatures';
 import { MAX_BANDS } from '../simulation/rings';
 import { PLAIN_SKY, SKY_TINTS, type NightSky, type SkyTint } from '../simulation/sky';
-import { STAR_INFO, createStar, heatStar, resizeStar, type Star, type StarType } from '../simulation/stars';
+import { MAX_STARS, STAR_INFO, createStar, heatStar, resizeStar, type Star, type StarType, type Sun } from '../simulation/stars';
 import { STARTER_TYPES, type MissionSnapshot } from '../store/missionStore';
 import { SPEEDS, type UniverseSnapshot } from '../store/universeStore';
 import type { AsteroidBelt, Creature, LandKind, Landscape, MoonLook, Nest, Planet, PlanetType, RingBand, SculptTool, Stroke, Upbringing, Voice } from '../types/planet';
@@ -116,10 +116,16 @@ const nests = (v: unknown): { nests?: Nest[] } => {
   return { nests: found };
 };
 
+const isStarType = (v: unknown): v is StarType => typeof v === 'string' && Object.hasOwn(STAR_INFO, v);
+function parseSun(s: Obj): Sun {
+  const sun = createStar(isStarType(s.type) ? s.type : 'yellow');
+  return resizeStar(sun, num(s.size, sun.size, [0, Infinity]));
+}
 function parseStar(v: unknown): Star {
   const s = isObj(v) ? v : {};
-  const star = createStar(typeof s.type === 'string' && Object.hasOwn(STAR_INFO, s.type) ? (s.type as StarType) : 'yellow');
-  const sized = resizeStar(star, num(s.size, star.size, [0, Infinity]));
+  // A star nobody can make out keeps nobody company.
+  const others = (Array.isArray(s.others) ? s.others : []).filter((o): o is Obj => isObj(o) && isStarType(o.type)).slice(0, MAX_STARS - 1).map(parseSun);
+  const sized: Star = { ...parseSun(s), ...(others.length && { others }) };
   return typeof s.warmth === 'number' && Number.isFinite(s.warmth) ? heatStar(sized, s.warmth) : sized;
 }
 

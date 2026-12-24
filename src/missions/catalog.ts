@@ -117,9 +117,14 @@ export const ACHIEVEMENTS: Achievement[] = [
     description: 'Let two worlds in step like Venus and Earth, 13 laps to 8, finish what they draw.',
   },
   {
+    id: 'three-suns',
+    title: 'Three suns',
+    description: 'Give one system three stars.',
+  },
+  {
     id: 'full-sky',
     title: 'Full sky',
-    description: 'Gather twelve worlds round one star.',
+    description: 'Gather twelve worlds in one system.',
     test: (ps) => ps.length >= 12,
   },
 ];

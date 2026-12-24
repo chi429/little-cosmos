@@ -2,7 +2,8 @@ import { X } from 'lucide-react';
 import { compareSizes, toggleSizes } from '../../app/actions';
 import { STAR_ID, orbitFact, sizeFact } from '../../simulation/sizes';
 import { useUi } from '../../store/uiStore';
-import { useUniverse } from '../../store/universeStore';
+import { STAR_INFO, isAlone } from '../../simulation/stars';
+import { chosenSun, useUniverse } from '../../store/universeStore';
 import { Banner } from '../ui/Banner';
 import { IconButton } from '../ui/Button';
 
@@ -11,11 +12,12 @@ const WAYS = [['side-by-side', 'Side by side'], ['orbiting', 'In orbit']] as con
 /** Real sizes, with the worlds lined up or still going round the star. */
 export function SizesBanner({ className }: { className?: string }) {
   const planets = useUniverse((s) => s.planets);
-  const star = useUniverse((s) => s.star);
+  const star = useUniverse(chosenSun);
+  const alone = useUniverse((s) => isAlone(s.star));
   const chosen = useUniverse((s) => (s.starSelected ? STAR_ID : s.selectedId));
   const orbiting = useUi((s) => s.view !== 'sizes');
   return (
-    <Banner title="Real sizes" note={(orbiting ? orbitFact : sizeFact)(planets, star, chosen)} testId="size-fact" wrap className={className}>
+    <Banner title="Real sizes" note={(orbiting ? orbitFact : sizeFact)(planets, star, chosen, alone ? undefined : `the ${STAR_INFO[star.type].label.toLowerCase()}`)} testId="size-fact" wrap className={className}>
       <div className="flex grow items-center gap-1">
         <div role="radiogroup" aria-label="Show real sizes" className="flex grow rounded-xl bg-ink p-0.5 ring-1 ring-line">
           {WAYS.map(([how, label]) => {

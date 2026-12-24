@@ -38,6 +38,8 @@ export interface Scene {
   shadows: number;
   /** What is passing through, if it can be seen. */
   visitor: 'comet' | 'meteors' | 'lost-world' | null;
+  /** How many stars the system has. */
+  suns?: number;
   /** A comet the player sent can be seen. */
   thrown: boolean;
 }
@@ -55,7 +57,7 @@ export function subjectOf(s: Scene): { subject: Subject; title: string } {
   if (p?.rings) return { subject: 'rings', title: `The rings of ${p.name}` };
   if (p && !s.dark && p.life >= 0.4) return { subject: 'living', title: `Life on ${p.name}` };
   if (p) return { subject: 'world', title: s.dark ? `Night on ${p.name}` : p.name };
-  if (s.view === 'star') return { subject: 'star', title: 'The star, up close' };
+  if (s.view === 'star') return { subject: 'star', title: s.suns === 3 ? 'Three suns, up close' : s.suns === 2 ? 'Two suns, up close' : 'The star, up close' };
   if (s.view === 'sizes') return { subject: 'sizes', title: 'Worlds side by side' };
   return { subject: 'system', title: s.universe };
 }

@@ -4,7 +4,7 @@
  * starts only when it is asked for, and like a moon breaking up it runs in real time.
  */
 import { clamp, lerp, smoothstep } from '../utils/math';
-import { createStar, heatStar, starWarmth, type Star } from './stars';
+import { createStar, heatStar, isAlone, starWarmth, type Star } from './stars';
 
 export type Stage = 'amber' | 'red' | 'cloud';
 
@@ -22,8 +22,8 @@ export const LOOSER = 1.6;
 /** When the cloud sets off, when it reaches the worlds, and when the view goes in among them and comes away again. */
 export const CLOUD = { leaves: 3.4, arrives: 14.6, close: 2.8, back: 20.6 } as const;
 
-/** Stars like our Sun do this. Anything hotter would have a warm zone further out than a red giant's to begin with. */
-export const canGrowOld = (star: Star) => (star.type === 'yellow' || star.type === 'orange') && starWarmth(star) <= 1.6;
+/** Stars like our Sun do this, and the story is about one by itself. Anything hotter would have a warm zone further out than a red giant's to begin with. */
+export const canGrowOld = (star: Star) => isAlone(star) && (star.type === 'yellow' || star.type === 'orange') && starWarmth(star) <= 1.6;
 
 export interface Moment {
   stage: Stage;

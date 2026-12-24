@@ -1,9 +1,9 @@
 /** Player actions that touch more than one system: state, effects and sound. */
 import { sound } from '../audio/engine';
-import { choosePlanet, focusBelt, focusPlanet } from '../hooks/useFocusPlanet';
+import { choosePlanet, focusBelt, focusPlanet, focusStar } from '../hooks/useFocusPlanet';
 import { MISSIONS, hasGift, partnerWanted } from '../missions/catalog';
-import { currentStepIndex, type MissionAction } from '../missions/missionEngine';
-import { carryingStep } from '../missions/redGiant';
+import { currentStepIndex, type MissionAction, type MissionProgress } from '../missions/missionEngine';
+import { carryingStep, redGiant } from '../missions/redGiant';
 import { stableSystem } from '../missions/stableSystem';
 import { twoMoons } from '../missions/twoMoons';
 import { backup } from '../persistence/saveManager';
@@ -25,8 +25,8 @@ import { FIRST_LIGHT, canAddWater, canSeedLife, canThickenAir } from '../simulat
 import { useMissions } from '../store/missionStore';
 import { useSettings } from '../store/settingsStore';
 import { useUi } from '../store/uiStore';
-import { currentWarmth, useUniverse } from '../store/universeStore';
-import { DEFAULT_STAR, createStar, type StarType } from '../simulation/stars';
+import { chosenSun, currentWarmth, useUniverse, type UniverseState } from '../store/universeStore';
+import { DEFAULT_STAR, MAX_STARS, addSun, isAlone, removeSun, sunsOf, swapSun, type StarType } from '../simulation/stars';
 import { visitors, type VisitorKind } from '../simulation/visitors';
 import { wrecks } from '../simulation/wreck';
 import type { PlanetType } from '../types/planet';
@@ -73,11 +73,40 @@ export function removeAsteroidBelt(id: string) {
   sound.remove();
 }
 
+/** Changes the kind of whichever star is chosen. */
 export function changeStar(type: StarType) {
   const u = useUniverse.getState();
-  if (u.star.type === type) return;
-  u.setStar(createStar(type));
+  if (chosenSun(u).type === type) return;
+  u.setStar(swapSun(u.star, u.starIndex, type));
   sound.create();
+}
+
+/** Why there can't be another star just now, or null if there can. */
+export const noMoreStars = ({ star, mode }: Pick<UniverseState, 'star' | 'mode'>, { missionId, status }: MissionProgress): 'full' | 'story' | null =>
+  sunsOf(star).length >= MAX_STARS ? 'full'
+    // It is the story of one star, and its warm zone is what everybody has to follow.
+    : mode === 'discovery' && missionId === redGiant.id && status === 'active' ? 'story' : null;
+
+/** Gives the star some company. */
+export function createSun() {
+  const u = useUniverse.getState();
+  if (noMoreStars(u, useMissions.getState().progress)) return;
+  const star = addSun(u.star);
+  u.setStar(star);
+  const count = sunsOf(star).length;
+  focusStar(count - 1);
+  sound.create();
+  useUi.getState().toast(count === MAX_STARS ? 'Three suns' : 'A second sun', 'Every world feels their light together, so it’s warmer now.');
+  if (count === MAX_STARS) useMissions.getState().discover('three-suns');
+}
+
+export function removeChosenSun() {
+  const u = useUniverse.getState();
+  if (isAlone(u.star)) return;
+  runtime.releaseSun(u.starIndex);
+  u.setStar(removeSun(u.star, u.starIndex));
+  u.selectStar(0);
+  sound.remove();
 }
 
 export function closeInspector() {

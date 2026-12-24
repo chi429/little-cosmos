@@ -11,7 +11,7 @@ import { shatterMoon } from '../simulation/rings';
 import { runtime } from '../simulation/runtime';
 import { MAX_BELTS, createBelt } from '../simulation/belts';
 import { PLAIN_SKY, type NightSky } from '../simulation/sky';
-import { DEFAULT_STAR, orbitRoom, starWarmth, type Star } from '../simulation/stars';
+import { DEFAULT_STAR, orbitRoom, starWarmth, sunsOf, type Star, type Sun } from '../simulation/stars';
 import { thrown } from '../simulation/comets';
 import { eclipses } from '../simulation/eclipse';
 import { ringing } from '../simulation/crystal';
@@ -44,6 +44,8 @@ export interface UniverseState {
   /** At most one of a planet, a belt and the star is selected. */
   selectedBeltId: string | null;
   starSelected: boolean;
+  /** Which of the stars that is, or that stands for them all when sizes are compared: 0 for the first. */
+  starIndex: number;
   paused: boolean;
   speed: number;
   showOrbits: boolean;
@@ -52,7 +54,7 @@ export interface UniverseState {
   setName: (name: string) => void;
   setMode: (mode: GameMode) => void;
   select: (id: string | null) => void;
-  selectStar: () => void;
+  selectStar: (index?: number) => void;
   setStar: (star: Star) => void;
   setSky: (sky: Partial<NightSky>) => void;
   /** Makes every orbit this many times as wide. */
@@ -109,7 +111,7 @@ export const emptyUniverse = (): UniverseSnapshot => ({
   planets: [],
 });
 
-const NOTHING = { selectedId: null, selectedBeltId: null, starSelected: false };
+const NOTHING = { selectedId: null, selectedBeltId: null, starSelected: false, starIndex: 0 };
 const warmthOf = (s: Pick<UniverseState, 'star'>) => starWarmth(s.star);
 
 const mapOne = (planets: Planet[], id: string, fn: (p: Planet) => Planet) =>
@@ -122,8 +124,8 @@ export const useUniverse = create<UniverseState>()((set, get) => ({
   setName: (name) => set({ name: name.slice(0, 40) }),
   setMode: (mode) => set({ mode }),
   select: (selectedId) => set({ ...NOTHING, selectedId }),
-  selectStar: () => set({ ...NOTHING, starSelected: true }),
-  setStar: (star) => set({ star }),
+  selectStar: (starIndex = 0) => set({ ...NOTHING, starSelected: true, starIndex }),
+  setStar: (star) => set((s) => ({ star, starIndex: Math.min(s.starIndex, sunsOf(star).length - 1) })),
   setSky: (sky) => set((s) => ({ sky: { ...s.sky, ...sky } })),
   widenOrbits: (by) => {
     const wider = <T extends { distance: number }>(o: T): T => ({ ...o, distance: Number(clamp(o.distance * by, ...LIMITS.distance).toPrecision(4)) });
@@ -220,6 +222,8 @@ export const useSelectedPlanet = () =>
   useUniverse((s) => s.planets.find((p) => p.id === s.selectedId) ?? null);
 export const useSelectedBelt = () =>
   useUniverse((s) => s.belts.find((b) => b.id === s.selectedBeltId) ?? null);
+/** The star being looked at, or the first of them. */
+export const chosenSun = (s: Pick<UniverseState, 'star' | 'starIndex'>): Sun => sunsOf(s.star)[s.starIndex] ?? s.star;
 /** How far the star's heat reaches compared with a yellow star's; climate rules need it. */
 export const useWarmth = () => useUniverse(warmthOf);
 export const currentWarmth = () => warmthOf(useUniverse.getState());

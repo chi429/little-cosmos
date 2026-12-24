@@ -7,8 +7,9 @@ import { clamp, damp, lerp } from '../utils/math';
 import { ageing } from './ageing';
 import { carrier } from './carrying';
 import { axialTilt } from './planetFactory';
+import { lapOf, standing } from './dance';
 import { LINEUP_SECONDS, gather, lineupEase, realStarRadius, standAt, trueRadius, type Lineup } from './sizes';
-import { DEFAULT_STAR, orbitRoom, orbitSize, starRadius, type Star } from './stars';
+import { DEFAULT_STAR, MAX_STARS, danceOf, orbitRoom, orbitSize, starRadius, starReach, sunRadius, sunsOf, type Star } from './stars';
 import { orbitOrientation, phaseStep, pointOnOrbit, solveKepler } from './orbitalPhysics';
 
 export interface Body {
@@ -45,11 +46,31 @@ export interface Body {
   omega: number;
 }
 
+/** One of the stars as drawn just now. */
+export interface SunBody {
+  x: number;
+  z: number;
+  /** 0 when there is no such star. */
+  radius: number;
+  /** Smoothed, as usual and at its real size. */
+  usual: number;
+  real: number;
+  /** How far it still is from its place in the dance, after stars have come or gone. */
+  adrift: { x: number; z: number };
+}
+const createSun = (usual = 0, real = 0): SunBody => ({ x: 0, z: 0, radius: usual, usual, real, adrift: { x: 0, z: 0 } });
+/** Where they are to begin with: side by side in the first view, with the one beyond them off to one side. */
+const FIRST_STEPS = { near: 0.4, far: 2.3 };
+
 export class SimulationRuntime {
   readonly bodies = new Map<string, Body>();
+  /** The stars, in the order the system lists them, then places for more. */
+  readonly suns: SunBody[] = [createSun(starRadius(DEFAULT_STAR), realStarRadius(DEFAULT_STAR)), ...Array.from({ length: MAX_STARS - 1 }, () => createSun())];
+  private steps = { ...FIRST_STEPS };
+  private dancing: Star | null = null;
   /** Total simulation seconds. */
   time = 0;
-  /** Radius of the star as drawn, in scene units. */
+  /** Radius of the star as drawn, in scene units. With several, how far from the middle they reach between them. */
   starRadius = starRadius(DEFAULT_STAR);
   /** The same, smoothed, as usual and at its real size. */
   private star = { usual: starRadius(DEFAULT_STAR), real: realStarRadius(DEFAULT_STAR) };
@@ -80,9 +101,10 @@ export class SimulationRuntime {
     // A star growing old sets the pace for everything that has to make way for it.
     const { share } = ageing;
     const ease = (from: number, to: number, pace: number) => (share === null ? damp(from, to, pace, realDt) : lerp(from, to, share));
-    this.star.usual = ease(this.star.usual, starRadius(star), 3);
-    this.star.real = ease(this.star.real, realStarRadius(star), 3);
+    this.star.usual = ease(this.star.usual, starReach(star), 3);
+    this.star.real = ease(this.star.real, starReach(star, true), 3);
     this.starRadius = lerp(this.star.usual, this.star.real, this.real);
+    this.dance(star, dt, ease);
     const seen = new Set<string>();
     for (const p of planets) {
       seen.add(p.id);
@@ -118,6 +140,40 @@ export class SimulationRuntime {
       this.compare(b, realDt);
     }
     for (const id of this.bodies.keys()) if (!seen.has(id)) this.bodies.delete(id);
+  }
+
+  /** Moves the stars round each other. One that has just come grows in its place, and one that has left shrinks away where it was. */
+  private dance(star: Star, dt: number, ease: (from: number, to: number, pace: number) => number) {
+    const usual = danceOf(star);
+    const real = danceOf(star, true);
+    const turn = Math.PI * 2;
+    this.steps.near = (this.steps.near + (dt * turn) / lapOf(usual.close.apart)) % turn;
+    this.steps.far = (this.steps.far + (dt * turn) / lapOf(usual.wide.apart)) % turn;
+    const { near, far } = this.steps;
+    const count = sunsOf(star).length;
+    const regrouped = star !== this.dancing;
+    this.dancing = star;
+    this.suns.forEach((s, i) => {
+      const here = i < count;
+      s.usual = ease(s.usual, here ? sunRadius(star, i) : 0, here ? 3 : 6);
+      s.real = ease(s.real, here ? sunRadius(star, i, true) : 0, here ? 3 : 6);
+      s.radius = lerp(s.usual, s.real, this.real);
+      if (!here) return;
+      const a = standing(usual, i, near, far);
+      const b = standing(real, i, near, far);
+      const x = lerp(a.x, b.x, this.real);
+      const z = lerp(a.z, b.z, this.real);
+      if (regrouped) s.adrift = s.radius > 0.2 ? { x: s.x - x, z: s.z - z } : { x: 0, z: 0 };
+      s.adrift.x = ease(s.adrift.x, 0, 2);
+      s.adrift.z = ease(s.adrift.z, 0, 2);
+      s.x = x + s.adrift.x;
+      s.z = z + s.adrift.z;
+    });
+  }
+
+  /** Lets go of star number `i`, so that those after it move up the list without swapping places in the sky. */
+  releaseSun(i: number) {
+    this.suns.push(...this.suns.splice(i, 1));
   }
 
   /** How large something is drawn in orbit just now, from its usual radius. */

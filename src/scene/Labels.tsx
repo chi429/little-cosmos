@@ -24,7 +24,8 @@ const hidden = (camera: THREE.Vector3, at: THREE.Vector3, b: Pick<Body, 'x' | 'y
 
 export function LabelProjector() {
   const v = useMemo(() => new THREE.Vector3(), []);
-  const star = useMemo(() => new THREE.Vector3(), []);
+  /** Where each star is on screen, and how large. */
+  const glare = useMemo(() => runtime.suns.map(() => ({ at: new THREE.Vector3(), x: 0, y: 0, px: 0 })), []);
   const tilt = useMemo(() => new THREE.Euler(), []);
   /** Just under each named moon of the world being visited, unless that world is in front of it. */
   const placeMoons = (camera: THREE.Camera, size: { width: number; height: number }, tan: number) => {
@@ -78,10 +79,14 @@ export function LabelProjector() {
     const { planets, selectedId } = useUniverse.getState();
     const names: Parameters<typeof makeRoom>[0] = [];
     const tan = Math.tan(((camera as THREE.PerspectiveCamera).fov * Math.PI) / 360);
-    const starPx = (runtime.starRadius / camera.position.length() / tan) * size.height * 0.5;
-    star.set(0, 0, 0).project(camera);
-    const sx = (star.x * 0.5 + 0.5) * size.width;
-    const sy = (-star.y * 0.5 + 0.5) * size.height;
+    glare.forEach((g, i) => {
+      const s = runtime.suns[i]!;
+      g.at.set(s.x, 0, s.z);
+      g.px = (s.radius / camera.position.distanceTo(g.at) / tan) * size.height * 0.5;
+      g.at.project(camera);
+      g.x = (g.at.x * 0.5 + 0.5) * size.width;
+      g.y = (-g.at.y * 0.5 + 0.5) * size.height;
+    });
     // Worlds can be anywhere, so their names keep out of the bar along the top.
     const bar = Math.min(useUi.getState().insets.top, 70) - 14;
     const line = runtime.gathered > 0 ? runtime.lineup : null;
@@ -106,7 +111,8 @@ export function LabelProjector() {
       const px = ((tall ?? b.radius * reach) / dist / tan) * size.height * 0.5;
       el.style.transform = `translate3d(${x.toFixed(1)}px, ${(y + px + (line ? 16 : 10)).toFixed(1)}px, 0) translateX(-50%)`;
       // Names are unreadable against the star, so they step aside, and worlds lost in its light go without.
-      const clear = y + px + 10 > bar && y + px + 28 < size.height && (star.z > 1 || (Math.hypot(x - sx, y + px + 18 - sy) > starPx * lerp(1.7, 1.08, runtime.real) && (id === selectedId || Math.hypot(x - sx, y - sy) > 9)));
+      const clear = y + px + 10 > bar && y + px + 28 < size.height && glare.every((g, i) => !runtime.suns[i]!.radius || g.at.z > 1
+        || (Math.hypot(x - g.x, y + px + 18 - g.y) > g.px * lerp(1.7, 1.08, runtime.real) && (id === selectedId || Math.hypot(x - g.x, y - g.y) > 9)));
       if (line) el.style.opacity = runtime.lined > 0.82 ? '1' : '0';
       else if (v.z < 1 && px < Math.min(size.width, size.height) * 0.11 && clear) names.push({ id, el, x, y: y + px, wide: (p?.name.length ?? 0) * 7 + 6, radius: b.size });
       else { el.style.opacity = '0'; showing.delete(id); }

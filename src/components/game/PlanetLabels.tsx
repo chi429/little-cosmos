@@ -2,16 +2,18 @@ import { useCarried } from './CarryHandles';
 import { labelElements, moonLabels } from '../../scene/Labels';
 import { useUi } from '../../store/uiStore';
 import { useSettings } from '../../store/settingsStore';
-import { useUniverse } from '../../store/universeStore';
+import { chosenSun, useUniverse } from '../../store/universeStore';
 import { radiusKm } from '../../simulation/planetFactory';
 import { STAR_ID, starKm } from '../../simulation/sizes';
+import { STAR_INFO, isAlone } from '../../simulation/stars';
 import { kmWide } from '../../utils/math';
 
 export function PlanetLabels() {
   const planets = useUniverse((s) => s.planets);
   const selectedId = useUniverse((s) => s.selectedId);
   const show = useSettings((s) => s.showLabels);
-  const star = useUniverse((s) => s.star);
+  const star = useUniverse(chosenSun);
+  const alone = useUniverse((s) => isAlone(s.star));
   const starSelected = useUniverse((s) => s.starSelected);
   const aside = useUi((s) => s.spectacle || s.photo || s.sculpting);
   const comparing = useUi((s) => s.view === 'sizes');
@@ -50,7 +52,7 @@ export function PlanetLabels() {
           className={`absolute top-0 left-0 text-[13px] leading-tight whitespace-nowrap transition-[opacity,color] duration-300 [text-shadow:0_1px_6px_#04060c] ${starSelected ? 'text-star' : 'text-paper/80'}`}
           style={{ opacity: 0 }}
         >
-          Star{width(starKm(star))}
+          {alone ? 'Star' : STAR_INFO[star.type].label}{width(starKm(star))}
         </span>
       )}
     </div>

@@ -1,6 +1,6 @@
 import { Check, Lock } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { createAsteroidBelt, createWorld, playMusic, startMission, startThrowing } from '../../app/actions';
+import { createAsteroidBelt, createSun, createWorld, noMoreStars, playMusic, startMission, startThrowing } from '../../app/actions';
 import { ACHIEVEMENTS, MISSIONS, giftFrom, hasGift, isAvailable, unlockedBy } from '../../missions/catalog';
 import { exportJson, importJson, peek, resetUniverse, restore, saveTo } from '../../persistence/saveManager';
 import { SaveError, type SaveFile } from '../../persistence/schema';
@@ -12,6 +12,7 @@ import { useSettings, type Quality } from '../../store/settingsStore';
 import { useUi } from '../../store/uiStore';
 import { useUniverse } from '../../store/universeStore';
 import type { Sort } from '../../simulation/nature';
+import { DEFAULT_STAR, MAX_STARS } from '../../simulation/stars';
 import type { PlanetType } from '../../types/planet';
 import { Button } from '../ui/Button';
 import { Dialog } from '../ui/Dialog';
@@ -22,6 +23,7 @@ import { Album, AlbumPicture } from './Album';
 import { BeltGlyph } from './BeltInspector';
 import { CometGlyph } from './CometGlyph';
 import { FieldGuide, GuidePage } from './FieldGuide';
+import { StarGlyph } from './StarInspector';
 import { TypeGlyph } from './TypeGlyph';
 
 const done = (title: string, body?: string) => {
@@ -151,6 +153,7 @@ function HelpDialog() {
     ['See near and far', 'Distances are to scale, so far-off worlds are a very long way out. When they are, tap Inner worlds to move in on the ones near the star, and Whole system to see them all.'],
     ['Compare real sizes', 'Tap the ruler to line your worlds up side by side at their true sizes, next to the star. Tap In orbit to see them go round it at those sizes. The cross puts everything back.'],
     ['Change the star', 'Tap the star to swap it for a red dwarf, a blue giant or even a pulsar. Hotter stars push the warm zone outwards.'],
+    ['Give it company', 'Tap the star, then Add a star. A system can have up to three. They circle each other, their light adds up, and every world goes round them all.'],
     ['Shape the land', 'On a solid world, choose Shape it by hand under Landscape. Tap or draw to raise mountains and volcanoes, leave craters or dig seas. Drag the sky, or use two fingers, to turn the world.'],
     ['Move the warm zone', 'Show it with the sun button, then drag its handle in or out. The star heats up or cools down to match. The star’s settings have a slider for it too.'],
     ['Add a belt', 'Rocks circle the star between your worlds, and make way for any world that comes close.'],
@@ -242,6 +245,8 @@ function AddPlanetDialog() {
   const full = useUniverse((s) => s.planets.length >= MAX_PLANETS);
   const beltsFull = useUniverse((s) => s.belts.length >= MAX_BELTS);
   const comets = useMissions((s) => hasGift('comets', s.completed));
+  const progress = useMissions((s) => s.progress);
+  const noStars = useUniverse((s) => noMoreStars(s, progress));
   return (
     <Dialog title="What will you create?" wide>
       {full && <p className="mb-3 text-soft">This system has all {MAX_PLANETS} of its worlds. Remove one to make room.</p>}
@@ -264,6 +269,16 @@ function AddPlanetDialog() {
         })}
       </ul>
       <div className="-mx-2 mt-3 grid border-t border-line pt-3 sm:grid-cols-2">
+        <button type="button" disabled={noStars !== null} onClick={() => { close(); createSun(); }}
+          className="flex w-full items-center gap-4 rounded-2xl p-2 text-left transition-colors enabled:hover:bg-raised">
+          <StarGlyph star={DEFAULT_STAR} className={`size-15 shrink-0 ${noStars ? 'opacity-25 grayscale' : ''}`} />
+          <span className={noStars ? 'text-soft' : ''}>
+            <span className="block font-display text-lg leading-tight">Another star</span>
+            <span className="text-sm text-soft">
+              {noStars === 'full' ? `${MAX_STARS} is the limit. Remove one to make room.` : noStars === 'story' ? 'Finish The Red Giant first, as it is the story of one star.' : 'Two or three can share a system, and circle each other.'}
+            </span>
+          </span>
+        </button>
         <button type="button" disabled={beltsFull} onClick={() => { close(); createAsteroidBelt(); }}
           className="flex w-full items-center gap-4 rounded-2xl p-2 text-left transition-colors enabled:hover:bg-raised">
           <BeltGlyph color="#a8957f" className={`size-15 shrink-0 ${beltsFull ? 'opacity-25 grayscale' : ''}`} />

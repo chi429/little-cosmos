@@ -5,7 +5,7 @@
 import type { Planet } from '../types/planet';
 import { easeInOutCubic, lerp } from '../utils/math';
 import { radiusKm, ringOuter } from './planetFactory';
-import type { Star } from './stars';
+import type { Sun } from './stars';
 
 /** Chosen so a world as big as Jupiter is the same size here as in orbit. */
 const KM_PER_UNIT = 69900 / 1.95;
@@ -13,12 +13,12 @@ const SUN_KM = 695_700;
 
 /** A world's radius in scene units when nothing is stylised. */
 export const trueRadius = (radius: number) => radiusKm(radius) / KM_PER_UNIT;
-export const starKm = (star: Star) => star.size * SUN_KM;
-export const trueStarRadius = (star: Star) => starKm(star) / KM_PER_UNIT;
+export const starKm = (star: Sun) => star.size * SUN_KM;
+export const trueStarRadius = (star: Sun) => starKm(star) / KM_PER_UNIT;
 /** The widest a star can be with worlds still going round it in view. Only giants are wider. */
 const WIDEST_STAR = 51;
 /** A star's radius when worlds orbit it at their real sizes. */
-export const realStarRadius = (star: Star) => Math.min(trueStarRadius(star), WIDEST_STAR);
+export const realStarRadius = (star: Sun) => Math.min(trueStarRadius(star), WIDEST_STAR);
 
 /** The star's place in the line-up. */
 export const STAR_ID = 'star';
@@ -187,14 +187,14 @@ export const lineupEase = easeInOutCubic;
 /** "11", "2.4": how many times wider one thing is than another. */
 const times = (ratio: number) => (ratio < 9.95 ? Number(ratio.toFixed(1)).toString() : Math.round(ratio).toLocaleString('en'));
 
-/** The most striking comparison in the line-up, about `chosen` if a world or the star is selected. */
-export function sizeFact(planets: readonly Pick<Planet, 'id' | 'name' | 'radius'>[], star: Star, chosen: string | null): string {
+/** The most striking comparison in the line-up, about `chosen` if a world or the star is selected. With several stars, `called` says which it is. */
+export function sizeFact(planets: readonly Pick<Planet, 'id' | 'name' | 'radius'>[], star: Sun, chosen: string | null, called = 'the star'): string {
   const byWidth = [...planets].sort((a, b) => b.radius - a.radius);
   const largest = byWidth[0];
   const smallest = byWidth.at(-1);
   if (!largest || !smallest) return '';
   const world = (p: Pick<Planet, 'name' | 'radius'>) => ({ name: p.name, km: radiusKm(p.radius) });
-  const sun = { name: 'the star', km: starKm(star) };
+  const sun = { name: called, km: starKm(star) };
   const one = chosen === STAR_ID ? sun : world(planets.find((p) => p.id === chosen) ?? largest);
   // Whichever is most unlike it in size.
   const others = planets.length > 1 || chosen === STAR_ID ? [world(largest), world(smallest)] : [sun];
@@ -207,9 +207,9 @@ export function sizeFact(planets: readonly Pick<Planet, 'id' | 'name' | 'radius'
 }
 
 /** What to say while worlds orbit at their real sizes: about the star, unless a world is selected. */
-export function orbitFact(planets: readonly Pick<Planet, 'id' | 'name' | 'radius'>[], star: Star, chosen: string | null): string {
+export function orbitFact(planets: readonly Pick<Planet, 'id' | 'name' | 'radius'>[], star: Sun, chosen: string | null, called = 'the star'): string {
   const cut = trueStarRadius(star) / WIDEST_STAR;
   const aboutStar = chosen === null || chosen === STAR_ID;
-  if (aboutStar && cut > 1.05) return `The star is too big to fit. It is really ${times(cut)} times as wide as this.`;
-  return sizeFact(planets, star, chosen ?? STAR_ID);
+  if (aboutStar && cut > 1.05) return `${called.replace('the', 'The')} is too big to fit. It is really ${times(cut)} times as wide as this.`;
+  return sizeFact(planets, star, chosen ?? STAR_ID, called);
 }

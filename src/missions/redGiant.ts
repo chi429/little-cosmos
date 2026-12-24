@@ -1,6 +1,7 @@
 import { canGrowOld } from '../simulation/ageing';
 import { carrier, isMild, living, stranded } from '../simulation/carrying';
 import { createKiri } from '../simulation/planetFactory';
+import { isAlone } from '../simulation/stars';
 import type { Planet } from '../types/planet';
 import type { MissionContext, MissionDefinition, MissionProgress, MissionStep, StepAction } from './missionEngine';
 
@@ -72,7 +73,7 @@ export const redGiant: MissionDefinition = {
     {
       id: 'ready',
       label: 'Look after someone',
-      objective: ({ planets }) => (living(planets).length ? 'Begin with a star like our Sun.' : 'Find a living world to look after.'),
+      objective: ({ planets, star }) => (!living(planets).length ? 'Find a living world to look after.' : isAlone(star) ? 'Begin with a star like our Sun.' : 'Begin with a single star like our Sun.'),
       hint: ({ planets }) => (living(planets).length ? 'Our Sun will do this one day. Your worlds will move so that each stays just as warm.' : 'A small one, with its lights on, is not far away.'),
       isComplete: ({ planets, star }) => living(planets).length > 0 && canGrowOld(star),
       action: ({ planets }) => (living(planets).length ? { kind: 'young-star', label: 'Change the star' } : { kind: 'create-world', label: 'Find one' }),

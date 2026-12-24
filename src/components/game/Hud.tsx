@@ -8,7 +8,7 @@ import { liningUp } from '../../missions/twoMoons';
 import { useMissions } from '../../store/missionStore';
 import { useUi } from '../../store/uiStore';
 import { STAR_INFO } from '../../simulation/stars';
-import { useSelectedBelt, useSelectedPlanet, useUniverse, useWarmth } from '../../store/universeStore';
+import { chosenSun, useSelectedBelt, useSelectedPlanet, useUniverse, useWarmth } from '../../store/universeStore';
 import { BottomSheet, sheetHeight } from '../mobile/BottomSheet';
 import { IconButton } from '../ui/Button';
 import { BeltControls, BeltGlyph, BeltHeading, beltSpan } from './BeltInspector';
@@ -27,7 +27,7 @@ import { MobileTopBar, TopBar } from './TopBar';
 function useInspected() {
   const planet = useSelectedPlanet();
   const belt = useSelectedBelt();
-  const star = useUniverse((s) => (s.starSelected ? s.star : null));
+  const star = useUniverse((s) => (s.starSelected ? chosenSun(s) : null));
   const warmth = useWarmth();
   // With moons to line up by hand, the sky needs all the room there is.
   const progress = useMissions((s) => s.progress);
@@ -59,7 +59,7 @@ function useInspected() {
       summary: STAR_INFO[star.type].blurb,
       picture: (className: string) => <StarGlyph star={star} className={className} />,
       heading: <StarHeading star={star} />,
-      controls: <StarControls star={star} />,
+      controls: <StarControls />,
     };
   return null;
 }

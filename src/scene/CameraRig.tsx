@@ -12,7 +12,7 @@ import { habitableZone } from '../simulation/habitability';
 import { MOON_LANES, TRIO, axialTilt, moonLook, moonOrbit, ringScale } from '../simulation/planetFactory';
 import { fullReach, innerReach, isWide, leastReach, worldReach, type Scope } from '../simulation/reach';
 import { runtime } from '../simulation/runtime';
-import { LINEUP_POLAR, createLineup, exhibit, lineUp, realStarRadius, standAt, trueRadius, trueStarRadius } from '../simulation/sizes';
+import { LINEUP_POLAR, createLineup, exhibit, lineUp, standAt, trueRadius, trueStarRadius } from '../simulation/sizes';
 import { eclipses } from '../simulation/eclipse';
 import { grounds } from '../simulation/ground';
 import { DOWN_BY, hatching } from '../simulation/hatching';
@@ -24,10 +24,10 @@ import { LOST_WORLD_RADIUS, visitors } from '../simulation/visitors';
 import { wrecks } from '../simulation/wreck';
 import { frameFor } from '../simulation/wallpaper';
 import { auToScene } from '../simulation/orbitalPhysics';
-import { STAR_INFO, orbitRoom, orbitSize, starWarmth } from '../simulation/stars';
+import { STAR_INFO, orbitRoom, orbitSize, starReach, starWarmth } from '../simulation/stars';
 import { useMissions } from '../store/missionStore';
 import { useUi, type Insets } from '../store/uiStore';
-import { useUniverse, zoneOf, type UniverseState } from '../store/universeStore';
+import { chosenSun, useUniverse, zoneOf, type UniverseState } from '../store/universeStore';
 import { clamp, damp, easeInOutCubic, lerp } from '../utils/math';
 import { framedPaper } from './lens';
 
@@ -168,11 +168,12 @@ function hearthDistance(width: number, height: number) {
 /** The view that a mission ended with, until the player goes somewhere else. */
 const byTheHearth = () => useUi.getState().viewNonce === ageing.hearth;
 
-/** Close enough to watch the star's surface boil. */
+/** Close enough to watch the star's surface boil, and with room for every star if there are more. */
 function starDistance(width: number, height: number) {
   const { realSizes } = useUi.getState();
   const free = Math.max(130, clearSpan(width, height, margins(width, height)));
-  const span = realSizes ? Math.max(2, realStarRadius(useUniverse.getState().star) * 1.1) : STAR_SPAN;
+  const reach = starReach(useUniverse.getState().star, realSizes) * 1.1;
+  const span = Math.max(realSizes ? 2 : STAR_SPAN, reach);
   return (span * height) / (free * 0.86 * Math.tan((FOV * Math.PI) / 360));
 }
 
@@ -181,13 +182,13 @@ function sizesDistance(width: number, height: number) {
   const line = runtime.lineup;
   if (!line) return 60;
   const i = margins(width, height);
-  const { planets, star } = useUniverse.getState();
+  const { planets } = useUniverse.getState();
   const small = Math.min(width, height) < 540;
   const worlds = planets.map((p) => {
     const b = runtime.bodies.get(p.id);
     return exhibit(p, trueRadius(b?.size ?? p.radius), b ?? axialTilt(p), line);
   });
-  line.plan = lineUp(worlds, trueStarRadius(star), {
+  line.plan = lineUp(worlds, trueStarRadius(chosenSun(useUniverse.getState())), {
     width: Math.max(200, width - i.left - i.right) - (small ? 16 : 40),
     height: Math.max(130, height - i.top - i.bottom),
     gap: small ? 8 : 22,
@@ -354,6 +355,7 @@ export function CameraRig() {
   const settledExtent = useRef(extent);
   if (!holdingZone) settledExtent.current = extent;
   const reach = settledExtent.current;
+  const crowd = useUniverse((s) => (realSizes ? 0 : Math.round(Math.log(Math.max(STAR_SPAN, starReach(s.star) * 1.1)) / 0.06)));
 
   useEffect(() => {
     if (!hearts.current) hearts.framing = false; // being sent somewhere else
@@ -404,6 +406,8 @@ export function CameraRig() {
     const { view } = useUi.getState();
     if (scaled.current === realSizes && (view === 'system' || (view === 'star' && realSizes))) start(1.2);
   }, [reach]); // eslint-disable-line
+  // Up close, make room for a star that has just joined the others.
+  useEffect(() => { if (useUi.getState().view === 'star' && !byTheHearth()) start(1.4); }, [crowd]); // eslint-disable-line
   useEffect(() => { scaled.current = realSizes; }, [realSizes]);
 
   /** Stands on the ground of the world being visited, or carries on down to it. */

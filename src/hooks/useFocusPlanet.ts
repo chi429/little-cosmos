@@ -25,9 +25,9 @@ export function focusBelt(id: string) {
   ui.setView('system', 'chosen');
   sound.select();
 }
-/** Select the star and move in to see its surface, unless sizes are being compared. */
-export function focusStar() {
-  useUniverse.getState().selectStar();
+/** Select a star and move in to see its surface, and any others beside it, unless sizes are being compared. */
+export function focusStar(index = 0) {
+  useUniverse.getState().selectStar(index);
   const ui = useUi.getState();
   if (ui.sheet === 'collapsed') ui.setSheet('half');
   if (ui.view !== 'sizes') ui.setView('star');

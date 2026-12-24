@@ -6,7 +6,7 @@
 import type { Creature, Planet, Upbringing } from '../types/planet';
 import { clamp } from '../utils/math';
 import { surfaceTemperature } from './habitability';
-import { starWarmth, type Star, type StarType } from './stars';
+import { lightShares, starWarmth, sunsOf, type Star, type StarType } from './stars';
 
 /** Each runs from 0, not at all, to 1. */
 export interface Nature {
@@ -32,13 +32,19 @@ const LIGHT: Record<StarType, number> = {
   'red-dwarf': -1, 'red-giant': -0.85, orange: -0.45, yellow: 0, white: 0.65, 'white-dwarf': 0.8, pulsar: 0.9, 'blue-giant': 1,
 };
 
+/** With several stars, the brightest counts for the most. */
+const lightOf = (star: Star) => {
+  const shares = lightShares(star);
+  return Number(sunsOf(star).reduce((sum, s, i) => sum + LIGHT[s.type] * shares[i]!, 0).toFixed(2));
+};
+
 /** What a world is like at the moment, for whoever is about to be laid there. */
 export const upbringing = (p: Pick<Planet, 'radius' | 'distance' | 'atmosphere' | 'water'>, star: Star): Upbringing => ({
   size: Number(p.radius.toFixed(2)),
   warm: Math.round(surfaceTemperature(p, starWarmth(star))),
   air: Number(p.atmosphere.toFixed(2)),
   water: Number(p.water.toFixed(2)),
-  light: LIGHT[star.type],
+  light: lightOf(star),
 });
 
 /** How far from one value to another, 0–1. They can run either way. */

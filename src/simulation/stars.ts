@@ -1,6 +1,7 @@
 /** The kinds and sizes of star a system can have, and how each one changes the space around it. */
 import type { Planet } from '../types/planet';
 import { alongLog, clamp, logScale } from '../utils/math';
+import { choreograph, type Dance } from './dance';
 import { auToScene } from './orbitalPhysics';
 import { realStarRadius, trueRadius } from './sizes';
 
@@ -8,13 +9,20 @@ export type StarType =
   | 'red-dwarf' | 'orange' | 'yellow' | 'white'
   | 'blue-giant' | 'red-giant' | 'white-dwarf' | 'pulsar';
 
-export interface Star {
+export interface Sun {
   type: StarType;
   /** Radius compared with the Sun's. */
   size: number;
-  /** How far out its heat reaches, if the player has moved the warm zone. Left out, it is whatever suits its kind and size. */
-  warmth?: number;
 }
+/** What a system goes round: a star, and any others that keep it company. */
+export interface Star extends Sun {
+  /** How far out its heat reaches, if the player has moved the warm zone. Left out, it is whatever suits its kind and size. With company, this is for all of them together. */
+  warmth?: number;
+  /** Left out for a star by itself. */
+  others?: readonly Sun[];
+}
+/** Most stars in one system. */
+export const MAX_STARS = 3;
 
 /** Smallest, typical and largest. */
 type Spread = readonly [number, number, number];
@@ -72,19 +80,37 @@ export const STAR_INFO: Record<StarType, StarInfo> = {
 
 export const createStar = (type: StarType): Star => ({ type, size: STAR_INFO[type].size[1] });
 export const DEFAULT_STAR = createStar('yellow');
-export const resizeStar = (star: Star, size: number): Star => {
+export const resizeStar = <T extends Sun>(star: T, size: number): T => {
   const [least, , most] = STAR_INFO[star.type].size;
   return { ...star, size: clamp(size, least, most) };
 };
 /** Pulsars are all alike. */
 export const canResize = (type: StarType) => STAR_INFO[type].size[0] < STAR_INFO[type].size[2];
 
-const bySize = ({ type, size }: Star, values: Spread) =>
+/** Every star in the system, the first one first. */
+export const sunsOf = (star: Star): readonly Sun[] => (star.others?.length ? [star, ...star.others] : [star]);
+export const isAlone = (star: Star) => !star.others?.length;
+const together = ([first, ...others]: readonly Sun[], warmth?: number): Star => ({
+  type: first!.type, size: first!.size, ...(warmth !== undefined && { warmth }), ...(others.length && { others: others.map(({ type, size }) => ({ type, size })) }),
+});
+
+const bySize = ({ type, size }: Sun, values: Spread) =>
   canResize(type) ? alongLog(size, STAR_INFO[type].size.map((s, i) => [s, values[i]!] as const)) : values[1];
 
-export const starRadius = (star: Star) => bySize(star, STAR_INFO[star.type].radius);
+/** One star's radius when it has the middle to itself. */
+export const starRadius = (star: Sun) => bySize(star, STAR_INFO[star.type].radius);
 /** Larger stars of a kind shine more, so their warmth reaches further. */
-export const ownWarmth = (star: Star) => bySize(star, STAR_INFO[star.type].warmth);
+const sunWarmth = (sun: Sun) => bySize(sun, STAR_INFO[sun.type].warmth);
+/** How brightly each star shines. Light spreads out, so warmth that reaches twice as far takes four times as much. */
+const shine = (sun: Sun) => sunWarmth(sun) ** 2;
+/** Light from several stars adds up. */
+export const ownWarmth = (star: Star) => (isAlone(star) ? sunWarmth(star) : Math.sqrt(sunsOf(star).reduce((sum, s) => sum + shine(s), 0)));
+/** How much of all the light comes from each star, 0–1. */
+export function lightShares(star: Star): number[] {
+  const each = sunsOf(star).map(shine);
+  const all = each.reduce((sum, s) => sum + s, 0);
+  return each.map((s) => s / all);
+}
 export const starWarmth = (star: Star) => star.warmth ?? ownWarmth(star);
 
 /** How far the warm zone can be moved. At its furthest, thick air can still make a world mild right at the edge of the star's pull. */
@@ -93,7 +119,24 @@ export const WARMTH_SCALE = logScale([[WARMTH_LIMITS[0], 0], [10, 0.5], [WARMTH_
 /** Heats a star up or cools it down, which carries the warm zone out or in. */
 export const heatStar = (star: Star, warmth: number): Star => ({ ...star, warmth: Number(clamp(warmth, ...WARMTH_LIMITS).toPrecision(3)) });
 /** Back to the heat that suits its kind and size. */
-export const restStar = ({ type, size }: Star): Star => ({ type, size });
+export const restStar = (star: Star): Star => together(sunsOf(star));
+
+/** Changes the kind of one of the stars. They all go back to their own heat. */
+export const swapSun = (star: Star, i: number, type: StarType): Star => together(sunsOf(star).map((s, k) => (k === i ? createStar(type) : s)));
+export const resizeSun = (star: Star, i: number, size: number): Star => together(sunsOf(star).map((s, k) => (k === i ? resizeStar(s, size) : s)), star.warmth);
+/** A star that has been made to burn harder or softer stays that much out of the ordinary when others come or go. */
+const regroup = (star: Star, suns: readonly Sun[]): Star => {
+  const next = together(suns);
+  return star.warmth === undefined ? next : heatStar(next, (star.warmth * ownWarmth(next)) / ownWarmth(star));
+};
+/** Who comes next, given who is there. Our Sun's nearest neighbours are these three. */
+const FAMILY: readonly StarType[] = ['yellow', 'orange', 'red-dwarf'];
+export const addSun = (star: Star): Star => {
+  const suns = sunsOf(star);
+  if (suns.length >= MAX_STARS) return star;
+  return regroup(star, [...suns, createStar(FAMILY.find((t) => !suns.some((s) => s.type === t)) ?? 'red-dwarf')]);
+};
+export const removeSun = (star: Star, i: number): Star => (isAlone(star) ? star : regroup(star, sunsOf(star).filter((_, k) => k !== i)));
 
 /** How brightly a real star would have to shine for its warm zone to be there. Light spreads out, so twice as far takes four times as much. */
 export function brightnessFor(warmth: number): string {
@@ -105,15 +148,36 @@ export function brightnessFor(warmth: number): string {
   return n < 1e9 ? `the light of ${n / 1e6} million Suns` : `the light of ${n / 1e9} billion Suns`;
 }
 
+/** How heavy a star is, in Suns, which only decides who swings wider. Old and dead stars weigh far less than their size suggests, or far more. */
+const massOf = ({ type, size }: Sun) =>
+  type === 'red-giant' ? 1.2 : type === 'white-dwarf' ? 0.6 : type === 'pulsar' ? 1.4 : type === 'blue-giant' ? size * 2.2 : size;
+/** Stars that share the middle are drawn a little smaller, so that worlds needn't move so far out to make room. */
+const CROWDED = [1, 0.85, 0.72] as const;
+/** The radius of star number `i` as drawn in orbit, in scene units. */
+export const sunRadius = (star: Star, i: number, real = false) => {
+  const suns = sunsOf(star);
+  return real ? realStarRadius(suns[i]!) : starRadius(suns[i]!) * CROWDED[suns.length - 1]!;
+};
+const known = { usual: new WeakMap<Star, Dance>(), real: new WeakMap<Star, Dance>() };
+/** How the stars go round each other. Asked for in every frame, so it is worked out only once for each system. */
+export function danceOf(star: Star, real = false): Dance {
+  const book = known[real ? 'real' : 'usual'];
+  let dance = book.get(star);
+  if (!dance) book.set(star, dance = choreograph(sunsOf(star).map((s, i) => ({ radius: sunRadius(star, i, real), mass: massOf(s) }))));
+  return dance;
+}
+/** How far from the middle anything has to stay to be clear of every star. */
+export const starReach = (star: Star, real = false) => danceOf(star, real).reach;
+
 /**
- * How far every orbit is pushed out, in scene units, so none dips into a star larger than ours.
+ * How far every orbit is pushed out, in scene units, so none dips into a star larger than ours, or into a pair of them.
  * A star at its `real` size needs far more room, but enough is enough: worlds are tiny beside it.
  */
 export const orbitRoom = (star: Star, real = false) =>
-  Math.max(0, (real ? realStarRadius(star) : starRadius(star)) - starRadius(DEFAULT_STAR)) * (real ? 1.35 : 2.5);
+  Math.max(0, starReach(star, real) - starRadius(DEFAULT_STAR)) * (real ? 1.35 : 2.5);
 
 /** A world's orbit in scene units, wide enough that even its closest pass clears the star. */
 export const orbitSize = (p: Pick<Planet, 'distance' | 'eccentricity' | 'radius'>, star: Star, real = false) => {
-  const touching = real ? realStarRadius(star) + trueRadius(p.radius) : starRadius(star) + p.radius;
+  const touching = starReach(star, real) + (real ? trueRadius(p.radius) : p.radius);
   return Math.max(auToScene(p.distance, orbitRoom(star, real)), (touching * 1.12) / (1 - p.eccentricity));
 };
