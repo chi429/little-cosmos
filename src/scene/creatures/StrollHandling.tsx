@@ -9,6 +9,7 @@ import { isGiant } from '../../simulation/planetFactory';
 import { rising } from '../../simulation/rising';
 import { runtime } from '../../simulation/runtime';
 import { stroll } from '../../simulation/stroll';
+import { animalsOut } from '../../store/settingsStore';
 import { useUi } from '../../store/uiStore';
 import { useUniverse } from '../../store/universeStore';
 import { ontoLand, placeUnder } from '../planets/touch';
@@ -174,7 +175,9 @@ export function StrollHandling() {
     chatter.current -= dt;
     if (chatter.current > 0 || !walking()) return;
     chatter.current = THREE.MathUtils.randFloat(...CHATTER);
-    if (!herds.families.length && isGiant(useUniverse.getState().planets.find((p) => p.id === b.id)!.type)) {
+    const planet = useUniverse.getState().planets.find((p) => p.id === b.id);
+    if (!animalsOut(planet)) return;
+    if (!herds.families.length && isGiant(planet!.type)) {
       chatter.current = THREE.MathUtils.randFloat(...FAR_OFF);
       sound.song(0, 0.03, THREE.MathUtils.randFloatSpread(1.2));
     }

@@ -1,7 +1,7 @@
 /** What a player can do with the animals on a world, and what the animals do about it. */
 import { sound } from '../audio/engine';
 import { useMissions } from '../store/missionStore';
-import { useSettings } from '../store/settingsStore';
+import { animalsOut, useSettings } from '../store/settingsStore';
 import { useUi } from '../store/uiStore';
 import { currentWarmth, useUniverse } from '../store/universeStore';
 import { focusPlanet } from '../hooks/useFocusPlanet';
@@ -25,6 +25,7 @@ import { runtime, type Body } from '../simulation/runtime';
 import { songs } from '../simulation/songs';
 import { USUAL_REACH, stroll } from '../simulation/stroll';
 import { DEEP_SKY, VERSES, isStillSecret, sungFlag, versesSung } from '../missions/deepSky';
+import type { MissionProgress } from '../missions/missionEngine';
 import { FIRST_FOOTPRINTS } from '../missions/firstFootprints';
 import type { Creature, Nest, Planet } from '../types/planet';
 import { apart, between, dot, level, spinForSun, towards, turn, turned, walk, type Point } from '../utils/sphere';
@@ -42,10 +43,40 @@ const isAbout = (missionId: string, planetId: string) => {
   const { progress } = useMissions.getState();
   return progress.status === 'active' && progress.missionId === missionId && progress.planetId === planetId;
 };
+/** Whether this world is where a mission about somebody who lives there is being played. */
+export const isTheirStory = ({ status, missionId, planetId }: MissionProgress, id: string | null) =>
+  status === 'active' && planetId === id && (missionId === FIRST_FOOTPRINTS || missionId === DEEP_SKY);
 /** Remembers something for a mission that goes down to a world, if this is the one. */
 export const mark = (flag: string, planetId: string) => {
-  if (isAbout(FIRST_FOOTPRINTS, planetId) || isAbout(DEEP_SKY, planetId)) useMissions.getState().mark(flag);
+  if (isTheirStory(useMissions.getState().progress, planetId)) useMissions.getState().mark(flag);
 };
+
+/** Makes a world quiet, or wakes everybody on it. Nobody is lost: they are exactly where they were. */
+export function setQuiet(planetId: string, quiet: boolean) {
+  if (!quiet) return withCompany(planetId, () => {}, true);
+  useUi.getState().setBasket(null);
+  useUniverse.getState().updatePlanet(planetId, { quiet: true });
+  sound.select();
+}
+/**
+ * Does something that needs somebody to be there. If the player has put them away, they are asked
+ * first: nobody ever comes back without being invited. `invited` says that they have been already.
+ */
+export function withCompany(planetId: string | null, then: () => void, invited = false) {
+  const p = worldOf(planetId);
+  if (animalsOut(p)) return then();
+  const everywhere = !useSettings.getState().showAnimals;
+  const wake = () => {
+    if (everywhere) useSettings.getState().set({ showAnimals: true });
+    if (p?.quiet) useUniverse.getState().updatePlanet(p.id, { quiet: undefined });
+    sound.select();
+    then();
+  };
+  if (!everywhere && invited) return wake();
+  useUi.getState().ask(everywhere
+    ? { title: 'The animals are put away', body: `Nobody can be seen while animals are off in Settings.${p?.quiet ? ` ${p.name} is a quiet world, too.` : ''} Bring everybody back?`, yes: 'Bring them back', no: 'Not now', then: wake }
+    : { title: `${p!.name} is a quiet world`, body: 'Wake its families? They are asleep, right where you left them.', yes: 'Wake them', no: 'Keep it quiet', then: wake });
+}
 /** Whether somebody is singing here who hasn't shown themselves yet, so that nothing else should give them away. */
 export const hushed = (planetId: string | null) => isStillSecret(useMissions.getState().progress, planetId);
 const hasFlag = (flag: string) => useMissions.getState().progress.flags.includes(flag);
@@ -146,10 +177,13 @@ export function goDown(to?: number) {
   wish = null;
   if (ui.spectacle || ui.dialog || ui.down) return;
   if (!canGoDown(worldOf(selectedId)) || !b) { if (selectedId) wish = { id: selectedId, to }; return; }
-  if (expectedOn(worldOf(selectedId)!).length && !firstLights.waiting.has(selectedId!)) layFirstEggs(worldOf(selectedId)!);
+  // Some stories can't be told without anybody there.
+  const out = animalsOut(worldOf(selectedId));
+  if (!out && isTheirStory(useMissions.getState().progress, selectedId)) return withCompany(selectedId, () => goDown(to));
+  if (out && expectedOn(worldOf(selectedId)!).length && !firstLights.waiting.has(selectedId!)) layFirstEggs(worldOf(selectedId)!);
   const p = worldOf(selectedId)!;
   const ground = grounds.get(p.id)?.();
-  if (ground) herds.visit(p, ground, currentWarmth());
+  if (ground && out) herds.visit(p, ground, currentWarmth());
   const { at, facing } = landing(p, turned(viewer.from(b), b, 'own'), to);
   // Someone who was looking at the dark side has come to see the night.
   const giant = isGiant(p.type);
@@ -296,7 +330,6 @@ export function endHatching() {
 /** Goes down to a world for whatever a mission wants there. Says whether the player was down there already. */
 function isDownOn(planetId: string): boolean {
   const ui = useUi.getState();
-  useSettings.getState().set({ showAnimals: true });
   if (ui.down && stroll.planetId === planetId) return true;
   if (useUniverse.getState().selectedId !== planetId || ui.view !== 'planet') focusPlanet(planetId);
   goDown();
@@ -304,7 +337,8 @@ function isDownOn(planetId: string): boolean {
 }
 /** How much nearer to the singers one press of the button goes. */
 const LEG = 0.46;
-export function followSong(planetId: string) {
+export function followSong(planetId: string): void {
+  if (!animalsOut(worldOf(planetId))) return withCompany(planetId, () => followSong(planetId));
   if (useUi.getState().spectacle || !isDownOn(planetId)) return;
   const { singer } = herds;
   if (!singer) return;
@@ -320,6 +354,7 @@ const ANSWERS_AFTER = 1.6;
 const COMES_AFTER = 3.4;
 /** The player sings to whoever is down there. Says whether there is anybody near enough to sing to. */
 export function singBack(planetId: string): boolean {
+  if (!animalsOut(worldOf(planetId))) { withCompany(planetId, () => singBack(planetId)); return true; }
   if (useUi.getState().spectacle || !isDownOn(planetId) || !hushed(planetId) || !hasFlag('found')) return false;
   const verse = versesSung(useMissions.getState().progress.flags);
   if (verse >= VERSES || chorus.since < ANSWERS_AFTER) return true;
@@ -418,10 +453,10 @@ export const homesOf = (id: Sort, planets: readonly Planet[]) => planets.flatMap
   return nest < 0 ? [] : [{ planet, nest }];
 });
 /** Puts the book away and goes to see them. */
-export function visitHome(planetId: string, nest: number) {
+export function visitHome(planetId: string, nest: number): void {
   const ui = useUi.getState();
+  if (!animalsOut(worldOf(planetId))) return withCompany(planetId, () => visitHome(planetId, nest));
   ui.close();
-  useSettings.getState().set({ showAnimals: true });
   const family = ui.down && stroll.planetId === planetId && herds.planetId === planetId ? herds.families[nest] : undefined;
   if (family?.members.length) return stroll.go(family.members[0]!.at);
   ui.setDown(false);
@@ -499,8 +534,9 @@ export function reunion(): readonly Animal[] | null {
 }
 
 /** Does the next thing for anyone who would rather press a button than find somebody small. */
-export function helpAlong(what: 'tap-egg' | 'say-hello' | 'follow-home', planetId: string) {
+export function helpAlong(what: 'tap-egg' | 'say-hello' | 'follow-home', planetId: string): void {
   const ui = useUi.getState();
+  if (!animalsOut(worldOf(planetId))) return withCompany(planetId, () => helpAlong(what, planetId));
   if (ui.spectacle) return;
   if (useUniverse.getState().selectedId !== planetId || (ui.view !== 'planet' && !ui.down)) focusPlanet(planetId);
   // The first tap is worth being there for.
@@ -580,7 +616,6 @@ export const canUseBasket = (p: Planet | undefined, warmth: number, completed: r
 export function chooseEgg(kind: Creature | null) {
   const ui = useUi.getState();
   ui.setBasket(ui.basket === kind ? null : kind);
-  useSettings.getState().set({ showAnimals: true });
   sound.select();
 }
 

@@ -32,7 +32,7 @@ import { wrecks } from '../simulation/wreck';
 import type { PlanetType } from '../types/planet';
 import { DEEP_SKY } from '../missions/deepSky';
 import { FIRST_FOOTPRINTS } from '../missions/firstFootprints';
-import { followSong, goDown, helpAlong, singBack } from './wildlife';
+import { followSong, goDown, helpAlong, singBack, withCompany } from './wildlife';
 import type { Scale } from '../utils/math';
 import { turned } from '../utils/sphere';
 
@@ -559,9 +559,12 @@ export function drewOnSea(id: string, length: number) {
 }
 
 export function startMission(id: string) {
+  // There has to be somebody to meet.
+  if (id === FIRST_FOOTPRINTS || id === DEEP_SKY) withCompany(null, () => begin(id));
+  else begin(id);
+}
+function begin(id: string) {
   useMissions.getState().start(id);
-  // There would be nobody to meet.
-  if (id === FIRST_FOOTPRINTS || id === DEEP_SKY) useSettings.getState().set({ showAnimals: true });
   useUniverse.getState().setMode('discovery');
   useUi.getState().close();
   useUi.getState().setRealSizes(false);

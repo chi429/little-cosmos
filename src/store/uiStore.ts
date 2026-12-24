@@ -5,7 +5,7 @@ import type { Scope } from '../simulation/reach';
 import type { WallpaperShape } from '../simulation/wallpaper';
 
 export type Dialog =
-  | 'intro' | 'save' | 'load' | 'settings' | 'help' | 'collection' | 'add-planet' | 'complete' | null;
+  | 'intro' | 'save' | 'load' | 'settings' | 'help' | 'collection' | 'add-planet' | 'complete' | 'question' | null;
 export type SheetState = 'collapsed' | 'half' | 'full';
 /** 'sizes' lines every world up at its real size; 'visitor' travels along with something passing through. */
 export type CameraView = 'system' | 'planet' | 'star' | 'sizes' | 'visitor';
@@ -24,11 +24,16 @@ export interface Toast {
   body?: string;
 }
 
+/** Something only the player can decide, and what happens if they say yes. */
+export interface Question { title: string; body: string; yes: string; no: string; then: () => void }
+
 /** Screen edges covered by the interface, in CSS pixels. */
 export interface Insets { top: number; right: number; bottom: number; left: number }
 
 interface UiState {
   dialog: Dialog;
+  /** What is being asked, while the dialog is a question. */
+  question: Question | null;
   sheet: SheetState;
   view: CameraView;
   /** How much of a wide system the overview takes in. */
@@ -79,6 +84,7 @@ interface UiState {
   toasts: Toast[];
   open: (dialog: Dialog) => void;
   close: () => void;
+  ask: (question: Question) => void;
   setSheet: (sheet: SheetState) => void;
   setView: (view: CameraView, scope?: Scope) => void;
   /** Turns the close-up to the dark side, or back to the sunlit one. */
@@ -116,6 +122,7 @@ let next = 1;
 
 export const useUi = create<UiState>()((set) => ({
   dialog: 'intro',
+  question: null,
   sheet: 'half',
   view: 'system',
   scope: 'all',
@@ -144,7 +151,8 @@ export const useUi = create<UiState>()((set) => ({
   pulses: [],
   toasts: [],
   open: (dialog) => set({ dialog }),
-  close: () => set({ dialog: null }),
+  close: () => set({ dialog: null, question: null }),
+  ask: (question) => set({ dialog: 'question', question }),
   setSheet: (sheet) => set({ sheet }),
   setView: (view, scope = 'all') => set((s) => ({ view, scope, night: false, throwing: false, sculpting: false, down: false, basket: null, viewNonce: s.viewNonce + 1 })),
   setNight: (night) => set((s) => ({ view: 'planet', night, throwing: false, sculpting: false, down: false, basket: null, viewNonce: s.viewNonce + 1 })),

@@ -1,7 +1,7 @@
 import { ArrowDownToDot, Cloud, Droplets, Eclipse, Footprints, Minus, Moon, Orbit, Plus, Ruler, Sprout, Sun, Trash2, Undo2, Wind, ZoomIn } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { addWaterTo, castShadow, moveWorld, removeWorld, seedLifeOn, sendMoonIn, showNight, thickenAirOn, toggleSizes } from '../../app/actions';
-import { canUseBasket, goDown } from '../../app/wildlife';
+import { canUseBasket, expectedOn, goDown, isTheirStory, setQuiet } from '../../app/wildlife';
 import { useMissionStep } from '../../hooks/useMissionStep';
 import { KINDS, belongs } from '../../simulation/creatures';
 import { hasMet, pageOf } from '../../simulation/fieldGuide';
@@ -20,7 +20,7 @@ import { moonMotion } from '../../simulation/moons';
 import { madeFrom, ringBands, ringEdges } from '../../simulation/rings';
 import { FIRST_LIGHT, MAX_WATER_FOR_LIGHTS, canAddWater, canSeedLife, canThickenAir, supportsLife } from '../../simulation/terraforming';
 import { useMissions } from '../../store/missionStore';
-import { useSettings } from '../../store/settingsStore';
+import { useAnimalsOut, useSettings } from '../../store/settingsStore';
 import { useUi } from '../../store/uiStore';
 import { useUniverse, useWarmth } from '../../store/universeStore';
 import type { EnvironmentState, Planet, PlanetType } from '../../types/planet';
@@ -191,16 +191,34 @@ function Residents({ planet: { id, type, nests } }: { planet: Planet }) {
   return <p className="mt-1 text-sm text-soft" data-testid="residents">Living here: {parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0]}.</p>;
 }
 
+/** Who lives here, and a switch for anybody who would rather have the place to themselves. Only a world with somebody on it, or on the way, has one. */
+function Company({ planet }: { planet: Planet }) {
+  const out = useAnimalsOut(planet);
+  const everywhere = useSettings((s) => s.showAnimals);
+  const story = useMissions((s) => isTheirStory(s.progress, planet.id));
+  const lived = !!planet.nests?.some((n) => belongs(n.kind, planet.type));
+  if (story) return out ? <Residents planet={planet} /> : null;
+  return (
+    <>
+      {out && <Residents planet={planet} />}
+      {planet.quiet && <p className="mt-1 text-sm text-soft" data-testid="residents">Nobody lives here, because you asked for quiet.{lived ? ' Its families are asleep, right where you left them.' : ''}</p>}
+      {(planet.quiet || lived || expectedOn(planet).length > 0) && (
+        <Toggle label="Creatures here" note={everywhere ? undefined : 'Animals are off in Settings.'} checked={out} onChange={(on) => setQuiet(planet.id, !on)} />
+      )}
+    </>
+  );
+}
+
 /** What there is to do on worlds with no ground: giants, which are cloud all the way down, and crystals. */
 function Visit({ planet }: { planet: Planet }) {
   const warmth = useWarmth();
   const completed = useMissions((s) => s.completed);
   const discoveries = useMissions((s) => s.discoveries);
-  const animals = useSettings((s) => s.showAnimals);
+  const animals = useAnimalsOut(planet);
   if (hasGround(planet.type)) return null;
   return (
     <section aria-label="Visit">
-      {animals && <Residents planet={planet} />}
+      <Company planet={planet} />
       <Button className="mt-2 w-full" icon={isGiant(planet.type) ? <Cloud size={17} /> : <Footprints size={17} />} onClick={() => goDown()}>{isGiant(planet.type) ? 'Go down into the clouds' : 'Go down'}</Button>
       {animals && canUseBasket(planet, warmth, completed, discoveries) && <EggTray planet={planet} className="mt-3 rounded-xl bg-raised/50 p-2" />}
     </section>
@@ -228,7 +246,7 @@ function Terraforming({ planet, guide, aside }: { planet: Planet; guide: boolean
   const growing = planet.lifeSeeded && planet.life < 1;
   const completed = useMissions((s) => s.completed);
   const discoveries = useMissions((s) => s.discoveries);
-  const animals = useSettings((s) => s.showAnimals);
+  const animals = useAnimalsOut(planet);
   if (!hasGround(planet.type)) return null;
   const message = paused && (filling || growing || thickening)
     ? 'Time is paused. Press play to let it unfold.'
@@ -249,7 +267,7 @@ function Terraforming({ planet, guide, aside }: { planet: Planet; guide: boolean
         <Button icon={<Sprout size={17} />} disabled={!life.ok} tone={life.ok ? 'primary' : 'plain'} className="px-2" onClick={() => seedLifeOn(planet.id)}>Seed life</Button>
       </div>
       <p className="mt-2 text-sm text-soft" aria-live="polite">{message}</p>
-      {animals && <Residents planet={planet} />}
+      <Company planet={planet} />
       <Button className="mt-2 w-full" icon={<Footprints size={17} />} onClick={() => goDown()}>Go down</Button>
       {planet.life > 0.1 && (
         <Button tone="quiet" className="mt-1 -ml-3 px-3 text-sm" icon={night ? <Sun size={16} /> : <Moon size={16} />} onClick={() => showNight(planet.id, !night)}>

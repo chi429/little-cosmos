@@ -74,7 +74,7 @@ for (const [label, viewport] of [
       // Nobody can be seen, and nothing gives them away.
       await expect(objective).toHaveText('Somebody is singing! Follow the light in the clouds.', { timeout: 15_000 });
       await expect(hud(page)).toHaveAttribute('inert', '');
-      for (const name of ['Find', 'Hello', 'Follow']) await expect(bar.getByRole('button', { name, exact: true })).toBeDisabled();
+      for (const name of ['Find', 'Hello', 'Follow']) await expect(bar.getByRole('button', { name, exact: true })).toHaveCount(0);
       await page.waitForTimeout(2500);
       await shot('1-listen');
       await fits();
@@ -144,7 +144,7 @@ test('can be played with the keyboard, put down halfway, and cut short', async (
   await mission(page).getByRole('button', { name: 'Sing back' }).focus();
   await page.keyboard.press('Enter');
   await expect(objective).toHaveText('It’s coming closer. Sing again!', { timeout: 10_000 });
-  await expect(down.getByRole('toolbar').getByRole('button', { name: 'Hello' })).toBeDisabled();
+  await expect(down.getByRole('toolbar').getByRole('button', { name: 'Hello' })).toHaveCount(0); // nothing gives them away
   await page.waitForTimeout(2500);
   await press('Sing back');
   await expect(objective).toHaveText('It’s right underneath you. Once more!', { timeout: 8000 });

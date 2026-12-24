@@ -4,7 +4,7 @@ import { KINDS } from '../../simulation/creatures';
 import { grounds } from '../../simulation/ground';
 import { herds, showing, type Animal } from '../../simulation/herds';
 import { runtime, type Body } from '../../simulation/runtime';
-import { useSettings } from '../../store/settingsStore';
+import { animalsOut } from '../../store/settingsStore';
 import { useUniverse } from '../../store/universeStore';
 import type { Creature } from '../../types/planet';
 import type { Point } from '../../utils/sphere';
@@ -31,7 +31,7 @@ export function lived() {
   const b = herds.planetId ? runtime.bodies.get(herds.planetId) : undefined;
   const planet = b && useUniverse.getState().planets.find((p) => p.id === b.id);
   const ground = b && grounds.get(b.id)?.();
-  return b && planet && ground && useSettings.getState().showAnimals ? { b, planet, ground } : null;
+  return b && planet && ground && animalsOut(planet) ? { b, planet, ground } : null;
 }
 
 /** Whoever is under this point on the screen, allowing for the size of a finger. The one in front wins. */

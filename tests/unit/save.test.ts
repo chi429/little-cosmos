@@ -9,6 +9,7 @@ import { LIMITS, MAX_MOONS, NATURAL_LAND } from '../../src/simulation/planetFact
 import { MAX_PATH, MAX_POINTS, pointsIn } from '../../src/simulation/sculpt';
 import { STARTER_TYPES, initialMissions, useMissions } from '../../src/store/missionStore';
 import { createStar } from '../../src/simulation/stars';
+import { animalsOut } from '../../src/store/settingsStore';
 import { initialUniverse, useUniverse } from '../../src/store/universeStore';
 import type { Stroke } from '../../src/types/planet';
 
@@ -47,6 +48,22 @@ describe('saves', () => {
     await importJson(json);
     const after = captureSave();
     expect({ ...after, savedAt: '' }).toEqual({ ...before, savedAt: '' });
+  });
+
+  it('remembers which worlds are quiet, and opens older saves with everybody out', async () => {
+    const nests = [{ kind: 'grazer' as const, place: [0, 0, 1] as const, stage: 'home' as const }];
+    useUniverse.getState().updatePlanet('maris', { quiet: true, nests });
+    const { json } = exportJson();
+    await resetUniverse('empty');
+    await importJson(json);
+    const [quiet, lumi] = ['maris', 'lumi'].map((id) => useUniverse.getState().planets.find((p) => p.id === id)!);
+    expect(quiet).toMatchObject({ quiet: true, nests });
+    expect(lumi).not.toHaveProperty('quiet');
+    expect(animalsOut(quiet)).toBe(false);
+    expect(animalsOut(lumi)).toBe(true);
+    const odd = JSON.parse(json);
+    for (const p of odd.universe.planets) p.quiet = 'yes';
+    expect(parseSave(odd).universe.planets.every((p) => !p.quiet)).toBe(true);
   });
 
   it('keeps rings made from moons, and repairs damaged ones', async () => {

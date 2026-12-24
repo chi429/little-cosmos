@@ -10,6 +10,7 @@ import { herds } from '../../simulation/herds';
 import { hasGround, isGiant } from '../../simulation/planetFactory';
 import { stroll } from '../../simulation/stroll';
 import { useMissions } from '../../store/missionStore';
+import { useAnimalsOut } from '../../store/settingsStore';
 import { useUi } from '../../store/uiStore';
 import { useSelectedPlanet, useUniverse, useWarmth } from '../../store/universeStore';
 import { EggTray } from './EggTray';
@@ -43,6 +44,7 @@ function Tool({ label, icon, pressed, disabled, onClick }: { label: string; icon
 /** What there is on screen down on a world: hardly anything. */
 export function GroundBar() {
   const planet = useSelectedPlanet();
+  const out = useAnimalsOut(planet);
   const aside = useUi((s) => s.spectacle || s.photo);
   const basket = useUi((s) => s.basket);
   const { setDown, setPhoto, setBasket } = useUi.getState();
@@ -70,8 +72,8 @@ export function GroundBar() {
   const note = basket ? `Tap ${KINDS[basket].where} to put the egg down.`
     : asleep ? 'Tap the egg and see who is in.'
       : kind ? 'Tap anyone to say hello.'
-        : isGiant(planet.type) && !anyone && !completed.includes(DEEP_SKY) ? 'Listen. Somebody is singing, a long way down.'
-          : planet.type === 'crystal' && !anyone ? 'Tap the faces and hear them ring. Somebody may be listening.'
+        : isGiant(planet.type) && out && !anyone && !completed.includes(DEEP_SKY) ? 'Listen. Somebody is singing, a long way down.'
+          : planet.type === 'crystal' && !anyone ? `Tap the faces and hear them ring.${out ? ' Somebody may be listening.' : ''}`
             : `Drag to ${hasGround(planet.type) ? 'walk' : 'float'} and look round. Tap somewhere to go there.`;
   const openTray = () => { if (tray) setBasket(null); setTray(!tray); };
   return (
@@ -90,11 +92,16 @@ export function GroundBar() {
         {tray && <div className="panel settle pointer-events-auto w-[min(100%,340px)] p-2"><EggTray planet={planet} onHere={() => placeHere(planet)} /></div>}
         <div ref={first} role="toolbar" aria-label="On the ground" className="panel settle pointer-events-auto flex max-w-full p-1.5 max-[359px]:p-1">
           <Tool label="Go up" icon={<ArrowUp size={21} />} onClick={goUp} />
-          <Tool label="Find" icon={<Search size={21} />} disabled={!anyone} onClick={() => nextFamily()} />
-          <Tool label={asleep ? 'Tap egg' : 'Hello'} icon={asleep ? <Egg size={21} /> : <Hand size={21} />} disabled={!near} onClick={() => { const a = nearest(); if (a) meet(a); }} />
-          <Tool label="Follow" icon={<Footprints size={21} />} pressed={following} disabled={!following && (!near || asleep)} onClick={() => follow(following ? null : nearest())} />
+          {/* Only where there is somebody to use them on. */}
+          {anyone > 0 && (
+            <>
+              <Tool label="Find" icon={<Search size={21} />} onClick={() => nextFamily()} />
+              <Tool label={asleep ? 'Tap egg' : 'Hello'} icon={asleep ? <Egg size={21} /> : <Hand size={21} />} disabled={!near} onClick={() => { const a = nearest(); if (a) meet(a); }} />
+              <Tool label="Follow" icon={<Footprints size={21} />} pressed={following} disabled={!following && (!near || asleep)} onClick={() => follow(following ? null : nearest())} />
+            </>
+          )}
           <Tool label={day ? 'Night' : 'Day'} icon={day ? <Moon size={21} /> : <Sun size={21} />} onClick={() => turnSky(!day)} />
-          {canUseBasket(planet, warmth, completed, discoveries) && <Tool label="Basket" icon={<Egg size={21} />} pressed={tray} onClick={openTray} />}
+          {out && canUseBasket(planet, warmth, completed, discoveries) && <Tool label="Basket" icon={<Egg size={21} />} pressed={tray} onClick={openTray} />}
           <Tool label="Camera" icon={<Camera size={21} />} onClick={() => setPhoto(true)} />
         </div>
       </div>

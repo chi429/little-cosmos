@@ -138,7 +138,7 @@ function SettingsDialog() {
         <Toggle label="Music of the orbits" checked={s.music} onChange={(music) => playMusic(music)} />
         <Slider label="Volume" value={s.volume} range={[0, 1]} display={`${Math.round(s.volume * 100)}%`} onChange={(volume) => s.set({ volume })} />
         <Toggle label="Planet names in the scene" checked={s.showLabels} onChange={(showLabels) => s.set({ showLabels })} />
-        <Toggle label="Animals on living worlds" checked={s.showAnimals} onChange={(showAnimals) => s.set({ showAnimals })} />
+        <Toggle label="Animals on living worlds" note="This is for every world at once. Each has a switch of its own, too." checked={s.showAnimals} onChange={(showAnimals) => s.set({ showAnimals })} />
         <Toggle label="Autosave in this browser" checked={s.autosave} onChange={(autosave) => s.set({ autosave })} />
       </div>
     </Dialog>
@@ -160,6 +160,7 @@ function HelpDialog() {
     ['Bring it to life', 'Find a mild orbit, add water, then seed life. Too cold? Thicker air holds in warmth.'],
     ['Stay for the night', 'Once life has settled everywhere, lights come on in the dark. See a world’s night side from its settings, and draw on the glowing sea.'],
     ['Meet the animals', 'When life has settled everywhere, eggs appear along the shore. Tap Go down to stand on the world, then tap an egg, and tap it again. Drag to walk about, and tap anyone to say hello.'],
+    ['Have a world to yourself', 'Turn off Creatures here in a world’s settings, and it goes quiet. Nobody is lost: they sleep until you turn it on again.'],
     ['Name the moons', 'Pick a moon in a world’s settings and type a name. If it ever breaks up, its rings remember it.'],
     ['Cast shadows', 'Drag a moon between its world and the star, and its shadow falls on the world.'],
     ['Meet the visitors', 'Every few minutes something passes through. When you hear bells, tap the glint to go and see. If you miss one, it will be back.'],
@@ -301,6 +302,23 @@ function AddPlanetDialog() {
   );
 }
 
+/** Something only the player can decide. Closing it is the same as saying no. */
+function QuestionDialog() {
+  const question = useUi((s) => s.question);
+  const close = useUi((s) => s.close);
+  if (!question) return null;
+  const { title, body, yes, no, then } = question;
+  return (
+    <Dialog title={title}>
+      <p className="text-soft">{body}</p>
+      <div className="mt-5 flex flex-col gap-2 min-[380px]:flex-row-reverse">
+        <Button tone="primary" className="flex-1" autoFocus onClick={() => { close(); then(); }}>{yes}</Button>
+        <Button className="flex-1" onClick={close}>{no}</Button>
+      </div>
+    </Dialog>
+  );
+}
+
 export function Dialogs() {
   switch (useUi((s) => s.dialog)) {
     case 'save': return <SaveDialog />;
@@ -309,6 +327,7 @@ export function Dialogs() {
     case 'help': return <HelpDialog />;
     case 'collection': return <CollectionDialog />;
     case 'add-planet': return <AddPlanetDialog />;
+    case 'question': return <QuestionDialog />;
     default: return null;
   }
 }

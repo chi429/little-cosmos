@@ -121,6 +121,8 @@ export interface Planet {
   lights: number;
   /** Who lives here. Left out until the first eggs are laid, as those come by themselves only once. */
   nests?: readonly Nest[];
+  /** The player would rather have it to themselves: whoever lives here stays out of sight until they are asked back. */
+  quiet?: boolean;
   /** How settled the climate is, 0–1. Builds while conditions stay suitable. */
   stability: number;
   /** Drives procedural terrain, natural axial tilt and orbit orientation. */

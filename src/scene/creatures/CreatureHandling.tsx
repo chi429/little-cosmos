@@ -16,7 +16,7 @@ import { upbringing } from '../../simulation/nature';
 import { runtime } from '../../simulation/runtime';
 import { stroll } from '../../simulation/stroll';
 import { useMissions } from '../../store/missionStore';
-import { useSettings } from '../../store/settingsStore';
+import { animalsOut } from '../../store/settingsStore';
 import { useUi } from '../../store/uiStore';
 import { currentWarmth, useUniverse } from '../../store/universeStore';
 import type { Planet } from '../../types/planet';
@@ -101,18 +101,20 @@ export function CreatureHandling() {
     Object.assign(viewer, { x: camera.position.x, y: camera.position.y, z: camera.position.z });
     const { planets, selectedId, paused, mode } = useUniverse.getState();
     const ui = useUi.getState();
-    const showAnimals = useSettings.getState().showAnimals && !ui.hiding;
+    const shown = (p: Planet) => !ui.hiding && animalsOut(p);
     const warmth = currentWarmth();
 
     // Whichever world can be seen well enough, and the chosen one first.
     const pixel = pixelAt(camera, size);
     const tall = (p: Planet) => {
       const b = runtime.bodies.get(p.id);
-      if (!b || !p.nests?.some((n) => belongs(n.kind, p.type))) return 0;
+      if (!b || !shown(p) || !p.nests?.some((n) => belongs(n.kind, p.type))) return 0;
+      // Down on one world, nobody on another is close enough to matter.
+      if (ui.down && p.id !== stroll.planetId) return 0;
       const far = Math.hypot(camera.position.x - b.x, camera.position.y - b.y, camera.position.z - b.z);
       return (b.radius / far / pixel) * (p.id === selectedId ? 100 : 1);
     };
-    const best = showAnimals && !runtime.gathered ? planets.reduce<Planet | undefined>((a, p) => (tall(p) > (a ? tall(a) : WORTH_IT) ? p : a), undefined) : undefined;
+    const best = !runtime.gathered ? planets.reduce<Planet | undefined>((a, p) => (tall(p) > (a ? tall(a) : WORTH_IT) ? p : a), undefined) : undefined;
     const ground = best && grounds.get(best.id)?.();
     if (best && ground) {
       herds.visit(best, ground, warmth);
@@ -152,7 +154,7 @@ export function CreatureHandling() {
     const chosen = planets.find((p) => p.id === selectedId);
     const { progress } = useMissions.getState();
     const busy = mode === 'discovery' && progress.status === 'active' && progress.planetId === selectedId;
-    const free = !!chosen && showAnimals && ui.view === 'planet' && !ui.spectacle && !ui.photo && !ui.sculpting && !ui.dialog && ui.moon === null
+    const free = !!chosen && shown(chosen) && ui.view === 'planet' && !ui.spectacle && !ui.photo && !ui.sculpting && !ui.dialog && ui.moon === null
       && !firstLights.waiting.has(chosen.id) && grounds.has(chosen.id);
     if (!free) { waited.current.seconds = settled.current.seconds = 0; return; }
     const like = JSON.stringify([chosen.id, chosen.type, chosen.land, upbringing(chosen, useUniverse.getState().star)]);

@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import type { Planet } from '../types/planet';
 import { useUi } from './uiStore';
 
 export type Quality = 'auto' | 'low' | 'high';
@@ -35,6 +36,10 @@ export const useSettings = create<SettingsState>()(
     { name: 'little-cosmos:settings', partialize: ({ struggling: _, ...kept }) => kept },
   ),
 );
+
+/** Whether whoever lives on a world can be seen: not if it is a quiet one, nor if the player has put away everybody everywhere. */
+export const animalsOut = (p: Pick<Planet, 'quiet'> | null | undefined) => useSettings.getState().showAnimals && !p?.quiet;
+export const useAnimalsOut = (p: Pick<Planet, 'quiet'> | null | undefined) => useSettings((s) => s.showAnimals) && !p?.quiet;
 
 export const isSmallDevice = () =>
   typeof window !== 'undefined' &&

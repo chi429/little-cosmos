@@ -6,9 +6,9 @@ import { useLayout } from '../../hooks/useLayout';
 import { framedPaper } from '../../scene/lens';
 import { FRAME_MARGIN, type WallpaperShape } from '../../simulation/wallpaper';
 import { useAlbum } from '../../store/albumStore';
-import { useSettings } from '../../store/settingsStore';
+import { useAnimalsOut } from '../../store/settingsStore';
 import { useUi } from '../../store/uiStore';
-import { useUniverse } from '../../store/universeStore';
+import { useSelectedPlanet } from '../../store/universeStore';
 import { Button } from '../ui/Button';
 import { Postcard } from '../ui/Postcard';
 
@@ -67,8 +67,9 @@ function KindPicker() {
 /** A world is still a world with nobody on it, and that may be the wallpaper somebody wants. */
 function AnimalSwitch() {
   const shown = !useUi((s) => s.hiding);
-  const usual = useSettings((s) => s.showAnimals);
-  const lived = useUniverse((s) => !!s.planets.find((p) => p.id === s.selectedId)?.nests?.length);
+  const planet = useSelectedPlanet();
+  const usual = useAnimalsOut(planet);
+  const lived = !!planet?.nests?.length;
   const close = useUi((s) => s.view === 'planet');
   if (!lived || !close || !usual) return null;
   return (
