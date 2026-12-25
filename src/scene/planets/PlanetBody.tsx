@@ -23,19 +23,24 @@ import { Axis } from './Axis';
 import { subjects } from './portraits';
 import { createGround } from './survey';
 import {
-  castShadows, createGlintMaterial, createRingMaterial, createSurfaceMaterial, createSurfaceUniforms, easeAppearance, familyOf, giants, shiftBands, showFalling, showWreck, surfaces,
+  castShadows, createGlintMaterial, createInsideMaterial, createRingMaterial, createSurfaceMaterial, createSurfaceUniforms, easeAppearance, easeInside, familyOf, giants, shiftBands, showFalling, showWreck, surfaces,
 } from './appearance';
 import { gemGeometry } from './gem';
 import { Handmade } from './handmade';
+import { insideOf } from '../../simulation/insides';
+import { opening, useOpening } from '../../simulation/opening';
 
 const ringGeometry = new THREE.RingGeometry(1.42, ringOuter('gas'), 160, 1);
 const wideRingGeometry = new THREE.RingGeometry(1.42, ringOuter('super-saturn'), 220, 1);
+const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const hitMaterial = new THREE.MeshBasicMaterial({ visible: false });
 const UNTOUCHED: readonly Stroke[] = [];
 /** With more worlds than this, only the one being visited has the finest map, or they would fill a phone's memory. */
 const CROWD = 12;
 /** The radius of a world in the small pictures of it, in pixels. */
 const THUMBNAIL = 45;
+const viewer = new THREE.Vector3();
+const leaning = new THREE.Quaternion();
 const toPortraitLayer = (o: THREE.Object3D | null) => o?.layers.enable(PORTRAIT_LAYER);
 
 export const PlanetBody = memo(function PlanetBody({ planet, order }: { planet: Planet; order: number }) {
@@ -47,6 +52,7 @@ export const PlanetBody = memo(function PlanetBody({ planet, order }: { planet: 
   const ring = useRef<THREE.Mesh>(null);
   const hit = useRef<THREE.Mesh>(null);
   const glint = useRef<THREE.Mesh>(null);
+  const inner = useRef<THREE.Mesh>(null);
   const age = useRef(-order * 0.14);
   const latest = useRef(planet);
   latest.current = planet;
@@ -56,11 +62,12 @@ export const PlanetBody = memo(function PlanetBody({ planet, order }: { planet: 
   const { id, seed } = planet;
 
   // The shader family is the only thing that needs a new material.
-  const { uniforms, material, ringMaterial, glintMaterial } = useMemo(() => {
+  const { uniforms, material, insideMaterial, ringMaterial, glintMaterial } = useMemo(() => {
     const u = createSurfaceUniforms(latest.current, currentWarmth());
     return {
       uniforms: u,
       material: createSurfaceMaterial(latest.current, u),
+      insideMaterial: createInsideMaterial(latest.current, u),
       ringMaterial: createRingMaterial(u),
       glintMaterial: createGlintMaterial(u),
     };
@@ -71,9 +78,10 @@ export const PlanetBody = memo(function PlanetBody({ planet, order }: { planet: 
 
   useEffect(() => () => {
     material.dispose();
+    insideMaterial.dispose();
     ringMaterial.dispose();
     glintMaterial.dispose();
-  }, [material, ringMaterial, glintMaterial]);
+  }, [material, insideMaterial, ringMaterial, glintMaterial]);
 
   const crowded = useUniverse((s) => s.planets.length > CROWD && s.selectedId !== id);
   const fineness = low || crowded ? 256 : 512;
@@ -137,6 +145,37 @@ export const PlanetBody = memo(function PlanetBody({ planet, order }: { planet: 
     uniforms.uHand.value = texture;
     uniforms.uShaped.value = texture ? 1 : 0;
   };
+  /** Opens it for whoever asked to see inside, and closes it again. */
+  const look = (camera: THREE.Camera, dt: number, spun: number) => {
+    const open = opening.isOpen(id);
+    const { uOpen, uCut } = uniforms;
+    if (!inner.current || !spin.current || !tilt.current || !position.current || !(open || uOpen.value)) return;
+    // The hole turns to face them until it is open. From then on it stays where it is, and the world goes round behind it.
+    if (open && uOpen.value < 0.97) {
+      const at = viewer.copy(camera.position).sub(position.current.position).applyQuaternion(leaning.setFromEuler(tilt.current.rotation).invert());
+      opening.bearing = Math.atan2(at.z, at.x) - 0.2;
+    }
+    uOpen.value = still() ? (open ? 1 : 0) : damp(uOpen.value, open ? 1 : 0, 2.4, dt);
+    if (!open && uOpen.value < 0.003) uOpen.value = 0;
+    if (open) {
+      uCut.value = opening.bearing + spun;
+      Object.assign(opening, { open: uOpen.value, cut: uCut.value });
+      facing.current = opening.bearing;
+    } else uCut.value = facing.current + spun;
+    inner.current.visible = uOpen.value > 0.002;
+    inner.current.geometry = spin.current.geometry;
+    easeInside(insideMaterial, latest.current, currentWarmth(), dt);
+    const u = insideMaterial.uniforms;
+    const { picked } = useOpening.getState();
+    const at = open && picked ? insideOf(latest.current, currentWarmth()).layers.findIndex((l) => l.id === picked) : -1;
+    if (at >= 0) u.uPicked!.value = at;
+    u.uPick!.value = damp(u.uPick!.value, at >= 0 ? 1 : 0, 6, dt);
+    const { x, y, z, age } = opening.knock;
+    u.uKnock!.value.set(x, y, z, open ? age : -1);
+    u.uFine!.value = low ? 0 : 1;
+  };
+  /** Which way the hole was facing when it began to close. */
+  const facing = useRef(0);
   const walking = () => useUi.getState().down && useUniverse.getState().selectedId === id;
   useEffect(() => {
     const own = family === 'gas' ? cloudTops : family === 'crystal' ? gemGround(seed) : null;
@@ -187,6 +226,7 @@ export const PlanetBody = memo(function PlanetBody({ planet, order }: { planet: 
     uniforms.uCenter.value.set(b.x, b.y, b.z);
     uniforms.uRadius.value = r;
     uniforms.uPole.value.set(0, 1, 0).applyEuler(tilt.current.rotation);
+    look(state.camera, Math.min(dt, 0.05), b.spin);
     showWreck(uniforms, latest.current, wreck, tilt.current.rotation);
     showFalling(uniforms, id, tilt.current.rotation, b.spin);
     castShadows(uniforms, id, tilt.current.rotation, 1 - runtime.gathered);
@@ -216,7 +256,9 @@ export const PlanetBody = memo(function PlanetBody({ planet, order }: { planet: 
   return (
     <group ref={position}>
       <group ref={tilt}>
-        <mesh ref={(m) => { spin.current = m; toPortraitLayer(m); }} geometry={gem ?? (low ? sphereLow : sphereHigh)} material={material} />
+        <mesh ref={(m) => { spin.current = m; toPortraitLayer(m); }} geometry={gem ?? (low ? sphereLow : sphereHigh)} material={material}>
+          <mesh ref={inner} geometry={sphereLow} material={insideMaterial} visible={false} raycast={() => null} />
+        </mesh>
         <mesh ref={(m) => { ring.current = m; toPortraitLayer(m); }} geometry={ringGeometry} material={ringMaterial} rotation-x={-Math.PI / 2} />
         <Atmosphere planet={planet} surface={uniforms} />
         <Axis planetId={id} />
@@ -229,6 +271,7 @@ export const PlanetBody = memo(function PlanetBody({ planet, order }: { planet: 
         onClick={(e) => {
           if (e.delta > 8) return; // a drag, not a tap
           e.stopPropagation();
+          if (opening.isOpen(id)) return; // see InsideHandling
           choosePlanet(id);
         }}
         onPointerOver={() => { gl.domElement.style.cursor = 'pointer'; }}

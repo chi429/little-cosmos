@@ -12,8 +12,10 @@ import { FALL, falling } from '../../simulation/falling';
 import { flash, heat, showing, spread, winding, type Wreck } from '../../simulation/wreck';
 import { sharedUniforms } from '../shared';
 import { FACES, facesOf } from '../../simulation/crystal';
+import { LAYERS, MOST_LAYERS, NATURE, TREMOR, insideOf } from '../../simulation/insides';
+import { insideFragment } from '../../shaders/inside';
 import { CRYSTAL_FRAGMENT, CRYSTAL_VERTEX } from '../../shaders/crystal';
-import { GAS_FRAGMENT, GAS_VERTEX, RING_FRAGMENT, RING_VERTEX, SOLID_FRAGMENT, SOLID_VERTEX } from '../../shaders/planet';
+import { GAS_FRAGMENT, GAS_VERTEX, PLANET_VERTEX, RING_FRAGMENT, RING_VERTEX, SOLID_FRAGMENT, SOLID_VERTEX } from '../../shaders/planet';
 import { CORONA_VERTEX, GLINT_FRAGMENT } from '../../shaders/space';
 import type { LandKind, Planet, PlanetType } from '../../types/planet';
 import { clamp, damp, smoothstep } from '../../utils/math';
@@ -70,6 +72,8 @@ export const createSurfaceUniforms = (p: Planet, warmth: number) => ({
   uTool: { value: new THREE.Vector4() },
   uClear: { value: 0 },
   uSink: { value: 0 },
+  uOpen: { value: 0 },
+  uCut: { value: 0 },
   uSeed: { value: p.seed % 997 },
   uColor: { value: new THREE.Color(p.color) },
   uCenter: { value: new THREE.Vector3() },
@@ -137,6 +141,37 @@ export function createSurfaceMaterial(p: Planet, surface: SurfaceUniforms) {
     uLit: { value: Array.from({ length: FACES }, () => 0) },
   };
   return new THREE.ShaderMaterial({ vertexShader, fragmentShader, uniforms });
+}
+
+/** What is inside a world, for when somebody opens it. It fills the hole, and nothing else. */
+export function createInsideMaterial(p: Planet, surface: SurfaceUniforms) {
+  const family = familyOf(p.type);
+  const many = () => ({ value: Array.from({ length: MOST_LAYERS }, () => 0) });
+  return new THREE.ShaderMaterial({
+    vertexShader: family === 'solid' ? SOLID_VERTEX : PLANET_VERTEX,
+    fragmentShader: insideFragment(family === 'solid' ? 'LAND' : family === 'gas' ? 'GAS' : 'GEM'),
+    uniforms: {
+      ...surface,
+      uKinds: many(), uTops: many(), uSlow: many(), uWet: many(), uCount: { value: 0 }, uStep: { value: 0 }, uWhole: { value: 0 },
+      uPicked: { value: 0 }, uPick: { value: 0 }, uKnock: { value: new THREE.Vector4(0, 1, 0, -1) }, uFine: { value: 1 },
+      ...(family === 'crystal' && { uFaces: { value: facesOf(p.seed).map((f) => new THREE.Vector4(f.x, f.y, f.z, f.d)) } }),
+    },
+  });
+}
+/** Moves its layers to where they belong now. When there are different ones, there is nothing to move, so they are simply there. */
+export function easeInside({ uniforms: u }: THREE.ShaderMaterial, p: Planet, warmth: number, dt: number) {
+  const { layers, step, whole } = insideOf(p, warmth);
+  const same = u.uCount!.value === layers.length && layers.every(({ id }, i) => u.uKinds!.value[i] === LAYERS.indexOf(id));
+  const to = (was: number, now: number) => (same ? damp(was, now, 5, dt) : now);
+  u.uCount!.value = layers.length;
+  layers.forEach(({ id, top }, i) => {
+    u.uKinds!.value[i] = LAYERS.indexOf(id);
+    u.uTops!.value[i] = to(u.uTops!.value[i], top);
+    u.uSlow!.value[i] = NATURE[id].slow * (TREMOR / 2);
+    u.uWet!.value[i] = NATURE[id].wet ? 1 : 0;
+  });
+  u.uStep!.value = to(u.uStep!.value, step);
+  u.uWhole!.value = to(u.uWhole!.value, whole);
 }
 
 export const createRingMaterial = (surface: SurfaceUniforms) => new THREE.ShaderMaterial({

@@ -1,5 +1,6 @@
 import { FACES } from '../simulation/crystal';
 import { NOISE, OUTPUT } from './noise';
+import { OPENING } from './opening';
 import { MOON_SHADOW } from './planet';
 
 /** A cut gem. Light is bent on its way in, bounces off the far faces, and splits into colours on its way out. */
@@ -24,7 +25,7 @@ varying vec3 vObj,vWorld,vEye,vStar,vNormalO;varying float vRim,vGlow;
 uniform vec4 uFaces[${FACES}];uniform float uLit[${FACES}];
 uniform vec3 uColor,uSun,uCenter;uniform float uTime,uSeed,uEncode,uRadius;
 ${NOISE}
-${MOON_SHADOW}
+${MOON_SHADOW}${OPENING}
 /** What can be seen in this direction: the star, which is smaller the sharper it is, a broad glow around it, and a little of the sky. */
 vec3 sky(vec3 d,vec3 L,float sharp){
   float s=max(dot(d,L),0.);
@@ -46,6 +47,7 @@ float reach(vec3 p,vec3 d,out vec3 n,out float lit){
   return t;
 }
 void main(){
+  if(TAKEN_AWAY(vObj))discard;
   vec3 N=normalize(vNormalO);vec3 I=normalize(vObj-vEye);
   vec3 L=normalize(vStar-vObj);
   float shade=moonShadow(vWorld,normalize(-uCenter-vWorld));

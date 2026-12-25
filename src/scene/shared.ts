@@ -6,6 +6,8 @@ export const sharedUniforms = {
   uTime: { value: 0 },
   /** 1 while drawing portraits offscreen, where the renderer won't tone map. */
   uEncode: { value: 0 },
+  /** 1 while drawing portraits, in which every world is whole. */
+  uShut: { value: 0 },
   /** 1 when drawing straight to the screen, where blending is not linear. */
   uDirect: { value: 0 },
   /** Tint of the star's light on the worlds; white under a yellow star. */

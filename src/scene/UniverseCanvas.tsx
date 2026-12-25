@@ -38,6 +38,7 @@ import { MoonHandling } from './planets/MoonHandling';
 import { Moons } from './planets/Moons';
 import { CloudSea } from './planets/CloudSea';
 import { CrystalHandling } from './planets/CrystalHandling';
+import { InsideHandling } from './planets/InsideHandling';
 import { NightHandling } from './planets/NightHandling';
 import { PlanetBody } from './planets/PlanetBody';
 import { SculptHandling } from './planets/SculptHandling';
@@ -157,7 +158,7 @@ export function UniverseCanvas({ onLost }: { onLost: () => void }) {
         <CometHandling />
         <Music />
         <NightHandling />
-        <CrystalHandling />
+        <CrystalHandling /><InsideHandling />
         <Moons />
         <SongHandling /><CreatureHandling /><StrollHandling />
         <CloudSea />

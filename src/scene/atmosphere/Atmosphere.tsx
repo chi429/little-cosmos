@@ -18,6 +18,8 @@ export const createAirMaterial = (p: Planet, surface: SurfaceUniforms) => new TH
     uRadius: surface.uRadius,
     uPole: surface.uPole,
     uFlat: surface.uFlat,
+    uOpen: surface.uOpen,
+    uShut: surface.uShut,
     uDensity: { value: 0 },
     uShell: { value: SHELL },
     uAir: { value: airColor(p, new THREE.Color(), currentWarmth()) },

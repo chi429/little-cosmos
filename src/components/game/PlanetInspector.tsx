@@ -31,6 +31,7 @@ import { Slider, trackPosition } from '../ui/Slider';
 import { Toggle } from '../ui/Toggle';
 import { EggTray } from './EggTray';
 import { LandscapeControls } from './LandscapeControls';
+import { LookInside } from './LookInside';
 import { MusicControls } from './MusicControls';
 
 const STATE_COLOR: Record<EnvironmentState, string> = {
@@ -220,6 +221,7 @@ function Visit({ planet }: { planet: Planet }) {
     <section aria-label="Visit">
       <Company planet={planet} />
       <Button className="mt-2 w-full" icon={isGiant(planet.type) ? <Cloud size={17} /> : <Footprints size={17} />} onClick={() => goDown()}>{isGiant(planet.type) ? 'Go down into the clouds' : 'Go down'}</Button>
+      <LookInside planet={planet} />
       {animals && canUseBasket(planet, warmth, completed, discoveries) && <EggTray planet={planet} className="mt-3 rounded-xl bg-raised/50 p-2" />}
     </section>
   );
@@ -269,6 +271,7 @@ function Terraforming({ planet, guide, aside }: { planet: Planet; guide: boolean
       <p className="mt-2 text-sm text-soft" aria-live="polite">{message}</p>
       <Company planet={planet} />
       <Button className="mt-2 w-full" icon={<Footprints size={17} />} onClick={() => goDown()}>Go down</Button>
+      <LookInside planet={planet} />
       {planet.life > 0.1 && (
         <Button tone="quiet" className="mt-1 -ml-3 px-3 text-sm" icon={night ? <Sun size={16} /> : <Moon size={16} />} onClick={() => showNight(planet.id, !night)}>
           {night ? 'See its day side' : 'See its night side'}

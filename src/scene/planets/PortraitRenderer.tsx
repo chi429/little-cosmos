@@ -56,10 +56,12 @@ export function PortraitRenderer() {
     gl.setClearAlpha(0);
     gl.clear();
     sharedUniforms.uEncode.value = 1;
+    sharedUniforms.uShut.value = 1;
     subjects.forEach((o, id) => { o.visible = id === p.planetId; });
     gl.render(scene, camera);
     subjects.forEach((o) => { o.visible = true; });
     sharedUniforms.uEncode.value = 0;
+    sharedUniforms.uShut.value = 0;
     gl.setClearAlpha(alpha);
     gl.setRenderTarget(previous);
 

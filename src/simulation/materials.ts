@@ -9,6 +9,7 @@ export const STAMPS = {
   seen: { label: 'Seen up close', why: 'Somebody, or something with wheels or wings, has been there and looked.' },
   measured: { label: 'Measured from afar', why: 'Worked out from its light, without going there.' },
   tried: { label: 'Tried on Earth', why: 'It works here. Nobody has been able to try it out there yet.' },
+  heard: { label: 'Heard from outside', why: 'Nobody has been in there. Its shaking, its ripples or its pull gave it away.' },
   think: { label: 'Scientists think so', why: 'There are good reasons for it, and nobody has made sure yet.' },
   'make-believe': { label: 'Make-believe', why: 'Made up for this game.' },
 } as const;

@@ -8,6 +8,7 @@ There are no image, model or audio files in the game itself.
 | Animals and their eggs | Shapes, coats and colours written as code in `src/creatures/`, modelled on the player's device |
 | Grass, coral and the clouds inside giants | Code in `src/scene/creatures/`, `src/scene/planets/` and `src/shaders/`, generated on the player's device |
 | Stones, their grains and the elements they are made of | Shapes and surfaces written as code in `src/scene/stones/` and `src/simulation/slide.ts`, made on the player's device. The facts on their cards, and where each comes from, are in `src/simulation/materials.ts` |
+| The insides of worlds | Painted by code in `src/shaders/inside.ts`. What is in each, and how deep, is worked out in `src/simulation/insides.ts`. The facts on the cards, and where each comes from, are in `src/simulation/insideCards.ts` |
 | Planet thumbnails and previews, portraits in the field guide | Rendered live from the scene |
 | Outlines in the field guide | Traced from the animals themselves, in `src/creatures/outlines.ts` |
 | World type emblems, logo, favicon | Original SVG in this repository |

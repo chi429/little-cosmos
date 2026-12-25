@@ -8,7 +8,7 @@ import { createBeltMaterials, rockGeometry } from './belts/Belts';
 import { cloud, createBurstMaterial } from './effects/Bursts';
 import { ribbon } from './orbits/Orbit';
 import { createAxisMaterial, rod } from './planets/Axis';
-import { createGlintMaterial, createRingMaterial, createSurfaceMaterial, createSurfaceUniforms } from './planets/appearance';
+import { createGlintMaterial, createInsideMaterial, createRingMaterial, createSurfaceMaterial, createSurfaceUniforms } from './planets/appearance';
 import { OWN, seaMaterial } from './planets/billows';
 import { gemGeometry } from './planets/gem';
 import { quad, sphereLow } from './shared';
@@ -36,6 +36,7 @@ export function createUnderstudies() {
       new THREE.Mesh(sphereLow, createAirMaterial(ocean.p, ocean.surface)), new THREE.Mesh(quad, createGlintMaterial(ocean.surface)),
       new THREE.Mesh(rod, createAxisMaterial()), new THREE.Mesh(rockGeometry(1, 1).near, rocks), new THREE.Mesh(ribbon, dust),
       new THREE.Points(cloud, createBurstMaterial('create')),
+      ...[ocean, gas, crystal].map(({ p, surface }) => new THREE.Mesh(sphereLow, createInsideMaterial(p, surface))),
     ],
   };
 }

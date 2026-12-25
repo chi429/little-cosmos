@@ -95,7 +95,12 @@ test('who hatches depends on the world', async ({ page }) => {
     await page.waitForTimeout(2500);
     // The nearest egg may be a whale's or a bird's, so go on until it has been the herd's.
     for (let i = 0; i < 3 && !(await met(page)).includes(sort); i++) {
-      if (i) { await bar.getByRole('button', { name: 'Find' }).click(); await page.waitForTimeout(4000); }
+      // Birds that have flown a little way off are found again first, so it can take another go to get to an egg.
+      if (i) await expect(async () => {
+        await bar.getByRole('button', { name: 'Find' }).click();
+        await page.waitForTimeout(4000);
+        await expect(bar.getByRole('button', { name: 'Tap egg' })).toBeVisible({ timeout: 500 });
+      }).toPass({ timeout: 40_000 });
       await hatch(page, name);
       await page.waitForTimeout(4000); // to climb out, answer, and be written down
       if (SHOTS) await page.screenshot({ path: `${SHOTS}/ew-${name.toLowerCase()}-${i}.png` });

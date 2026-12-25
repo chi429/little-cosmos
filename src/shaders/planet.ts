@@ -2,9 +2,10 @@ import { MAX_MOONS } from '../simulation/planetFactory';
 import { NIGHT } from './lights';
 import { NOISE, OUTPUT, RING } from './noise';
 import { REEF } from './reef';
+import { OPENING } from './opening';
 
 /** uFlat is a world's height as a share of its width. Its poles lie flatter, so its normals lean towards them. */
-const FLATTEN = /* glsl */ `
+export const FLATTEN = /* glsl */ `
 uniform float uFlat;
 #define TO_WORLD(n) (mat3(modelMatrix)*((n)/vec3(1.,uFlat*uFlat,1.)))
 `;
@@ -23,6 +24,16 @@ uniform samplerCube uHand;uniform float uShaped;
 /** The land as it formed, worn down to its broad shape where it has been smoothed. */
 float formed(vec4 m,vec4 hand,vec3 d){return hand.g>.004?mix(m.r,textureLod(uMap,d,4.5).r,hand.g):m.r;}
 float rawHeight(float ground,vec4 m,vec4 hand,float craterAmt){return .5+(ground-.5)*uHeight+m.b*craterAmt*(1.-hand.g)+hand.r;}
+`;
+
+/** How far shaped land stands out from the ball, in this direction. Needs TERRAIN and uLift. */
+export const LIFTED = /* glsl */ `
+float liftAt(vec3 d){
+  vec4 m=textureLod(uMap,d,3.);vec4 hand=HAND(d,1.5);
+  float h=max(rawHeight(formed(m,hand,d),m,hand,0.),SEA);
+  // What was shaped by hand stands out even where the rest of the land does not.
+  return uLift*(h-.5)+max(.1-uLift,0.)*(h-max(rawHeight(m.r,m,vec4(0.),0.),SEA));
+}
 `;
 
 /**
@@ -89,16 +100,10 @@ void main(){
 export const SOLID_VERTEX = /* glsl */ `
 varying vec3 vObj;varying vec3 vWorld;varying vec3 vNormalW;
 uniform samplerCube uMap;uniform float uLift;
-${FLATTEN}${TERRAIN}
+${FLATTEN}${TERRAIN}${LIFTED}
 void main(){
   vObj=position;
-  float lift=0.;
-  if(uLift>.0005||uShaped>.5){
-    vec4 m=textureLod(uMap,position,3.);vec4 hand=HAND(position,1.5);
-    float h=max(rawHeight(formed(m,hand,position),m,hand,0.),SEA);
-    // What was shaped by hand stands out even where the rest of the land does not.
-    lift=uLift*(h-.5)+max(.1-uLift,0.)*(h-max(rawHeight(m.r,m,vec4(0.),0.),SEA));
-  }
+  float lift=uLift>.0005||uShaped>.5?liftAt(position):0.;
   vec3 p=position*(1.+lift);
   vWorld=mat3(modelMatrix)*p;vNormalW=normalize(TO_WORLD(normal));
   gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
@@ -106,7 +111,7 @@ void main(){
 `;
 
 export const TURNING = 'vec3 rotY(vec3 p,float a){float c=cos(a),s=sin(a);return vec3(c*p.x+s*p.z,p.y,-s*p.x+c*p.z);}';
-const COMMON = /* glsl */ `
+export const COMMON = /* glsl */ `
 precision highp float;
 varying vec3 vObj;varying vec3 vWorld;varying vec3 vNormalW;
 uniform samplerCube uMap;uniform float uTime,uSeed,uEncode,uDirect,uRings,uRadius,uAtmos,uTemp;
@@ -132,6 +137,7 @@ vec3 blast(vec3 N){
 
 export const SOLID_FRAGMENT = /* glsl */ `
 ${COMMON}
+uniform mat4 modelMatrix;
 uniform float uDwarf,uHeart;
 uniform float uWater,uLife,uBloom,uIce,uAurora,uReef;
 uniform float uPeaks,uStrata,uVents,uSand,uLift;
@@ -143,7 +149,6 @@ uniform vec4 uTool;
 uniform float uClear;
 /** Where something has come down out of the sky, and how hot the ground still is there. */
 uniform vec4 uEmber;
-uniform mat4 modelMatrix;
 ${FLATTEN}${TERRAIN}${NOISE}${NIGHT}${PLANTS}${REEF}
 float craterAmt;float sea;
 float heightAt(vec3 d,float lod){
@@ -151,7 +156,9 @@ float heightAt(vec3 d,float lod){
   return rawHeight(formed(m,hand,d),m,hand,craterAmt);
 }
 
+${OPENING}
 void main(){
+  if(TAKEN_AWAY(vObj))discard;
   vec3 d=normalize(vObj);
   vec3 L=normalize(-uCenter-vWorld);vec3 V=normalize(EYE-vWorld);vec3 N=normalize(vNormalW);
   if(uLamp.w>.001)L=normalize(mix(L,uLamp.xyz,uLamp.w)+vec3(0.,.01,0.));
@@ -506,8 +513,9 @@ float fray(inout vec4 m,vec3 d){
   return (thread+a*.30+b*.26+c*.20)*mix(.30,1.,churn)*near_;
 }
 #define FRAY(m,d) fray(m,d)
-${GAS_LOOK}
+${GAS_LOOK}${OPENING}
 void main(){
+  if(TAKEN_AWAY(vObj))discard;
   vec3 d=normalize(vObj);
   vec3 L=normalize(-uCenter-vWorld);vec3 V=normalize(EYE-vWorld);vec3 N=normalize(vNormalW);
   float mu=clamp(dot(N,V),0.,1.),band,heat;vec4 m;
@@ -535,7 +543,7 @@ void main(){
 export const ATMOSPHERE_FRAGMENT = /* glsl */ `
 precision highp float;
 varying vec3 vWorld;
-uniform vec3 uCenter,uAir,uPole;uniform float uRadius,uShell,uDensity,uEncode,uFlat;
+uniform vec3 uCenter,uAir,uPole;uniform float uRadius,uShell,uDensity,uEncode,uFlat,uOpen,uShut;
 ${EYE}${ROUNDED}
 void main(){
   vec3 V=normalize(rounded(vWorld-EYE));
@@ -545,6 +553,8 @@ void main(){
   vec3 off=max(ahead,0.)*V-oc;
   float alt=clamp((length(off)/uRadius-1.)/(uShell-1.),0.,1.);
   float a=(exp(-alt*6.5)*.9+exp(-alt*2.2)*.14)*(1.-alt)*(1.-alt);
+  // There is no air to look through where the world has been taken away.
+  if(uOpen>.002&&uShut<.5)a*=smoothstep(.975,1.,length(off)/uRadius);
   float high=length(oc)/uRadius;
   a*=.15/(max(-ahead,0.)/(high*uRadius)+.15);
   float nl=dot(normalize(off),normalize(-uCenter));
