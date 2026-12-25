@@ -23,7 +23,7 @@ const CEILING = 0.062;
 /** How far the painted ball sinks to make room. */
 const SINK = 0.1;
 /** Pixels of the picture to each one of the clouds, how many steps a line of sight takes through them, and how long the first is. */
-const FINE = { high: { share: 0.5, steps: 60, step: 0.0028, shades: 3 }, low: { share: 0.36, steps: 34, step: 0.0055, shades: 2 } };
+const FINE = { high: { share: 0.5, steps: 60, step: 0.0028, shades: 3 }, low: { share: 0.44, steps: 34, step: 0.0055, shades: 2 } };
 /** A wallpaper is only drawn once, so it can take its time. */
 const FINEST = { share: 0.7, steps: 110, step: 0.0016, shades: 3 };
 /** However large the screen, there are no more points of cloud than this: they are too soft for anybody to miss the rest. */

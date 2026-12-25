@@ -122,10 +122,7 @@ varying vec3 vDir;uniform float uSeed;
 ${NOISE}
 void main(){
   vec3 d=normalize(vDir);vec3 o=vec3(uSeed*.37,uSeed*.11,-uSeed*.23);
-  vec3 w=vec3(fbm(d*2.4+o,4),fbm(d*3.4+o+8.,4),fbm(d*2.4+o-8.,4));
-  float swirl=fbm(d*vec3(3.,7.5,3.)+w*1.3+o,6);
-  float streak=fbm(d*vec3(4.5,34.,4.5)+w*1.6+o,5);
-  float storm=0.;
+  float storm=0.;vec3 a=d;
   for(int i=0;i<9;i++){
     vec3 r=hash33(vec3(float(i)*3.7,uSeed,float(i)));
     float lat=(r.x-.5)*1.15;float lon=r.y*6.2831;float s=mix(.035,.16,pow(r.z,3.));
@@ -133,7 +130,12 @@ void main(){
     vec3 c=vec3(cos(lat)*cos(lon),sin(lat),cos(lat)*sin(lon));
     vec3 e=d-c;e.y*=1.9;float k=length(e)/s;
     storm+=exp(-k*k*1.6)-.55*exp(-pow((k-1.15)/.22,2.));
+    // The clouds around a storm are wound up in it, less and less until there is nothing left to see where it stops.
+    if(k<3.8){float t=(lat<0.?-3.4:3.4)*exp(-k*k*.55);a=a*cos(t)+cross(c,a)*sin(t)+c*dot(c,a)*(1.-cos(t));}
   }
+  vec3 w=vec3(fbm(a*2.4+o,4),fbm(a*3.4+o+8.,4),fbm(a*2.4+o-8.,4));
+  float swirl=fbm(a*vec3(3.,7.5,3.)+w*1.3+o,6);
+  float streak=fbm(a*vec3(4.5,34.,4.5)+w*1.6+o,5);
   gl_FragColor=vec4(swirl,streak,storm,.5+.5*fbm(d*5.+o,4));
 }
 `;

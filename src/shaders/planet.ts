@@ -424,8 +424,9 @@ void main(){
 
 /**
  * What colour a giant is, looking this way from its centre. `mu` is 1 where it is seen face on. Also says how light the
- * band is there, what the map holds, and how far its clouds are soot over a furnace. Needs TURNING, and SKIN(map, way) to
- * read the map with.
+ * band is there, what the map holds, and how far its clouds are soot over a furnace. Needs TURNING, SKIN(map, way) to
+ * read the map with, and FRAY(m, way) for whatever is too small for the map: it may change what was read, and gives how
+ * light or dark the small clouds are there.
  */
 export const GAS_LOOK = /* glsl */ `
 uniform float uFurnace,uMethane,uPearl;
@@ -433,6 +434,7 @@ float hash1(float n){return fract(sin(n*78.233+uSeed)*43758.5453);}
 float n1(float x){float i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(hash1(i),hash1(i+1.),f);}
 vec3 gasLook(vec3 d,samplerCube map,float mu,out float band,out vec4 m,out float heat){
   m=SKIN(map,d);
+  float small=FRAY(m,d);
   vec4 m2=SKIN(map,rotY(d,uTime*.006*(1.+d.y)));
   float mixv=mix(m.r,m2.r,.35);
   float y=d.y+mixv*.055+m.g*.012;
@@ -445,6 +447,7 @@ vec3 gasLook(vec3 d,samplerCube map,float mu,out float band,out vec4 m,out float
   col=mix(col,col*vec3(1.16,.84,.66),smoothstep(.5,.8,n1(y*5.+20.))*.55);
   col=mix(col,mix(uColor*vec3(.92,.50,.34),light,smoothstep(.3,1.1,m.b)),clamp(abs(m.b),0.,1.)*.62);
   col*=.94+.12*m.a+m.g*.10;
+  col*=1.+small*mix(.18,.12,band);
   col=mix(col,uColor*vec3(.62,.66,.72),smoothstep(.74,.98,abs(d.y))*.6);
 
   // ---- ice giants: calm blue haze, white streaks and one dark storm
@@ -472,8 +475,37 @@ vec3 gasLook(vec3 d,samplerCube map,float mu,out float band,out vec4 m,out float
 /** Its clouds are deeper than they look: the ball of them sinks out of sight as somebody comes down into the real thing. */
 export const GAS_VERTEX = PLANET_VERTEX.replace('void main(){', 'uniform float uSink;\nvoid main(){').replace('vec4(position,1.)', 'vec4(position*(1.-uSink),1.)');
 export const GAS_FRAGMENT = /* glsl */ `
-${COMMON}
+${COMMON}${NOISE}
 #define SKIN(m,d) textureCube(m,d)
+uniform float uSink;
+/**
+ * The eddies and threads between the points of the map, which is far too coarse to be looked at from close by. Large ones
+ * stir the map itself, and carry smaller ones along with them. Each is gone before it is smaller than a pixel.
+ */
+float fray(inout vec4 m,vec3 d){
+  // Nobody sees it once the ball is under real clouds.
+  float px=length(fwidth(d));float near_=smoothstep(.018,.006,px)*smoothstep(.095,.06,uSink);
+  if(near_<.01)return 0.;
+  vec3 o=vec3(uSeed*.71,-uSeed*.37,uSeed*.19);
+  // The wind blows along the bands.
+  vec3 east=normalize(vec3(-d.z,0.,d.x)+1e-5),north=cross(d,east);
+  vec3 q=d*vec3(15.,30.,15.)+vec3(m.r,m.g,m.a)*2.2+o;
+  float e1=snoise(q),e2=snoise(q*1.9+vec3(e1,-e1,e1)*.8+31.);
+  vec3 stir=east*(e1*.020+e2*.011)+north*(e2*.011-e1*.006);
+  m=mix(m,textureLod(uMap,normalize(d+stir),max(0.,log2(px*float(textureSize(uMap,0).x)*.35))),near_);
+  vec3 p=(d+stir*2.4)*vec3(40.,92.,40.)-o;
+  float a=snoise(p);
+  float b=snoise(p*2.2+vec3(a,e2,-a)*1.3)*smoothstep(.0085,.0032,px);
+  float c=px>.0042?0.:snoise(p*4.9+vec3(b,a,-b)*1.5)*smoothstep(.0042,.0014,px);
+  // Threads, along the folds between one eddy and the next.
+  float thread=(1.-abs(e2+a*.35))*.6+(1.-abs(a+b*.4))*.4-.66;
+  m.r+=(a*.060+b*.045+c*.030)*near_;
+  m.g+=(e2*.10+a*.085+b*.065+c*.045)*near_;
+  // Some places are calm, and others churn.
+  float churn=smoothstep(-.5,.7,e1+m.r*1.4);
+  return (thread+a*.30+b*.26+c*.20)*mix(.30,1.,churn)*near_;
+}
+#define FRAY(m,d) fray(m,d)
 ${GAS_LOOK}
 void main(){
   vec3 d=normalize(vObj);

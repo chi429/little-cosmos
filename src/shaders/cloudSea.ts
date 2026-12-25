@@ -92,12 +92,15 @@ float rough(vec3 p){
   if(uPlume[0].w>=0.||uPlume[1].w>=0.)d=max(d,plume(p));
   return d;
 }
-/** The same with its billows: round heaps, and smaller ones on their shoulders. fold is 1 down in the creases between them. */
-float billowed(vec3 p,float d,float far,bool fine,out float fold){
+/** The same with its billows: round heaps, and smaller ones on their shoulders, as many sizes of them as asked for. fold is 1 down in the creases between them. */
+float billowed(vec3 p,float d,float far,int sizes,out float fold){
   vec3 q=drift(p);
   float a=1.-textureLod(uBillows,q*3.7+vec3(0.,uTime*.0012,0.),max(0.,log2(far*.7+.01))).g;
   fold=a;d-=a*a*2.1;
-  if(fine){float b=1.-textureLod(uBillows,q*11.3+vec3(uTime*.003,0.,0.),max(0.,log2(far*2.2+.01))).g;fold=a*.62+b*.5;d-=b*b*.85-.08;}
+  if(sizes>1){float b=1.-textureLod(uBillows,q*11.3+vec3(uTime*.003,0.,0.),max(0.,log2(far*2.2+.01))).g;fold=a*.62+b*.5;d-=b*b*.85-.08;
+    // Close by, those have smaller ones still. Further in than this, they could make no difference.
+    if(sizes>2&&far<.70&&d>-.11&&d<.62){float c=1.-textureLod(uBillows,q*33.7-vec3(0.,uTime*.005,0.),max(0.,log2(far*6.5+.01))).g;float k=1.-smoothstep(.35,.70,far);fold+=(c-.5)*.26*k;d-=(c*c*.50-.11)*k;}
+  }
   return d;
 }
 float grainOf(vec2 at){return fract(52.9829189*fract(dot(at,vec2(.06711056,.00583715))));}
@@ -144,6 +147,7 @@ uniform vec4 uFlash;uniform vec3 uGlow;
 uniform vec4 uSong[${SONGS}],uRipple[${SONGS}];
 vec3 vWorld;
 #define SKIN(m,d) textureLod(m,d,0.)
+#define FRAY(m,d) 0.
 ${DECK}${RING}${MOON_SHADOW}${TURNING}${GAS_LOOK}
 #define SUN (vec3(1.,.955,.88)*uSun)
 float ringShade(vec3 L){
@@ -186,7 +190,8 @@ void main(){
     vec3 p=uFrom+way*t;
     float least=uStep*(1.+t*3.2),fold=1.;
     float d=rough(p);
-    float dd=d>0.?billowed(p,d,t,true,fold):d;
+    // The smallest would come out ragged in the longer steps of a phone, which only has them drawn on, further down.
+    float dd=d>0.?billowed(p,d,t,uShades>2?3:2,fold):d;
     // Through clear air in strides, as long as nothing can be in the way.
     if(dd<=0.){before=dd;was=t;t+=max(d>0.?least:least*2.,-dd*THICK*(d>0.?.45:.55));continue;}
     // Only as much of the last stride counts as was inside.
@@ -196,7 +201,7 @@ void main(){
     for(int j=0;j<uShades;j++){
       float k=j==0?.008:j==1?.026:.062;
       vec3 l=p+uLight*k;float f,e=rough(l);
-      if(e>0.)e=billowed(l,e,t+float(j)*.5,j==0,f);
+      if(e>0.)e=billowed(l,e,t+float(j)*.5,j==0?2:1,f);
       shade+=clamp(e*1.6,0.,1.)*(j==0?.012:j==1?.022:.040);
     }
     float share=left*a;
@@ -219,6 +224,17 @@ void main(){
   vWorld=uScene*p*uRadius;
   vec3 L=normalize(uScene*uLight);
   float light=sunny/seen,open_=smoothstep(-.075,.030,over);
+  // What is too small for the steps through the cloud is drawn on the face of it: the last little creases, and the light between them.
+  float crease=0.;
+  if(at<1.1){
+    vec3 q=drift(p),toward_=uLight*.0016;float near_=1.-smoothstep(.16,.42,at),blur=max(0.,log2(at*4.5+.01));
+    // Some of it is smooth and some of it is all in heaps, as with any cloud.
+    float k=(1.-smoothstep(.55,1.1,at))*(.30+.70*smoothstep(.36,.66,textureLod(uBillows,q*1.3+.21,0.).r));near_*=.35+.65*k;
+    float a=textureLod(uBillows,q*23.,blur).g,b=textureLod(uBillows,q*61.,blur+1.4).g;
+    float a2=textureLod(uBillows,(q+toward_)*23.,blur).g,b2=textureLod(uBillows,(q+toward_*.5)*61.,blur+1.4).g;
+    crease=(a-.54)*.95*k+(b-.54)*.42*near_;
+    light*=1.+clamp((a-a2)*2.2*k+(b-b2)*1.2*near_,-.4,.4);fold=clamp(fold-crease*.5,0.,1.);
+  }
   float mu=clamp(-dot(up,way),0.,1.),band,heat;vec4 m;
   vec3 col=gasLook(up,uMap,mu,band,m,heat);
   // Deep between the hills, and in every crease, it is darker and richer, as in the folds of a curtain.
@@ -250,6 +266,7 @@ void main(){
   lit+=mix(col,vec3(.42,.50,.95),.55)*vec3(.20,.26,.50)*(.05+.28*open_*(1.-.45*fold))*(1.-day)*.42;
   // However bright the sun, white cloud keeps its shape.
   float most=max(lit.r,max(lit.g,lit.b));lit/=1.+.26*most*most;
+  lit*=1.+clamp(crease,-.42,.30);
   lit*=mix(vec3(1.),vec3(.34,.24,.36),under);
   vec3 ember=mix(vec3(.30,.016,.005),vec3(1.7,.34,.05),smoothstep(.9,.1,open_));
   lit+=ember*heat*(1.-open_*.86)*(.9+.5*(1.-day));
@@ -284,6 +301,10 @@ varying vec2 vUv;uniform sampler2D uSea;uniform float uEncode;uniform vec2 uGrai
 void main(){
   // Between its own points, so that no grain is left.
   vec4 c=(texture2D(uSea,vUv+uGrain)+texture2D(uSea,vUv-uGrain)+texture2D(uSea,vUv+uGrain*vec2(1.,-1.))+texture2D(uSea,vUv-uGrain*vec2(1.,-1.)))*.25;
+  // That softens it, so what stands out from its surroundings is made to stand out a little more. Never past what is really there, or edges would have halos.
+  vec2 wide=uGrain*3.2;
+  vec4 n=texture2D(uSea,vUv+vec2(0.,wide.y)),s=texture2D(uSea,vUv-vec2(0.,wide.y)),e=texture2D(uSea,vUv+vec2(wide.x,0.)),w=texture2D(uSea,vUv-vec2(wide.x,0.));
+  c=clamp(c+(c-(n+s+e+w)*.25)*.75,min(c,min(min(n,s),min(e,w))),max(c,max(max(n,s),max(e,w))));
   if(c.a<.002)discard;
   gl_FragColor=vec4(c.rgb/c.a,1.);
   ${OUTPUT}
