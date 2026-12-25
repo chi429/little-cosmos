@@ -11,7 +11,7 @@ import type { Planet } from '../types/planet';
 const world = (id: string | null) => useUniverse.getState().planets.find((p) => p.id === id);
 
 /** The note of each layer: the world's own tune-up, one step lower for every layer further down. */
-function ring(p: Planet, id: LayerId, level = 1, pan = 0, delay = 0) {
+export function ring(p: Planet, id: LayerId, level = 1, pan = 0, delay = 0) {
   const { layers } = insideOf(p, currentWarmth());
   const deep = layers.findIndex((l) => l.id === id);
   if (deep < 0) return;

@@ -14,6 +14,7 @@ import { SKIPPABLE_AFTER, hearts } from '../simulation/hearts';
 import { moonMotion } from '../simulation/moons';
 import { FALLING_SKIPPABLE, falling } from '../simulation/falling';
 import { RISING_SKIPPABLE, rising } from '../simulation/rising';
+import { riding, useRide } from '../simulation/ride';
 import { runtime } from '../simulation/runtime';
 import { wrecks } from '../simulation/wreck';
 import { useMissions } from '../store/missionStore';
@@ -26,7 +27,7 @@ import type { Planet } from '../types/planet';
 const AUTOSAVE_MS = 1000;
 
 /** Something has the whole screen, so announcements wait. */
-const busy = (ui: { spectacle: boolean; photo: boolean; sculpting: boolean }) => ui.spectacle || ui.photo || ui.sculpting;
+const busy = (ui: { spectacle: boolean; photo: boolean; sculpting: boolean }) => ui.spectacle || ui.photo || ui.sculpting || riding();
 
 /** Watches the universe and reacts: mission progress, rewards, autosave, keys. */
 export function useGameDirector() {
@@ -72,7 +73,8 @@ export function useGameDirector() {
     });
     const b = useMissions.subscribe((s, p) => { if (s.progress !== p.progress) check(); });
     const c = useUi.subscribe((s, p) => { if (busy(p) && !busy(s)) check(); });
-    return () => { a(); b(); c(); };
+    const d = useRide.subscribe((s, p) => { if (riding(p) && !riding(s)) check(); });
+    return () => { a(); b(); c(); d(); };
   }, []);
 
   useEffect(() => {
@@ -132,7 +134,7 @@ export function useGameDirector() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
-      if (useUi.getState().dialog || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (useUi.getState().dialog || riding() || e.metaKey || e.ctrlKey || e.altKey) return;
       if (el.closest('input, select, textarea, button, summary, [role="slider"]')) return;
       const u = useUniverse.getState();
       if (e.key === ' ') { e.preventDefault(); u.togglePaused(); }

@@ -11,6 +11,9 @@ import { createAxisMaterial, rod } from './planets/Axis';
 import { createGlintMaterial, createInsideMaterial, createRingMaterial, createSurfaceMaterial, createSurfaceUniforms } from './planets/appearance';
 import { OWN, seaMaterial } from './planets/billows';
 import { gemGeometry } from './planets/gem';
+import { cast, holding } from './prepare';
+import { Cabin } from './ride/cabin';
+import { createRideMaterial } from './ride/Ride';
 import { quad, sphereLow } from './shared';
 
 /**
@@ -32,6 +35,8 @@ export function createUnderstudies() {
       new THREE.Mesh(sphereLow, ocean.material), new THREE.Mesh(sphereLow, gas.material), new THREE.Mesh(gemGeometry(facesOf(crystal.p.seed)), crystal.material),
       new THREE.Mesh(sphereLow, createRingMaterial(ocean.surface)),
     ],
+    /** The way down through a world, and the ship. */
+    ride: [holding(createRideMaterial()), ...cast(new Cabin().scene).showing],
     others: [
       new THREE.Mesh(sphereLow, createAirMaterial(ocean.p, ocean.surface)), new THREE.Mesh(quad, createGlintMaterial(ocean.surface)),
       new THREE.Mesh(rod, createAxisMaterial()), new THREE.Mesh(rockGeometry(1, 1).near, rocks), new THREE.Mesh(ribbon, dust),

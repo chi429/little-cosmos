@@ -1,3 +1,4 @@
+import { riding, useRide } from '../../simulation/ride';
 import { X } from 'lucide-react';
 import { closeInspector } from '../../app/actions';
 import { useInsets } from '../../hooks/useInsets';
@@ -197,7 +198,8 @@ function LandscapeHud() {
 
 export function Hud() {
   const layout = useLayout();
-  const aside = useUi((s) => s.spectacle || s.photo || s.sculpting || s.down);
+  const inside = useRide(riding);
+  const aside = useUi((s) => s.spectacle || s.photo || s.sculpting || s.down) || inside;
   const comparing = useUi((s) => s.view === 'sizes');
   return (
     <div className={`pointer-events-none absolute inset-0 transition-opacity ${aside ? 'opacity-0 duration-300' : 'duration-700'}`} data-layout={layout} inert={aside}>

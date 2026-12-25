@@ -186,3 +186,5 @@ export function arrivals({ layers }: Inside): number[] {
     return when;
   });
 }
+/** A depth in words. Two figures are as many as anybody knows. */
+export const roughly = (km: number) => Number(km.toPrecision(2)).toLocaleString('en');

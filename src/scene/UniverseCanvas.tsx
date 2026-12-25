@@ -9,6 +9,7 @@ import { carrier } from '../simulation/carrying';
 import { eclipses } from '../simulation/eclipse';
 import { firstLights } from '../simulation/firstLights';
 import { hearts } from '../simulation/hearts';
+import { ride } from '../simulation/ride';
 import { runtime } from '../simulation/runtime';
 import { useMissions } from '../store/missionStore';
 import { useIsLowQuality } from '../store/settingsStore';
@@ -42,6 +43,7 @@ import { InsideHandling } from './planets/InsideHandling';
 import { NightHandling } from './planets/NightHandling';
 import { PlanetBody } from './planets/PlanetBody';
 import { SculptHandling } from './planets/SculptHandling';
+import { Ride } from './ride/Ride';
 import { PortraitRenderer } from './planets/PortraitRenderer';
 import { CreatureHandling } from './creatures/CreatureHandling';
 import { Meadow } from './creatures/Meadow';
@@ -79,7 +81,7 @@ function Clock() {
     // Nobody has to hurry while their star grows old: time all but stops, and the climate holds its breath.
     const waiting = !!ageing.current || carryingStep({ mode }, useMissions.getState().progress) !== null;
     ageing.sheltering = waiting;
-    const pace = lighting ? firstLights.slow(planets.find((p) => p.id === lighting), speed) : eclipses.slow(photo || sculpting || down || waiting ? Math.min(speed, CAREFUL_PACE) : speed, real);
+    const pace = lighting ? firstLights.slow(planets.find((p) => p.id === lighting), speed) : eclipses.slow(photo || sculpting || down || ride.id || waiting ? Math.min(speed, CAREFUL_PACE) : speed, real);
     const dt = paused ? 0 : real * pace;
     sharedUniforms.uTime.value += real * (paused ? 0.15 : 1);
     if (hearts.advance(real)) endHearts();
@@ -176,6 +178,7 @@ export function UniverseCanvas({ onLost }: { onLost: () => void }) {
         <LabelProjector />
         <ZoneGrip />
         <Carrying />
+        <Ride />
         <PortraitRenderer /><LikenessPainter /><StonePainter />
         {!low && <PostEffects />}
         <Exposure />

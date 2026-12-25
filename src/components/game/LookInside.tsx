@@ -1,17 +1,17 @@
-import { AudioWaveform, Layers, Shrink } from 'lucide-react';
+import { ArrowDownToDot, AudioWaveform, Layers, Shrink } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { closeUp, knock, lookInside, pickLayer } from '../../app/insides';
+import { goIn } from '../../app/ride';
 import { insideCard } from '../../simulation/insideCards';
-import { NATURE, insideOf, type Layer } from '../../simulation/insides';
+import { NATURE, insideOf, roughly, type Layer } from '../../simulation/insides';
 import { useOpening } from '../../simulation/opening';
 import { radiusKm } from '../../simulation/planetFactory';
+import { riding, useRide } from '../../simulation/ride';
 import { useWarmth } from '../../store/universeStore';
 import type { Planet } from '../../types/planet';
 import { Button } from '../ui/Button';
 import { StampMark } from './StoneCard';
 
-/** Two figures are as many as anybody knows. */
-const roughly = (km: number) => Number(km.toPrecision(2)).toLocaleString('en');
 function depthOf({ top }: Layer, radius: number) {
   const km = radiusKm(radius) * (1 - top);
   return km < 1 ? 'Starts right at the top' : `Starts about ${roughly(km)} km down`;
@@ -27,6 +27,11 @@ export function LookInside({ planet }: { planet: Planet }) {
   useEffect(() => {
     if (picked) list.current?.querySelector('[aria-expanded=true]')?.parentElement?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   }, [picked]);
+  // Whoever has just come back out is where they went in.
+  const into = useRef<HTMLButtonElement>(null);
+  const inside = useRide(riding);
+  const was = useRef(inside);
+  useEffect(() => { if (was.current && !inside) into.current?.focus({ preventScroll: true }); was.current = inside; }, [inside]);
   if (!open) return <Button className="mt-2 w-full" icon={<Layers size={17} />} onClick={() => lookInside(planet.id)}>Look inside</Button>;
   const { layers } = insideOf(planet, warmth);
   return (
@@ -35,6 +40,7 @@ export function LookInside({ planet }: { planet: Planet }) {
         <Button icon={<Shrink size={17} />} onClick={closeUp}>Close it</Button>
         <Button icon={<AudioWaveform size={17} />} onClick={knock}>Knock</Button>
       </div>
+      <Button ref={into} className="mt-2 w-full" tone="primary" icon={<ArrowDownToDot size={17} />} onClick={() => goIn(planet.id)}>Go in</Button>
       <p className="px-1.5 pt-2 pb-1 text-sm text-soft">Tap a layer to hear it. Tap the outside, or Knock, to send a ripple through.</p>
       <ul ref={list} aria-label={`Inside ${planet.name}`}>
         {layers.map((layer) => {

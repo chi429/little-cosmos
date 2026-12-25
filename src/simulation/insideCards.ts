@@ -6,6 +6,7 @@
 import type { PlanetType } from '../types/planet';
 import type { LayerId } from './insides';
 import type { Source, Stamp } from './materials';
+import type { Record_ } from './ride';
 
 export interface InsideCard { name: string; says: string; stamp: Stamp; sources: readonly Source[] }
 
@@ -167,3 +168,23 @@ const ALSO: Partial<Record<PlanetType, Partial<Record<LayerId, InsideCard>>>> = 
   },
 };
 export const insideCard = (id: LayerId, type: PlanetType): InsideCard => ALSO[type]?.[id] ?? CARDS[id];
+
+/** The things that only somebody on the way down comes across. */
+export const RIDE_CARDS: Record<'ship' | 'middle' | Record_, InsideCard> = {
+  ship: {
+    name: 'The ship', says: 'Nothing that anybody can build would last down here, so this ship is made up. What is outside its window is as true as we could make it.',
+    stamp: 'make-believe', sources: [],
+  },
+  middle: {
+    name: 'The middle', says: 'The world pulls on you from every side at once, and just as hard each way. So it’s as if nothing pulls at all, and everything floats. That is true in the middle of every round world.',
+    stamp: 'think', sources: [{ name: 'Wikipedia, Shell theorem', link: 'https://en.wikipedia.org/wiki/Shell_theorem' }],
+  },
+  dug: {
+    name: 'Nobody has ever reached deeper than this', says: 'The deepest hole on Earth is in Russia. It goes about 12 km down, and it’s only as wide as a dinner plate. Not far from the bottom it was as hot as an oven. All that is known about anything deeper was worked out from outside.',
+    stamp: 'seen', sources: [{ name: 'Wikipedia, Kola Superdeep Borehole', link: 'https://en.wikipedia.org/wiki/Kola_Superdeep_Borehole' }],
+  },
+  fallen: {
+    name: 'Nothing has ever sent word from deeper than this', says: 'The Galileo probe fell into Jupiter in 1995. It got about 180 km down, and sent word for about an hour. Then it was probably squeezed too hard. All that is known about anything deeper was worked out from outside.',
+    stamp: 'seen', sources: [nasa('Galileo probe', 'mission/galileo-jupiter-atmospheric-probe')],
+  },
+};

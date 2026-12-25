@@ -237,6 +237,36 @@ class SoundEngine {
     this.rumble.filter.frequency.setTargetAtTime(55 + level * level * 260, t, 0.1);
   }
 
+  private dive: { gain: GainNode; filter: BiquadFilterNode; low: OscillatorNode; hum: GainNode } | null = null;
+  /** The world going by outside a ship: louder the faster it goes, 0–1, and darker the deeper it is. Right in the middle there is nothing to hear. */
+  descent(fast: number, deep: number) {
+    const { ctx } = this;
+    if (!ctx || (!this.dive && fast < 0.01)) return;
+    if (!this.dive) {
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      const gain = ctx.createGain();
+      const hum = ctx.createGain();
+      gain.gain.value = hum.gain.value = 0;
+      const source = this.static();
+      source.connect(filter).connect(gain);
+      const low = ctx.createOscillator();
+      low.type = 'triangle';
+      low.connect(hum);
+      for (const g of [gain, hum]) { g.connect(this.master); g.connect(this.wet); }
+      source.start();
+      low.start();
+      this.dive = { gain, filter, low, hum };
+    }
+    const t = ctx.currentTime;
+    this.dive.gain.gain.setTargetAtTime(fast * 0.11, t, 0.25);
+    this.dive.filter.frequency.setTargetAtTime(520 - 430 * deep, t, 0.4);
+    this.dive.hum.gain.setTargetAtTime(fast * 0.07, t, 0.3);
+    this.dive.low.frequency.setTargetAtTime(92 - 46 * deep, t, 0.5);
+  }
+  /** Then everything goes quiet, and one chord opens. */
+  middle() { [0, 5, 10, 12, 15, 20].forEach((step, i) => this.tone(hertz(step), 0.5 + i * 0.42, 7.5 - i * 0.5, 0.07 - i * 0.008, i < 2 ? 'triangle' : 'sine')); }
+
   /** The break, then the pieces ringing as they settle. */
   shatter() {
     const { ctx } = this;
