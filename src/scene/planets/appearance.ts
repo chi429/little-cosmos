@@ -17,9 +17,10 @@ import { insideFragment } from '../../shaders/inside';
 import { CRYSTAL_FRAGMENT, CRYSTAL_VERTEX } from '../../shaders/crystal';
 import { GAS_FRAGMENT, GAS_VERTEX, PLANET_VERTEX, RING_FRAGMENT, RING_VERTEX, SOLID_FRAGMENT, SOLID_VERTEX } from '../../shaders/planet';
 import { CORONA_VERTEX, GLINT_FRAGMENT } from '../../shaders/space';
-import type { LandKind, Planet, PlanetType } from '../../types/planet';
+import type { LandKind, Likeness, Planet, PlanetType } from '../../types/planet';
 import { clamp, damp, smoothstep } from '../../utils/math';
-import { seaLevel } from './seaLevel';
+import { LIKENESSES, REAL } from '../../simulation/likeness';
+import { lieOf, seaLevel, type Lie } from './seaLevel';
 
 const target = new THREE.Color();
 
@@ -29,7 +30,18 @@ export const auroraStrength = (p: Planet) =>
   p.type === 'aurora' ? 1 : p.type === 'ice' ? p.life * THREE.MathUtils.smoothstep(p.atmosphere, 0.35, 0.8) : 0;
 
 const is = (p: Planet, type: PlanetType) => (p.type === type ? 1 : 0);
-const made = (land: LandKind, kind: LandKind) => (land === kind ? 1 : 0);
+const isReal = (lie: Lie): lie is Likeness => LIKENESSES.includes(lie as Likeness);
+/** Land like that of a real world is made in the way of the kind that comes nearest. */
+const made = (lie: Lie, kind: LandKind) => ((isReal(lie) ? REAL[lie].kind : lie) === kind ? 1 : 0);
+/** A dwarf planet has a heart of its own, unless its land is like that of a real world. */
+const hearted = (p: Planet) => (p.land.like ? 0 : is(p, 'dwarf'));
+/** What the palest and the darkest ground of a real world is like. */
+function realGround(u: Pick<SurfaceUniforms, 'uLike' | 'uPale' | 'uStain'>, lie: Lie) {
+  u.uLike.value.set(isReal(lie) ? 1 : 0, isReal(lie) ? REAL[lie].rust : 1);
+  if (!isReal(lie)) return;
+  u.uPale.value.set(REAL[lie].pale);
+  u.uStain.value.set(...REAL[lie].stain);
+}
 
 /** Turns a dwarf planet's heart to the sunlit side the camera visits first. */
 function heartBearing(p: Planet) {
@@ -60,6 +72,11 @@ function lightsShown(p: Planet) {
   if (firstLights.waiting.has(p.id)) return 0;
   const { current } = firstLights;
   return current?.planetId === p.id ? p.lights * smoothstep(7.5, 11, current.age) : p.lights;
+}
+
+function dye(p: Planet, out: THREE.Vector4) {
+  target.set(p.sea ?? '#000000');
+  return out.set(target.r, target.g, target.b, p.sea ? 1 : 0);
 }
 
 export const createSurfaceUniforms = (p: Planet, warmth: number) => ({
@@ -96,13 +113,19 @@ export const createSurfaceUniforms = (p: Planet, warmth: number) => ({
   uFlat: { value: 1 - p.flattening },
   uTemp: { value: surfaceTemperature(p, warmth) },
   uWater: { value: p.water },
-  uSea: { value: seaLevel(p.land.kind, p.water) },
+  uSea: { value: seaLevel(lieOf(p.land), p.water) },
+  /** The colour somebody gave its water, and how far it has taken. */
+  uDye: { value: dye(p, new THREE.Vector4()) },
+  /** Whether its land is like a real world's, and how rusty that is; then its palest and its darkest ground. */
+  uLike: { value: new THREE.Vector2(0, 1) },
+  uPale: { value: new THREE.Color() },
+  uStain: { value: new THREE.Vector3(1, 1, 1) },
   uHeight: { value: landHeight(p) },
   uLift: { value: lift(p) },
-  uPeaks: { value: made(p.land.kind, 'mountains') },
-  uStrata: { value: made(p.land.kind, 'canyons') },
-  uVents: { value: made(p.land.kind, 'volcanoes') },
-  uSand: { value: made(p.land.kind, 'dunes') },
+  uPeaks: { value: made(lieOf(p.land), 'mountains') },
+  uStrata: { value: made(lieOf(p.land), 'canyons') },
+  uVents: { value: made(lieOf(p.land), 'volcanoes') },
+  uSand: { value: made(lieOf(p.land), 'dunes') },
   uLife: { value: p.life },
   uBloom: { value: is(p, 'bloom') },
   uLantern: { value: is(p, 'lantern') },
@@ -111,7 +134,7 @@ export const createSurfaceUniforms = (p: Planet, warmth: number) => ({
   uFirst: { value: Array.from({ length: LANTERNS }, () => new THREE.Vector4()) },
   uTouch: { value: Array.from({ length: TOUCHES }, () => new THREE.Vector4()) },
   uTouches: { value: 0 },
-  uDwarf: { value: is(p, 'dwarf') },
+  uDwarf: { value: hearted(p) },
   uHeart: { value: heartBearing(p) },
   uFurnace: { value: is(p, 'hot-jupiter') },
   uMethane: { value: is(p, 'ice-giant') },
@@ -190,11 +213,13 @@ export const createGlintMaterial = (surface: SurfaceUniforms) => new THREE.Shade
  * Ease every visual property towards the simulated one. `land` is the terrain
  * on show, which trails the player's choice until it has been baked.
  */
-export function easeAppearance(u: SurfaceUniforms, p: Planet, dt: number, warmth: number, land: LandKind) {
+export function easeAppearance(u: SurfaceUniforms, p: Planet, dt: number, warmth: number, land: Lie) {
   const k = 3.2;
   u.uColor.value.lerp(target.set(p.color), 1 - Math.exp(-6 * dt));
   u.uWater.value = damp(u.uWater.value, p.water, k, dt);
   u.uSea.value = seaLevel(land, u.uWater.value);
+  easeDye(u.uDye.value, p, dt);
+  realGround(u, land);
   u.uHeight.value = damp(u.uHeight.value, landHeight(p), 4, dt);
   u.uLift.value = damp(u.uLift.value, lift(p), 4, dt);
   // These belong to the terrain itself, so they change along with it.
@@ -213,12 +238,21 @@ export function easeAppearance(u: SurfaceUniforms, p: Planet, dt: number, warmth
   u.uLantern.value = damp(u.uLantern.value, is(p, 'lantern'), k, dt);
   u.uReef.value = damp(u.uReef.value, is(p, 'reef'), k, dt);
   easeNight(u, p, dt, warmth);
-  u.uDwarf.value = damp(u.uDwarf.value, is(p, 'dwarf'), k, dt);
+  u.uDwarf.value = damp(u.uDwarf.value, hearted(p), k, dt);
   u.uFurnace.value = damp(u.uFurnace.value, is(p, 'hot-jupiter'), k, dt);
   u.uMethane.value = damp(u.uMethane.value, is(p, 'ice-giant'), k, dt);
   u.uPearl.value = damp(u.uPearl.value, is(p, 'pearl'), k, dt);
   u.uIce.value = damp(u.uIce.value, icy(p), k, dt);
   u.uAurora.value = damp(u.uAurora.value, auroraStrength(p), k, dt);
+}
+
+const dyed = new THREE.Vector4();
+/** New colour spreads through the sea. The old one is still there while it washes out. */
+function easeDye(now: THREE.Vector4, p: Planet, dt: number) {
+  const to = dye(p, dyed);
+  if (!p.sea) to.set(now.x, now.y, now.z, 0);
+  else if (now.w < 0.02) now.set(to.x, to.y, to.z, now.w);
+  now.lerp(to, 1 - Math.exp(-4 * dt));
 }
 
 /** Lamps on land, and the glow of a sea that has been touched. */

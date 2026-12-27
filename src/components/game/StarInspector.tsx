@@ -1,17 +1,18 @@
-import { Plus, Trash2, Undo2 } from 'lucide-react';
-import { useId } from 'react';
+import { Plus, Trash2, Undo2, Wind } from 'lucide-react';
+import { useId, useState } from 'react';
 import { hasGift } from '../../missions/catalog';
-import { changeStar, createSun, noMoreStars, removeChosenSun } from '../../app/actions';
+import { bringBack, changeStar, createSun, noMoreStars, removeChosenSun } from '../../app/actions';
 import { focusStar } from '../../hooks/useFocusPlanet';
 import { habitableZone } from '../../simulation/habitability';
+import { lostWorlds } from '../../simulation/pull';
 import {
-  MAX_STARS, STAR_INFO, WARMTH_LIMITS, WARMTH_SCALE, brightnessFor, canResize, createStar, heatStar, isAlone, resizeSun, restStar, starRadius, starWarmth, sunsOf,
+  MAX_STARS, STAR_INFO, WARMTH_LIMITS, brightnessFor, canResize, createStar, heatStar, isAlone, resizeSun, restStar, starRadius, starWarmth, sunsOf, warmthScale,
   type StarType, type Sun,
 } from '../../simulation/stars';
 import { useMissions } from '../../store/missionStore';
 import { useUi } from '../../store/uiStore';
 import { chosenSun, useUniverse } from '../../store/universeStore';
-import { formatAu, logScale } from '../../utils/math';
+import { formatSpan, logScale } from '../../utils/math';
 import { Button } from '../ui/Button';
 import { Slider } from '../ui/Slider';
 import { SkyColors } from './SkyColors';
@@ -100,6 +101,47 @@ function Company() {
   );
 }
 
+const listed = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]);
+
+/** The ring of dust round the star, and the worlds it was once. */
+function DustRing() {
+  const dust = useUniverse((s) => s.dust);
+  const planets = useUniverse((s) => s.planets);
+  const sweep = useUniverse((s) => s.sweepDust);
+  const [asking, setAsking] = useState(false);
+  if (!dust.length) return null;
+  const lost = lostWorlds(dust, planets);
+  const { length } = dust;
+  return (
+    <section aria-label="Dust ring">
+      <h3 className="mb-1 text-lg">Dust ring</h3>
+      <p className="text-sm text-soft" data-testid="dust-note">
+        Made from {length > 5 ? `${length} worlds` : listed(dust.map((d) => d.world.name))}, pulled apart for coming too close. Real stars do this too: one called WASP-12 is slowly eating a giant world.
+      </p>
+      {lost.length > 0 && (
+        <ul className="mt-2 flex flex-col gap-1">
+          {lost.map(({ world }) => (
+            <li key={world.id} className="flex min-h-11 items-center gap-3 rounded-xl bg-raised pl-3">
+              <span aria-hidden="true" className="size-5 shrink-0 rounded-full shadow-[inset_-4px_-4px_7px_rgb(4_6_12/0.6)]" style={{ background: world.color }} />
+              <span className="min-w-0 flex-1 truncate">{world.name}</span>
+              <Button tone="quiet" className="shrink-0 px-3 text-sm" icon={<Undo2 size={16} />} onClick={() => bringBack(world.id)}>Bring it back</Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {asking ? (
+        <div className="mt-1 flex items-center gap-1">
+          <span className="mr-auto text-sm text-soft">{lost.length ? `${lost.length > 1 ? 'These worlds' : lost[0]!.world.name} can’t come back after that.` : 'Worlds that lost some of themselves will stay small.'}</span>
+          <Button tone="quiet" className="px-3" onClick={() => setAsking(false)}>Keep</Button>
+          <Button tone="danger" className="px-3" onClick={() => { setAsking(false); sweep(); }}>Sweep</Button>
+        </div>
+      ) : (
+        <Button tone="quiet" className="-ml-3 px-3 text-sm text-soft" icon={<Wind size={16} />} onClick={() => setAsking(true)}>Sweep the dust away</Button>
+      )}
+    </section>
+  );
+}
+
 export function StarControls() {
   const system = useUniverse((s) => s.star);
   const index = useUniverse((s) => s.starIndex);
@@ -118,6 +160,7 @@ export function StarControls() {
     <div className="flex flex-col gap-6">
       <p className="text-sm text-soft">{info.blurb}{swallowed && ` In place of our Sun, it would swallow ${swallowed}.`}</p>
       <Company />
+      <DustRing />
       <section aria-label="Kind of star">
         <h3 className="mb-2 text-lg">Kind of star</h3>
         <div className="-mx-1 grid grid-cols-4 gap-1">
@@ -135,7 +178,7 @@ export function StarControls() {
           ? <Slider label="Star size" value={star.size} range={[least, most]} scale={logScale([[least, 0], [typical, 0.5], [most, 1]], 200)} display={starWidth(star)} onChange={(size) => setStar(resizeSun(system, index, size))} />
           : <p className="text-sm text-soft">Pulsars are all about this small.</p>}
         <div>
-          <Slider label="Warm zone" value={warmth} range={WARMTH_LIMITS} scale={WARMTH_SCALE} display={`${formatAu(zone.inner)} to ${formatAu(zone.outer)} AU`}
+          <Slider label="Warm zone" value={warmth} range={WARMTH_LIMITS} scale={warmthScale} display={formatSpan(zone.inner, zone.outer)}
             onChange={(to) => setStar(heatStar(system, to))} onAdjustStart={stepBack} />
           <p data-testid="warm-zone" className="text-sm text-soft">
             {system.warmth === undefined

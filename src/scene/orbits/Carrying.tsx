@@ -6,7 +6,7 @@ import { carryingStep } from '../../missions/redGiant';
 import { carrier, living, stranded } from '../../simulation/carrying';
 import { habitableZone } from '../../simulation/habitability';
 import { sceneToAu } from '../../simulation/orbitalPhysics';
-import { LIMITS } from '../../simulation/planetFactory';
+import { nearestHome } from '../../simulation/planetFactory';
 import { runtime } from '../../simulation/runtime';
 import { useMissions } from '../../store/missionStore';
 import { useUi } from '../../store/uiStore';
@@ -48,7 +48,7 @@ export function Carrying() {
         const u = useUniverse.getState();
         const p = u.planets.find((o) => o.id === held.id);
         if (p && !furthest.current) furthest.current = Math.max(p.distance, habitableZone(p.atmosphere, currentWarmth()).outer * 1.35);
-        const distance = Number(clamp(sceneToAu(Math.hypot(v.x, v.z), runtime.room(u.star)), LIMITS.distance[0], furthest.current).toPrecision(4));
+        const distance = Number(clamp(sceneToAu(Math.hypot(v.x, v.z), runtime.room(u.star)), nearestHome(currentWarmth()), furthest.current).toPrecision(4));
         if (p && p.distance !== distance) u.updatePlanet(held.id, { distance });
       }
     }

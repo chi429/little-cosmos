@@ -26,6 +26,9 @@ export interface RingBand {
 
 export type LandKind = 'natural' | 'mountains' | 'canyons' | 'craters' | 'volcanoes' | 'dunes' | 'islands';
 
+/** Real worlds whose land another can take after; see likeness.ts. */
+export type Likeness = 'mercury' | 'venus' | 'earth' | 'moon' | 'mars' | 'io' | 'europa' | 'titan' | 'pluto';
+
 export type SculptTool = 'mountain' | 'volcano' | 'crater' | 'dig' | 'smooth';
 
 /** One touch of a sculpting tool, or everywhere it went in one go. */
@@ -40,6 +43,8 @@ export interface Stroke {
 /** The lie of the land on a solid world. */
 export interface Landscape {
   kind: LandKind;
+  /** The real world it is laid out like, if it is. Its kind is then the one that comes nearest. */
+  like?: Likeness;
   /** 0 = flat, 1 = as it formed, 2 = towering. */
   height: number;
   /** How finely the land is broken up: below 1 is broader, above 1 is busier. */
@@ -104,6 +109,8 @@ export interface Planet {
   water: number;
   /** Coverage the world is filling (or draining) towards. */
   waterTarget: number;
+  /** A colour the player gave its water. Left out while it is the colour that water is. */
+  sea?: string;
   rings: boolean;
   /** What the rings are made of, from the inside out. Empty for rings a world formed by itself. */
   ringBands: RingBand[];
@@ -131,6 +138,14 @@ export interface Planet {
   seed: number;
   /** Mean anomaly in radians. */
   phase: number;
+}
+
+/** What a star has pulled out of a world that came too close. */
+export interface Dust {
+  /** The world, as it was while it was whole. */
+  world: Planet;
+  /** How much of it the star has, 0–1. At 1 there is no world left. */
+  taken: number;
 }
 
 export interface AsteroidBelt {

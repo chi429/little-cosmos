@@ -2,8 +2,10 @@ import { MISSIONS } from '../missions/catalog';
 import { createProgress, type MissionProgress } from '../missions/missionEngine';
 import { BELT_LIMITS, MAX_BELTS, createBelt } from '../simulation/belts';
 import {
-  LAND_INFO, LIMITS, MAX_MOONS, MAX_NAME, MAX_SHUFFLES, MAX_WORLDS, NATURAL_LAND, TYPE_INFO, createPlanet,
+  BELT_DISTANCE, LAND_INFO, LIMITS, MAX_MOONS, MAX_NAME, MAX_SHUFFLES, MAX_WORLDS, NATURAL_LAND, TYPE_INFO, createPlanet,
 } from '../simulation/planetFactory';
+import { REAL } from '../simulation/likeness';
+import { MAX_DUST } from '../simulation/pull';
 import { BRUSH_LIMITS, MAX_PATH, MAX_POINTS, TOOLS } from '../simulation/sculpt';
 import { NOTES_PER_LAP, TUNE_RANGE, VOICES } from '../simulation/music';
 import { KINDS, MAX_FAMILIES, createNest, familiesOf } from '../simulation/creatures';
@@ -12,7 +14,7 @@ import { PLAIN_SKY, SKY_TINTS, type NightSky, type SkyTint } from '../simulation
 import { MAX_STARS, STAR_INFO, createStar, heatStar, resizeStar, type Star, type StarType, type Sun } from '../simulation/stars';
 import { STARTER_TYPES, type MissionSnapshot } from '../store/missionStore';
 import { SPEEDS, type UniverseSnapshot } from '../store/universeStore';
-import type { AsteroidBelt, Creature, LandKind, Landscape, MoonLook, Nest, Planet, PlanetType, RingBand, SculptTool, Stroke, Upbringing, Voice } from '../types/planet';
+import type { AsteroidBelt, Creature, Dust, LandKind, Landscape, Likeness, MoonLook, Nest, Planet, PlanetType, RingBand, SculptTool, Stroke, Upbringing, Voice } from '../types/planet';
 import { clamp } from '../utils/math';
 
 export const SAVE_FORMAT = 'little-cosmos';
@@ -87,6 +89,7 @@ const landscape = (v: unknown): Landscape => {
   if (!isObj(v)) return NATURAL_LAND;
   return {
     kind: typeof v.kind === 'string' && Object.hasOwn(LAND_INFO, v.kind) ? (v.kind as LandKind) : NATURAL_LAND.kind,
+    ...(typeof v.like === 'string' && Object.hasOwn(REAL, v.like) && { like: v.like as Likeness }),
     height: num(v.height, NATURAL_LAND.height, LIMITS.landHeight),
     detail: num(v.detail, NATURAL_LAND.detail, LIMITS.landDetail),
     shuffle: Math.round(num(v.shuffle, 0, [0, MAX_SHUFFLES])),
@@ -158,6 +161,7 @@ function parsePlanet(raw: unknown, index: number): Planet {
     airTarget: num(raw.airTarget, 0, unit),
     water,
     waterTarget: num(raw.waterTarget, water, unit),
+    ...(isHex(raw.sea) && { sea: raw.sea }),
     rings: bool(raw.rings, d.rings),
     ringBands: ringBands(raw.ringBands),
     moons: Math.round(num(raw.moons, 0, [0, MAX_MOONS])),
@@ -186,7 +190,7 @@ function parseBelts(raw: unknown, taken: Set<string>): AsteroidBelt[] {
     belts.push({
       id: taken.has(id) ? d.id : id,
       name: text(b.name, d.name, MAX_NAME),
-      distance: num(b.distance, d.distance, LIMITS.distance),
+      distance: num(b.distance, d.distance, BELT_DISTANCE),
       width: num(b.width, d.width, BELT_LIMITS.width),
       density: num(b.density, d.density, BELT_LIMITS.density),
       color: isHex(b.color) ? b.color : d.color,
@@ -195,6 +199,22 @@ function parseBelts(raw: unknown, taken: Set<string>): AsteroidBelt[] {
     taken.add(belts.at(-1)!.id);
   }
   return belts;
+}
+
+/** So is dust: a world in it that can't be read is left out, and the rest of the ring stays. */
+function parseDust(raw: unknown): Dust[] {
+  const dust: Dust[] = [];
+  for (const [i, d] of (Array.isArray(raw) ? raw.slice(-MAX_DUST) : []).entries()) {
+    const taken = isObj(d) ? num(d.taken, 0, [0, 1]) : 0;
+    if (!isObj(d) || !taken) continue;
+    try {
+      const world = parsePlanet(d.world, i);
+      if (!dust.some((o) => o.world.id === world.id)) dust.push({ world, taken });
+    } catch (e) {
+      if (!(e instanceof SaveError)) throw e;
+    }
+  }
+  return dust;
 }
 
 function parseProgress(raw: unknown, ids: Set<string>): MissionProgress {
@@ -260,6 +280,7 @@ export function parseSave(input: unknown): SaveFile {
       sky: parseSky(u.sky),
       planets,
       belts: parseBelts(u.belts, new Set(ids)),
+      dust: parseDust(u.dust),
       paused: bool(u.paused, false),
       speed: SPEEDS.find((s) => s === u.speed) ?? 1,
       showOrbits: bool(u.showOrbits, true),

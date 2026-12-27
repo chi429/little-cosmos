@@ -6,6 +6,7 @@ import { currentWarmth } from '../store/universeStore';
 import { createAirMaterial } from './atmosphere/Atmosphere';
 import { createBeltMaterials, rockGeometry } from './belts/Belts';
 import { cloud, createBurstMaterial } from './effects/Bursts';
+import { createDustMaterials, createStreamMaterial, specks } from './effects/StarDust';
 import { ribbon } from './orbits/Orbit';
 import { createAxisMaterial, rod } from './planets/Axis';
 import { createGlintMaterial, createInsideMaterial, createRingMaterial, createSurfaceMaterial, createSurfaceUniforms } from './planets/appearance';
@@ -29,6 +30,8 @@ export function createUnderstudies() {
   // Until somebody goes down into real clouds, theirs are the clouds of the stand-in.
   for (const k of OWN) seaMaterial.uniforms[k]!.value ??= gas.surface[k].value;
   const { rocks, dust } = createBeltMaterials(createBelt([], []));
+  const { haze, grains } = createDustMaterials();
+  const few = specks(1, 1);
   return {
     /** Worlds and their rings, which also have their picture taken. */
     worlds: [
@@ -41,6 +44,7 @@ export function createUnderstudies() {
       new THREE.Mesh(sphereLow, createAirMaterial(ocean.p, ocean.surface)), new THREE.Mesh(quad, createGlintMaterial(ocean.surface)),
       new THREE.Mesh(rod, createAxisMaterial()), new THREE.Mesh(rockGeometry(1, 1).near, rocks), new THREE.Mesh(ribbon, dust),
       new THREE.Points(cloud, createBurstMaterial('create')),
+      new THREE.Mesh(ribbon, haze), new THREE.Points(few, grains), new THREE.Points(few, createStreamMaterial()),
       ...[ocean, gas, crystal].map(({ p, surface }) => new THREE.Mesh(sphereLow, createInsideMaterial(p, surface))),
     ],
   };

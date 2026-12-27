@@ -1,6 +1,6 @@
 /** The kinds and sizes of star a system can have, and how each one changes the space around it. */
 import type { Planet } from '../types/planet';
-import { alongLog, clamp, logScale } from '../utils/math';
+import { FOREVER, alongLog, bigNumber, clamp, endless, logScale } from '../utils/math';
 import { choreograph, type Dance } from './dance';
 import { auToScene } from './orbitalPhysics';
 import { realStarRadius, trueRadius } from './sizes';
@@ -113,9 +113,12 @@ export function lightShares(star: Star): number[] {
 }
 export const starWarmth = (star: Star) => star.warmth ?? ownWarmth(star);
 
-/** How far the warm zone can be moved. At its furthest, thick air can still make a world mild right at the edge of the star's pull. */
-export const WARMTH_LIMITS = [0.35, 60_000] as const;
-export const WARMTH_SCALE = logScale([[WARMTH_LIMITS[0], 0], [10, 0.5], [WARMTH_LIMITS[1], 1]], 500);
+/** How far the warm zone can be moved: from as close in as worlds are safe, to wherever they have been sent. */
+export const WARMTH_LIMITS = [0.06, FOREVER / 10] as const;
+const WARMTH_KNOTS = [[WARMTH_LIMITS[0], 0], [0.35, 0.09], [10, 0.54], [60_000, 1]] as const;
+export const WARMTH_SCALE = logScale(WARMTH_KNOTS, 540);
+/** The same, growing longer for a zone at the end of it. */
+export const warmthScale = endless(WARMTH_KNOTS, 540, WARMTH_LIMITS[1]);
 /** Heats a star up or cools it down, which carries the warm zone out or in. */
 export const heatStar = (star: Star, warmth: number): Star => ({ ...star, warmth: Number(clamp(warmth, ...WARMTH_LIMITS).toPrecision(3)) });
 /** Back to the heat that suits its kind and size. */
@@ -143,9 +146,7 @@ export function brightnessFor(warmth: number): string {
   const suns = warmth * warmth;
   if (suns < 0.95) return `${Number((suns * 100).toPrecision(2))}% of our Sun’s light`;
   if (suns < 1.05) return 'the light of our Sun';
-  const n = Number(suns.toPrecision(2));
-  if (n < 1e6) return `the light of ${n.toLocaleString('en')} Suns`;
-  return n < 1e9 ? `the light of ${n / 1e6} million Suns` : `the light of ${n / 1e9} billion Suns`;
+  return `the light of ${bigNumber(suns, 2)} Suns`;
 }
 
 /** How heavy a star is, in Suns, which only decides who swings wider. Old and dead stars weigh far less than their size suggests, or far more. */

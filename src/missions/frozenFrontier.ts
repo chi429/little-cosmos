@@ -1,7 +1,7 @@
 import { LIFE_MIN_C, isTemperate, surfaceTemperature } from '../simulation/habitability';
 import { createEira } from '../simulation/planetFactory';
 import { AIR_TARGET, canSeedLife, canThickenAir } from '../simulation/terraforming';
-import { formatAu } from '../utils/math';
+import { formatSpan } from '../utils/math';
 import { missionPlanet, type MissionContext, type MissionDefinition } from './missionEngine';
 
 /**
@@ -42,7 +42,7 @@ export const frozenFrontier: MissionDefinition = {
     {
       id: 'orbit',
       label: 'Reach the frontier',
-      objective: (ctx) => `Move Eira to between ${frontier(ctx).map(formatAu).join(' and ')} AU.`,
+      objective: (ctx) => `Move Eira to between ${formatSpan(...frontier(ctx)).replace(' to ', ' and ')}.`,
       hint: (ctx) => {
         const d = missionPlanet(ctx)?.distance ?? 0;
         const [near, far] = frontier(ctx);

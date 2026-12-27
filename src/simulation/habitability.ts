@@ -15,6 +15,8 @@ export const MIN_AIR_FOR_LIFE = 0.15;
 const STAR_K = 300;
 const FALLOFF = 0.35;
 const GREENHOUSE_K = 24;
+/** Nowhere is colder than this, however far from any star: it is the last of the warmth from when the universe began. */
+const COLDEST_K = 2.7;
 
 export const greenhouse = (atmosphere: number) => atmosphere * GREENHOUSE_K;
 
@@ -23,7 +25,7 @@ export const greenhouse = (atmosphere: number) => atmosphere * GREENHOUSE_K;
  * a yellow star's. A world twice as far from a star twice as warm feels the same.
  */
 export const surfaceTemperature = (p: Pick<Planet, 'distance' | 'atmosphere'>, warmth = 1) =>
-  STAR_K / Math.pow(p.distance / warmth, FALLOFF) + greenhouse(p.atmosphere) - 273.15;
+  Math.max(COLDEST_K, STAR_K / Math.pow(p.distance / warmth, FALLOFF)) + greenhouse(p.atmosphere) - 273.15;
 
 /** Distance at which a world with this atmosphere reaches a given temperature. */
 export const distanceForTemperature = (celsius: number, atmosphere: number, warmth = 1) =>

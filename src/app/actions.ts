@@ -15,11 +15,12 @@ import { DRIFT, firstLights } from '../simulation/firstLights';
 import { NIGHT_TURN, findLanterns, grounds, lookAt } from '../simulation/ground';
 import { PETALS, loom, partnerOf, settle, type Weave } from '../simulation/harmony';
 import { hearts } from '../simulation/hearts';
-import { MAX_PLANETS, TRIO } from '../simulation/planetFactory';
+import { MAX_PLANETS, TRIO, findOpenDistance } from '../simulation/planetFactory';
 import { moonMotion, type Break, type Point } from '../simulation/moons';
 import { ACCENTS, stepOf, voiceOf } from '../simulation/music';
 import { ringBands, ringEdges } from '../simulation/rings';
 import { tip } from '../simulation/sculpt';
+import { ride } from '../simulation/ride';
 import { runtime } from '../simulation/runtime';
 import { FIRST_LIGHT, canAddWater, canSeedLife, canThickenAir } from '../simulation/terraforming';
 import { useMissions } from '../store/missionStore';
@@ -60,6 +61,58 @@ export function removeWorld(id: string) {
   if (eggs) useUi.getState().toast('Everybody is safe', `Their eggs are back in the basket.`);
   stepBack();
   sound.remove();
+}
+
+/** A world the star has just taken hold of, until the camera has gone in to see it. */
+let worthSeeing: string | null = null;
+
+/** The star pulls at whatever is too close to it. It waits for anybody busy on a world, or looking at something else that only happens once. */
+export function letStarPull(dt: number) {
+  const ui = useUi.getState();
+  if (ui.down || ui.sculpting || ui.spectacle || ui.photo || ui.dialog || ride.id) return;
+  const u = useUniverse.getState();
+  const watched = u.selectedId;
+  const pulled = u.pull(dt);
+  if (!pulled) return;
+  // Not while a hand is still on the slider, or the view would swing away from under it.
+  if (worthSeeing && !ui.tuningOrbit) {
+    if (worthSeeing === watched && ui.view === 'system') ui.setView('planet');
+    worthSeeing = null;
+  }
+  for (const p of pulled.caught) {
+    if (p.id === watched) worthSeeing = p.id;
+    ui.toast(`The star has hold of ${p.name}`, p.nests?.length ? 'Everybody who lives there got away in time. Move it further out to save what is left.' : 'Its air is going first. Move it further out to save it, or stay and watch.');
+    navigator.vibrate?.([20, 50, 20]);
+  }
+  for (const p of pulled.lost) {
+    const b = runtime.bodies.get(p.id);
+    if (b) ui.pulse({ kind: 'remove', planetId: p.id, at: { x: b.x, y: b.y, z: b.z, radius: b.radius * 1.6 } });
+    sound.shatter();
+    ui.toast(`${p.name} is a ring of dust now`, 'It goes round its star with the rest. You can bring it back from the star’s panel.');
+    useMissions.getState().discover('star-ring');
+    if (p.id !== watched) continue;
+    if (ui.view === 'sizes') stepBack();
+    else focusStar();
+  }
+}
+
+/** Takes a world out of the star's reach, to the nearest place with room for it. */
+export function moveToSafety(id: string) {
+  const { planets, updatePlanet } = useUniverse.getState();
+  const p = planet(id);
+  if (!p) return;
+  updatePlanet(id, { distance: findOpenDistance(p.type, planets.filter((o) => o.id !== id), currentWarmth()) });
+  sound.safe(0);
+}
+
+/** Gives a world back what the star took. */
+export function bringBack(id: string) {
+  const here = !!planet(id);
+  if (!useUniverse.getState().gatherDust(id)) return isFull();
+  useUi.getState().pulse({ kind: 'create', planetId: id });
+  if (!here) choosePlanet(id);
+  sound.create();
+  return id;
 }
 
 export function createAsteroidBelt() {

@@ -66,7 +66,7 @@ function Stagehand({ open, onOpen }: { open: boolean; onOpen: () => void }) {
       await wait(250);
       const { worlds, others, ride } = createUnderstudies();
       const later: [CanvasKind, Object3D[]][] = [
-        ['portrait', worlds], [kind, worlds], [kind, [...others, ...cast(scene).waiting]], ['map', [sculptMaterial, surveyMaterial, bakeMaterial('cloud'), billowsMaterial, seaMaterial].map(holding)],
+        ['portrait', worlds], [kind, worlds], [kind, [...others, ...cast(scene).waiting]], ['map', [sculptMaterial, surveyMaterial, bakeMaterial('cloud'), bakeMaterial('real'), billowsMaterial, seaMaterial].map(holding)],
         ['map', ride],
       ];
       for (const [where, things] of later) {

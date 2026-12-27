@@ -129,6 +129,11 @@ export const ACHIEVEMENTS: Achievement[] = [
     description: 'Give one system three stars.',
   },
   {
+    id: 'star-ring',
+    title: 'A ring for a star',
+    description: 'Move a world so close to its star that nothing is left of it but dust.',
+  },
+  {
     id: 'full-sky',
     title: 'Full sky',
     description: 'Gather twelve worlds in one system.',

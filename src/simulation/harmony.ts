@@ -3,7 +3,7 @@
  * closed pattern: a heart for two laps to one, petals and stars for others.
  */
 import type { Planet } from '../types/planet';
-import { orbitalPeriod } from './orbitalPhysics';
+import { distanceForPeriod, orbitalPeriod } from './orbitalPhysics';
 import { DISTANCE_SCALE, LIMITS, NEAR_SCALE } from './planetFactory';
 import type { Body } from './runtime';
 import { clamp, damp, type Scale } from '../utils/math';
@@ -47,7 +47,7 @@ export const keepsTime = (inner: Lapper, outer: Lapper, fit: Fit = HEART) =>
 
 /** How far out `p` has to be to fit with `other`, on the inside or the outside of it. */
 export const fitDistance = (p: Lapper, other: Lapper, fit: Fit, side: 'inside' | 'outside') =>
-  other.distance * Math.pow(((side === 'outside' ? fit.quick / fit.slow : fit.slow / fit.quick) * p.orbitSpeed) / other.orbitSpeed, 2 / 3);
+  distanceForPeriod(lap(other) * (side === 'outside' ? fit.quick / fit.slow : fit.slow / fit.quick), p.orbitSpeed);
 
 export interface Pair { inner: string; outer: string; fit: Fit }
 /** At most this many patterns are drawn at once. Any more and none of them can be made out. */

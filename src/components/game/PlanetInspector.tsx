@@ -1,6 +1,6 @@
-import { ArrowDownToDot, Cloud, Droplets, Eclipse, Footprints, Minus, Moon, Orbit, Plus, Ruler, Sprout, Sun, Trash2, Undo2, Wind, ZoomIn } from 'lucide-react';
+import { ArrowDownToDot, Cloud, Droplets, Eclipse, Footprints, Minus, Moon, Orbit, Plus, Ruler, Sparkles, Sprout, Sun, Trash2, Undo2, Wind, ZoomIn } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { addWaterTo, castShadow, moveWorld, removeWorld, seedLifeOn, sendMoonIn, showNight, thickenAirOn, toggleSizes } from '../../app/actions';
+import { addWaterTo, bringBack, castShadow, moveToSafety, moveWorld, removeWorld, seedLifeOn, sendMoonIn, showNight, thickenAirOn, toggleSizes } from '../../app/actions';
 import { canUseBasket, expectedOn, goDown, isTheirStory, setQuiet } from '../../app/wildlife';
 import { useMissionStep } from '../../hooks/useMissionStep';
 import { KINDS, belongs } from '../../simulation/creatures';
@@ -9,14 +9,15 @@ import {
   ENVIRONMENT_COPY, LIFE_MIN_C, environmentNote, environmentState, habitabilityScore, habitableZone, surfaceTemperature,
 } from '../../simulation/habitability';
 import {
-  DISTANCE_SCALE, LIMITS, MAX_MOONS, MAX_NAME, MOON_SCALE, NEAR_SCALE, SIZE_SCALE, TYPE_INFO, compareSize, familiarSizes, hasGround, isGiant, missionScale, moonLook, moonName, radiusKm,
+  LIMITS, MAX_MOONS, MAX_NAME, MOON_SCALE, NEAR_SCALE, SIZE_SCALE, TYPE_INFO, compareSize, distanceScale, familiarSizes, hasGround, isGiant, missionScale, moonLook, moonName, radiusKm,
   restyleMoon, sceneRadius, tiltDegrees,
 } from '../../simulation/planetFactory';
 import { partnerWanted } from '../../missions/catalog';
 import { isStillSecret } from '../../missions/deepSky';
-import { distanceNote } from '../../simulation/farAway';
+import { FAMILIAR_DISTANCES, distanceNote } from '../../simulation/farAway';
 import { partnerOf } from '../../simulation/harmony';
 import { moonMotion } from '../../simulation/moons';
+import { dustOf, pullOn } from '../../simulation/pull';
 import { madeFrom, ringBands, ringEdges } from '../../simulation/rings';
 import { FIRST_LIGHT, MAX_WATER_FOR_LIGHTS, canAddWater, canSeedLife, canThickenAir, supportsLife } from '../../simulation/terraforming';
 import { useMissions } from '../../store/missionStore';
@@ -24,7 +25,7 @@ import { useAnimalsOut, useSettings } from '../../store/settingsStore';
 import { useUi } from '../../store/uiStore';
 import { useUniverse, useWarmth } from '../../store/universeStore';
 import type { EnvironmentState, Planet, PlanetType } from '../../types/planet';
-import { formatAu, kmWide, type Scale } from '../../utils/math';
+import { formatDistance, kmWide, type Scale } from '../../utils/math';
 import { Button, IconButton } from '../ui/Button';
 import { PlanetPortrait } from '../ui/PlanetPortrait';
 import { Slider, trackPosition } from '../ui/Slider';
@@ -54,6 +55,11 @@ const SWATCHES: Record<PlanetType, string[]> = {
   crystal: ['#a98cf0', '#6fd3d8', '#f093b0', '#f0c264', '#78d79c', '#d5e2f2'],
   reef: ['#e8cfa4', '#d9a77e', '#c9d3a8', '#e6b3a0', '#b9c4bd', '#a98f7c'],
 };
+
+/** A lagoon, the deep, algae, a rose lake and one from a dream. */
+const WATER_SWATCHES = ['#12a5a0', '#2450b8', '#3f8f3a', '#e0709a', '#7a4fc0'];
+/** What water looks like when it is left alone. */
+const PLAIN_WATER = '#1c6f8c';
 
 const MOON_SWATCHES = ['#c9c2b8', '#d9825a', '#e0c25e', '#6fb1d8', '#c68ad0'];
 
@@ -174,6 +180,33 @@ export function Conditions({ planet }: { planet: Planet }) {
   );
 }
 
+/** What the star has done to a world that went too close, and the way out of it. */
+function StarPull({ planet }: { planet: Planet }) {
+  const taken = useUniverse((s) => dustOf(s.dust, planet.id)?.taken ?? 0);
+  const paused = useUniverse((s) => s.paused);
+  const pulling = pullOn(planet) > 0;
+  if (!pulling && !taken) return null;
+  const share = `${Math.max(1, Math.round(taken * 100))}%`;
+  return (
+    <section aria-label="The star’s pull" className="settle rounded-xl bg-raised p-3">
+      <p className={`font-display text-lg leading-tight ${pulling ? 'text-hot' : ''}`}>{pulling ? 'The star is pulling it apart' : `The star took ${share} of it`}</p>
+      {pulling && (
+        <div className="mt-2 h-[5px] overflow-hidden rounded-full bg-raised-2" role="meter" aria-label="Turned to dust" aria-valuenow={Math.round(taken * 100)} aria-valuemin={0} aria-valuemax={100}>
+          <div className="h-full origin-left rounded-full bg-hot transition-transform duration-300" style={{ transform: `scaleX(${taken})` }} />
+        </div>
+      )}
+      <p className="mt-2 text-sm text-soft">
+        {!pulling ? 'What is left is a world again, only smaller.'
+          : paused ? 'Time is paused, so it is holding together for now.'
+          : `Its near side is pulled harder than its far side, more than it can stand. ${share} of it is dust already.`}
+      </p>
+      {pulling
+        ? <Button className="mt-2 w-full bg-raised-2 enabled:hover:bg-line" icon={<Undo2 size={17} />} onClick={() => moveToSafety(planet.id)}>Move it to safety</Button>
+        : <Button className="mt-2 w-full bg-raised-2 enabled:hover:bg-line" icon={<Sparkles size={17} />} onClick={() => bringBack(planet.id)}>Put it back together</Button>}
+    </section>
+  );
+}
+
 /** Who lives here, once somebody does. They are only called by name once the player has met them. */
 function Residents({ planet: { id, type, nests } }: { planet: Planet }) {
   const discoveries = useMissions((s) => s.discoveries);
@@ -282,18 +315,25 @@ function Terraforming({ planet, guide, aside }: { planet: Planet; guide: boolean
   );
 }
 
-export function ColourField({ legend, prefix, colors, value, onChange }: {
+export function ColourField({ legend, prefix, colors, value, plain, onChange }: {
   legend: string;
   /** Names each swatch, e.g. "Colour #a8765a". */
   prefix: string;
   colors: string[];
   value: string;
+  /** The colour it has by nature, offered first, for things that needn't be given one. */
+  plain?: { color: string; chosen: boolean; onChoose: () => void };
   onChange: (color: string) => void;
 }) {
   return (
     <fieldset>
       <legend className="mb-1 text-soft">{legend}</legend>
       <div className="-mx-1.5 flex flex-wrap">
+        {plain && (
+          <button type="button" aria-label={`Natural ${prefix.toLowerCase()}`} title="Natural" aria-pressed={plain.chosen} onClick={plain.onChoose} className="grid size-11 place-items-center rounded-full">
+            <span className={`size-7 rounded-full transition-shadow ${plain.chosen ? 'shadow-[0_0_0_3px_var(--color-ink),0_0_0_5px_var(--color-paper)]' : ''}`} style={{ background: `linear-gradient(135deg, #3fa3a0, ${plain.color} 45%, #0c2f52)` }} />
+          </button>
+        )}
         {colors.map((c) => (
           <button
             key={c} type="button" aria-label={`${prefix} ${c}`} aria-pressed={value === c}
@@ -468,6 +508,23 @@ export function DeleteButton({ id, name, label, onDelete }: { id: string; name: 
 /** Puts a distance into words. */
 export const DistanceNote = ({ distance }: { distance: number }) => <p className="-mt-2 mb-2 text-sm text-soft" data-testid="distance-note">{distanceNote(distance)}</p>;
 
+/** Real places to send a world to, from the closest planet to our Sun out to no end at all. */
+function RealDistances({ distance, onGo }: { distance: number; onGo: (au: number) => void }) {
+  return (
+    <div className="-mx-2 -mt-2 flex flex-wrap" role="group" aria-label="Match a real distance">
+      {FAMILIAR_DISTANCES.map(({ name, label, au }) => {
+        const same = Math.abs(Math.log(au / distance)) < 0.02;
+        return (
+          <button key={name} type="button" aria-label={label} aria-pressed={same} onClick={() => onGo(au)}
+            className={`min-h-11 min-w-11 rounded-xl px-2 text-sm transition-colors ${same ? 'text-star' : 'text-soft hover:bg-raised hover:text-paper'}`}>
+            {name}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 /** Says which world this one keeps time with, for anyone listening. */
 function InStep({ planet, guided }: { planet: Planet; guided: boolean }) {
   const planets = useUniverse((s) => s.planets);
@@ -501,11 +558,12 @@ export function PlanetControls({ planet }: { planet: Planet }) {
   // Kept for the whole mission, as a slider must not change its scale under a finger.
   const aiming = mode === 'discovery' && status === 'active' && planetId === planet.id && def.steps.some((s) => s.highlight === 'distance');
   const far = useMemo(() => (aiming ? missionScale(warmth) : null), [aiming, warmth]);
-  const near = paired ? NEAR_SCALE : far ?? DISTANCE_SCALE;
+  const near = paired ? NEAR_SCALE : far ?? distanceScale;
 
   return (
     <div ref={root} className="flex flex-col gap-6">
       <Conditions planet={planet} />
+      <StarPull planet={planet} />
       <Terraforming planet={planet} guide={guided === 'terraform'} aside={!!guided && guided !== 'terraform'} />
       <Visit planet={planet} />
 
@@ -523,12 +581,15 @@ export function PlanetControls({ planet }: { planet: Planet }) {
         </div>
         <div className="flex flex-col gap-2">
           <Slider
-            label="Orbital distance" value={planet.distance} range={LIMITS.distance} scale={near} display={`${formatAu(planet.distance)} AU`}
-            track={climateTrack(planet.atmosphere, warmth, near)} guide={guided === 'distance'} target={guided === 'distance' ? target : undefined}
-            onChange={(distance, dragged) => moveWorld(planet.id, distance, dragged, near)} onAdjustStart={tuning.start} onAdjustEnd={tuning.end}
+            label="Orbital distance" value={planet.distance} range={LIMITS.distance} scale={near} display={formatDistance(planet.distance)}
+            track={(scale) => climateTrack(planet.atmosphere, warmth, scale)} guide={guided === 'distance'} target={guided === 'distance' ? target : undefined}
+            onChange={(distance, dragged, scale) => moveWorld(planet.id, distance, dragged, scale)} onAdjustStart={tuning.start} onAdjustEnd={tuning.end}
           />
           <InStep planet={planet} guided={guided === 'distance'} />
           <DistanceNote distance={planet.distance} />
+          {near === distanceScale && (
+            <RealDistances distance={planet.distance} onGo={(au) => { tuning.start(); moveWorld(planet.id, au, false, distanceScale(au)); tuning.end(); }} />
+          )}
           <Slider
             label="Eccentricity" value={planet.eccentricity} range={LIMITS.eccentricity}
             display={planet.eccentricity < 0.02 ? 'Circular' : planet.eccentricity.toFixed(2)}
@@ -549,6 +610,10 @@ export function PlanetControls({ planet }: { planet: Planet }) {
           {solid && (
             <Slider label="Water" value={planet.water} range={LIMITS.water} display={`${Math.round(planet.water * 100)}%`} guide={guided === 'water'} target={guided === 'water' ? target : undefined}
               onChange={(water) => set({ water, waterTarget: water })} onAdjustStart={() => { if (view !== 'planet') setView('planet'); }} />
+          )}
+          {solid && (planet.water > 0.005 || planet.sea) && (
+            <ColourField legend="Water colour" prefix="Water colour" colors={WATER_SWATCHES} value={planet.sea ?? PLAIN_WATER} plain={{ color: PLAIN_WATER, chosen: !planet.sea, onChoose: () => set({ sea: undefined }) }}
+              onChange={(sea) => { if (view !== 'planet') setView('planet'); set({ sea }); }} />
           )}
           <ColourField legend={isGiant(planet.type) ? 'Cloud colour' : solid ? 'Surface colour' : 'Crystal colour'} prefix="Colour" colors={SWATCHES[planet.type]} value={planet.color} onChange={(color) => set({ color })} />
           <Rings planet={planet} />

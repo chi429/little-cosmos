@@ -29,7 +29,7 @@ export function createRideMaterial() {
     uniforms: {
       uTime: sharedUniforms.uTime, uSun: sharedUniforms.uSun, uBillows: seaUniforms.uBillows,
       uSeed: { value: 0 }, uAt: { value: 0 }, uEnd: { value: 0 }, uDay: { value: 1 }, uFurnace: { value: 0 }, uMethane: { value: 0 }, uLamp: { value: 1 }, uSteps: { value: 48 }, uFine: { value: 1 },
-      uColor: { value: new THREE.Color() }, uKind: { value: [0, 0, 0] }, uWet: { value: [0, 0, 0] }, uWarm: { value: [0, 0, 0, 0, 0, 0] }, uEdge: { value: [0, 0, 0, 0] },
+      uColor: { value: new THREE.Color() }, uDye: { value: new THREE.Vector4() }, uKind: { value: [0, 0, 0] }, uWet: { value: [0, 0, 0] }, uWarm: { value: [0, 0, 0, 0, 0, 0] }, uEdge: { value: [0, 0, 0, 0] },
       uUnproject: { value: new THREE.Matrix4() }, uTurn: { value: new THREE.Matrix3() },
     },
   });
@@ -98,6 +98,7 @@ export function Ride() {
     u.uAt!.value = -ride.at * PACE;
     u.uSeed!.value = p.seed % 97;
     u.uColor!.value.set(p.color);
+    if (p.sea) { const { r, g, b } = s.clear.set(p.sea); u.uDye!.value.set(r, g, b, 1); } else u.uDye!.value.w = 0;
     u.uFurnace!.value = p.type === 'hot-jupiter' ? 1 : 0;
     u.uMethane!.value = p.type === 'ice-giant' ? 1 : 0;
     u.uLamp!.value = damp(u.uLamp!.value, lampFor(legs[here]!.id), 1.6, dt);

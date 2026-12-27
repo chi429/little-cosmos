@@ -1,7 +1,7 @@
 import { Canvas, addAfterEffect, useFrame, useThree } from '@react-three/fiber';
 import { useCallback, useEffect, useState } from 'react';
 import * as THREE from 'three';
-import { endHearts, followAgeing } from '../app/actions';
+import { endHearts, followAgeing, letStarPull } from '../app/actions';
 import { usePageVisible } from '../hooks/usePageVisible';
 import { carryingStep } from '../missions/redGiant';
 import { ageing } from '../simulation/ageing';
@@ -9,6 +9,7 @@ import { carrier } from '../simulation/carrying';
 import { eclipses } from '../simulation/eclipse';
 import { firstLights } from '../simulation/firstLights';
 import { hearts } from '../simulation/hearts';
+import { grips } from '../simulation/pull';
 import { ride } from '../simulation/ride';
 import { runtime } from '../simulation/runtime';
 import { useMissions } from '../store/missionStore';
@@ -27,6 +28,7 @@ import { FallingStar } from './effects/FallingStar';
 import { LastBreath } from './effects/LastBreath';
 import { Music } from './effects/Music';
 import { PostEffects } from './effects/PostEffects';
+import { StarDust } from './effects/StarDust';
 import { SelectionMarker } from './effects/SelectionMarker';
 import { Visitors } from './effects/Visitors';
 import { Wreck } from './effects/Wreck';
@@ -87,10 +89,12 @@ function Clock() {
     if (hearts.advance(real)) endHearts();
     carrier.advance(planets, runtime.bodies, dt, real);
     runtime.advance(planets, dt, real, star, view === 'sizes', hearts.current ? hearts.led : carrier.led, realSizes);
+    grips.advance(planets, real);
     climate.due += waiting ? 0 : dt;
     climate.since += real;
     if (climate.due >= CLIMATE_STEP && climate.since >= CLIMATE_STEP) {
       tick(climate.due);
+      letStarPull(climate.due);
       climate.due = 0;
       climate.since = 0;
     }
@@ -172,6 +176,7 @@ export function UniverseCanvas({ onLost }: { onLost: () => void }) {
         <LastBreath />
         <Visitors />
         <Belts />
+        <StarDust />
         <HabitableZone /><MissionGoal />
         <SelectionMarker />
         <Bursts />

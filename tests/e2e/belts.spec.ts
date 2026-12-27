@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { DISTANCE_SCALE } from '../../src/simulation/planetFactory';
+import { DISTANCE_SCALE, beltScale } from '../../src/simulation/planetFactory';
 import { formatAu } from '../../src/utils/math';
 import { enter, locate, noOverflow, pick, slide, slideDistance, watchErrors } from './helpers';
 
@@ -28,7 +28,7 @@ for (const [label, viewport] of [['desktop', { width: 1280, height: 800 }], ['ph
       await expect(chip).toHaveAttribute('aria-pressed', 'true');
       await shot('new');
       await slide(page, 'Rocks', 1);
-      await slideDistance(page, 7, 'Belt distance');
+      await slide(page, 'Belt distance', beltScale(7).toStep(7));
       await slide(page, 'Belt width', 0.4);
       await expect(page.getByText(/^5\.\d\d to 8\.\d\d AU$/)).toBeVisible();
       await page.getByRole('button', { name: 'Rock colour #a9c3cc' }).click();
@@ -86,7 +86,7 @@ test('a click in the scene picks the belt, or the world inside it', async ({ pag
   await page.getByRole('button', { name: 'Add a planet or belt' }).click();
   await page.getByRole('dialog').getByRole('button', { name: /^Asteroid belt/ }).click();
   const belt = page.getByRole('textbox', { name: 'Belt name' });
-  await slideDistance(page, 3.75, 'Belt distance'); // right across Lumi's orbit
+  await slide(page, 'Belt distance', beltScale(3.75).toStep(3.75)); // right across Lumi's orbit
   await slide(page, 'Belt width', 0.6);
   await page.getByRole('button', { name: 'Close inspector' }).click();
   await expect(belt).toHaveCount(0);

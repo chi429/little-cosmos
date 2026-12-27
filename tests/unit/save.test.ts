@@ -157,8 +157,8 @@ describe('saves', () => {
     expect(load({ type: 'orange', size: 0.75 })).toEqual(createStar('orange'));
     expect(load({ type: 'orange', size: 0.75, warmth: 'toasty' })).toEqual(createStar('orange'));
     expect(load({ type: 'orange', size: 0.75, warmth: null })).not.toHaveProperty('warmth');
-    expect(load({ type: 'orange', size: 0.75, warmth: 1e12 }).warmth).toBe(60_000);
-    expect(load({ type: 'orange', size: 0.75, warmth: -4 }).warmth).toBe(0.35);
+    expect(load({ type: 'orange', size: 0.75, warmth: 1e12 }).warmth).toBe(1e12);
+    expect(load({ type: 'orange', size: 0.75, warmth: -4 }).warmth).toBe(0.06);
   });
 
   it('keeps land shaped by hand, and leaves out strokes that make no sense', async () => {

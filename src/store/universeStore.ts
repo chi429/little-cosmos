@@ -10,6 +10,7 @@ import { moonMotion } from '../simulation/moons';
 import { shatterMoon } from '../simulation/rings';
 import { runtime } from '../simulation/runtime';
 import { MAX_BELTS, createBelt } from '../simulation/belts';
+import { HOME } from '../simulation/orbitalPhysics';
 import { PLAIN_SKY, type NightSky } from '../simulation/sky';
 import { DEFAULT_STAR, orbitRoom, starWarmth, sunsOf, type Star, type Sun } from '../simulation/stars';
 import { thrown } from '../simulation/comets';
@@ -29,7 +30,8 @@ import { orbitMusic } from '../simulation/music';
 import { seaGlow } from '../simulation/seaGlow';
 import { visitors } from '../simulation/visitors';
 import { wrecks } from '../simulation/wreck';
-import type { AsteroidBelt, GameMode, Nest, Planet, PlanetType } from '../types/planet';
+import { dustOf, grips, madeWhole, pullLimit, pullWorlds, type Pulled } from '../simulation/pull';
+import type { AsteroidBelt, Dust, GameMode, Nest, Planet, PlanetType } from '../types/planet';
 import { clamp } from '../utils/math';
 
 export const SPEEDS = [0.25, 1, 3, 8] as const;
@@ -42,6 +44,8 @@ export interface UniverseState {
   sky: NightSky;
   planets: Planet[];
   belts: AsteroidBelt[];
+  /** What the star has pulled out of worlds that came too close, oldest first. It hangs round the star in a ring. */
+  dust: Dust[];
   selectedId: string | null;
   /** At most one of a planet, a belt and the star is selected. */
   selectedBeltId: string | null;
@@ -81,6 +85,12 @@ export interface UniverseState {
   /** Turns one of a world's moons into rings. */
   shatterMoon: (id: string, moon: number) => void;
   tick: (dt: number) => void;
+  /** Lets the star pull at whatever is too close to it. Says which worlds that caught or finished, if any. */
+  pull: (dt: number) => Pick<Pulled, 'caught' | 'lost'> | null;
+  /** Gives a world back what the star took. One that is gone comes back at a safe distance, if there is room. */
+  gatherDust: (id: string) => boolean;
+  /** Clears the ring of dust. Worlds that went into it can't be brought back after that. */
+  sweepDust: () => void;
   togglePaused: () => void;
   setSpeed: (speed: number) => void;
   toggleOrbits: () => void;
@@ -90,7 +100,7 @@ export interface UniverseState {
 
 export type UniverseSnapshot = Pick<
   UniverseState,
-  'name' | 'mode' | 'star' | 'sky' | 'planets' | 'belts' | 'paused' | 'speed' | 'showOrbits' | 'showHabitableZone'
+  'name' | 'mode' | 'star' | 'sky' | 'planets' | 'belts' | 'dust' | 'paused' | 'speed' | 'showOrbits' | 'showHabitableZone'
 >;
 
 export const initialUniverse = (): UniverseSnapshot => ({
@@ -100,6 +110,7 @@ export const initialUniverse = (): UniverseSnapshot => ({
   sky: PLAIN_SKY,
   planets: initialPlanets(),
   belts: [],
+  dust: [],
   paused: false,
   speed: 1,
   showOrbits: true,
@@ -130,7 +141,8 @@ export const useUniverse = create<UniverseState>()((set, get) => ({
   setStar: (star) => set((s) => ({ star, starIndex: Math.min(s.starIndex, sunsOf(star).length - 1) })),
   setSky: (sky) => set((s) => ({ sky: { ...s.sky, ...sky } })),
   widenOrbits: (by) => {
-    const wider = <T extends { distance: number }>(o: T): T => ({ ...o, distance: Number(clamp(o.distance * by, ...LIMITS.distance).toPrecision(4)) });
+    // Nothing is ever carried in to where the star would pull it apart.
+    const wider = <T extends { distance: number }>(o: T): T => ({ ...o, distance: Number(clamp(o.distance * by, Math.min(o.distance, HOME), LIMITS.distance[1]).toPrecision(4)) });
     set((s) => ({ planets: s.planets.map(wider), belts: s.belts.map(wider) }));
   },
   updatePlanet: (id, patch) =>
@@ -151,7 +163,8 @@ export const useUniverse = create<UniverseState>()((set, get) => ({
     const { planets } = get();
     const next = [...planets.map((p) => worlds.find((w) => w.id === p.id) ?? p), ...worlds.filter((w) => !planets.some((p) => p.id === w.id))];
     if (next.length > MAX_WORLDS) return false;
-    set({ ...NOTHING, planets: next });
+    // They arrive whole, so there is nothing of theirs left to give back.
+    set((s) => ({ ...NOTHING, planets: next, dust: s.dust.filter((d) => !worlds.some((w) => w.id === d.world.id)) }));
     return true;
   },
   removePlanet: (id) => {
@@ -192,6 +205,34 @@ export const useUniverse = create<UniverseState>()((set, get) => ({
     });
     if (changed) set({ planets: next });
   },
+  pull: (dt) => {
+    const { planets, dust, selectedId } = get();
+    const pulled = pullWorlds(planets, dust, dt);
+    if (!pulled) return null;
+    const { caught, lost } = pulled;
+    for (const p of lost) firstLights.forget(p.id);
+    set({ planets: pulled.planets, dust: pulled.dust, selectedId: lost.some((p) => p.id === selectedId) ? null : selectedId });
+    return { caught, lost };
+  },
+  gatherDust: (id) => {
+    const { planets, dust } = get();
+    const had = dustOf(dust, id);
+    if (!had) return false;
+    const rest = dust.filter((d) => d !== had);
+    const now = planets.find((p) => p.id === id);
+    if (now) {
+      const whole = madeWhole(had, now);
+      if (whole.distance < pullLimit(whole)) whole.distance = findOpenDistance(whole.type, planets, warmthOf(get()));
+      set({ dust: rest, planets: mapOne(planets, id, () => whole) });
+      return true;
+    }
+    if (planets.length >= MAX_PLANETS) return false;
+    const back = { ...had.world, distance: findOpenDistance(had.world.type, planets, warmthOf(get())) };
+    back.phase = findOpenPhase(back, runtime.withPhases(planets));
+    set({ ...NOTHING, dust: rest, planets: [...planets, back], selectedId: id });
+    return true;
+  },
+  sweepDust: () => set({ dust: [] }),
   togglePaused: () => set((s) => ({ paused: !s.paused })),
   setSpeed: (speed) => set({ speed, paused: false }),
   toggleOrbits: () => set((s) => ({ showOrbits: !s.showOrbits })),
@@ -218,6 +259,7 @@ export const useUniverse = create<UniverseState>()((set, get) => ({
     loom.clear();
     orbitMusic.reset();
     ringing.reset();
+    grips.reset();
     set({ ...next, ...NOTHING });
   },
 }));

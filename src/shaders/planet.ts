@@ -48,11 +48,15 @@ uniform mat4 modelViewMatrix;
 
 /** Where plants grow, what colour they are there, and where it is too cold for them. The grass underfoot uses it too. Needs NOISE and its uniforms declared. */
 export const PLANTS = /* glsl */ `
+/** Land like that of a real world: 1 if it is, and how rusty its brighter ground is. */
+uniform vec2 uLike;
 vec3 plants(vec3 d,vec4 m,float raw,float sea,float grain,out float veg){
   float shore=sea<0.?0.:1.-smoothstep(0.,.24,raw-sea);
   float suit=clamp(.52*smoothstep(.18,.8,m.g)+.34*shore+.2*(1.-abs(d.y)),0.,1.);
   float edge=1.02-uLife*1.02;
   veg=smoothstep(edge-.05,edge+.09,suit)*(1.-smoothstep(.72,.86,raw))*smoothstep(0.,.06,uLife);
+  // Deserts stay deserts.
+  veg*=mix(1.,smoothstep(-.25,.30,m.g),uLike.x);
   vec3 forest=mix(vec3(.035,.115,.045),vec3(.17,.30,.085),smoothstep(.3,.72,m.g+grain*.07));
   vec3 petals=mix(vec3(.46,.12,.24),vec3(.95,.52,.60),smoothstep(.3,.78,m.g+grain*.1));
   float patchy=smoothstep(.34,.62,m.g*.55+suit*.45+snoise(d*7.+uSeed)*.12);
@@ -83,6 +87,15 @@ float moonShadow(vec3 at,vec3 L){
     light*=1.-.94*smoothstep(1.+soft,1.-soft,off);
   }
   return light;
+}
+`;
+
+/** Water in a colour of somebody's own choosing: pale in the shallows and dark where it is deep, as any water is. */
+export const DYE = /* glsl */ `
+uniform vec4 uDye;
+vec3 dyed(vec3 water,float depth){
+  vec3 own=mix(uDye.rgb*.80+.035,uDye.rgb*.40,smoothstep(0.,.10,depth));
+  return mix(water,mix(own,uDye.rgb*.14,smoothstep(.08,.34,depth)),uDye.w);
 }
 `;
 
@@ -149,7 +162,9 @@ uniform vec4 uTool;
 uniform float uClear;
 /** Where something has come down out of the sky, and how hot the ground still is there. */
 uniform vec4 uEmber;
-${FLATTEN}${TERRAIN}${NOISE}${NIGHT}${PLANTS}${REEF}
+/** What the palest ground of a real world is made of, and what the darkest is stained with. */
+uniform vec3 uPale,uStain;
+${DYE}${FLATTEN}${TERRAIN}${NOISE}${NIGHT}${PLANTS}${REEF}
 float craterAmt;float sea;
 float heightAt(vec3 d,float lod){
   vec4 m=textureCube(uMap,d);vec4 hand=HAND(d,lod);
@@ -204,18 +219,24 @@ void main(){
   vec3 high=mix(uColor,vec3(.93,.87,.79),.42);
   float rel=clamp(raw,0.,1.);
   vec3 land=mix(deep,uColor,smoothstep(.28,.52,rel));
-  land=mix(land,high,smoothstep(.54,.82,rel));
-  land=mix(land,land*vec3(1.22,.92,.72),smoothstep(.45,.8,m.g)*.75);
+  land=mix(land,high,smoothstep(.54,.82,rel)*(1.-.55*uLike.x));
+  land=mix(land,land*vec3(1.22,.92,.72),smoothstep(.45,.8,m.g)*.75*mix(1.,uLike.y,uLike.x));
   land*=mix(.72,1.18,smoothstep(.2,.8,m.g))*(1.+.13*grain);
   land*=1.+m.b*craterAmt*1.8*(1.-hand.g);
   land*=1.+min(hand.a,0.)*.34;
 
   // ---- what each kind of land is made of
   float layer=.5+.5*sin(raw*105.+m.g*6.);
-  land=mix(land,land*mix(vec3(.58,.46,.42),vec3(1.34,1.10,.92),layer),uStrata*smoothstep(.60,.52,raw)*.85);
+  land=mix(land,land*mix(vec3(.58,.46,.42),vec3(1.34,1.10,.92),layer),uStrata*smoothstep(.60,.52,raw)*.85*(1.-.75*uLike.x));
   vec3 sand=mix(uColor*vec3(.62,.55,.52),mix(uColor,vec3(1.,.88,.68),.38),smoothstep(.36,.66,rel));
   land=mix(land,sand*(1.+.05*grain),uSand*.85);
   land=mix(land,land*vec3(.40,.35,.37),max(uVents*smoothstep(.46,.72,raw)*(1.-hand.g),smoothstep(0.,.22,hand.b))*.75);
+
+  // ---- the palest and the darkest places of a real world
+  if(uLike.x>.5){
+    land*=mix(vec3(1.),uStain,smoothstep(.10,-.75,m.g)*(1.-hand.g));
+    land=mix(land,uPale*(.80+.30*m.r+.05*grain),smoothstep(.95,1.75,m.g)*.92);
+  }
 
   // ---- dwarf planets: rusty highlands around the pale heart
   land=mix(land,land*vec3(.50,.32,.27),smoothstep(.42,.66,m.g)*uDwarf*.9);
@@ -241,6 +262,7 @@ void main(){
   water=mix(water,vec3(.004,.035,.105),smoothstep(.08,.34,depth));
   water=mix(water,vec3(.05,.24,.20),uLife*.35*smoothstep(.09,0.,depth));
   water=mix(water,mix(vec3(.020,.16,.42),vec3(.003,.018,.12),smoothstep(0.,.20,depth)),uLantern*.8);
+  water=dyed(water,depth);
   // Around a reef it is so clear that the bottom shows: pale over sand, and bright wherever coral has grown.
   vec3 fluor=vec3(0.);
   if(uReef>.01){
@@ -252,6 +274,7 @@ void main(){
       lagoon=mix(lagoon,vec3(.018,.42,.56),smoothstep(.036,REEF_EDGE,to));
       lagoon=mix(lagoon,vec3(.007,.125,.36),smoothstep(REEF_EDGE,REEF_EDGE+.018,to));
       lagoon=mix(lagoon,vec3(.003,.040,.16),smoothstep(REEF_EDGE+.015,.28,depth));
+      lagoon=dyed(lagoon,max(to,0.)*1.6);
       float alive=garden(d,m.g,depth);
       if(alive>.004){
         vec2 one=heads(d*38.);
@@ -285,7 +308,7 @@ void main(){
     float swash=.5+.5*sin(uTime*.55+snoise(d*9.)*3.);
     land*=1.-.34*close*smoothstep(.0045+.004*swash,.001,raw-sea)*beach;
     float net=pow(1.-abs(snoise(d*210.+vec3(uTime*.16,0.,uTime*.11))),5.)*smoothstep(.0016,.0005,px);
-    water+=vec3(.10,.26,.24)*net*close*smoothstep(.075,.008,depth);
+    water+=mix(vec3(.10,.26,.24),uDye.rgb*.4+.06,uDye.w)*net*close*smoothstep(.075,.008,depth);
     float lace=snoise(d*330.+vec3(0.,uTime*.10,0.))*.5+fine*.6;
     float foam=smoothstep(.010,.0,abs(depth-.001-.007*swash)-.0022*lace)*.8+.5*smoothstep(.0045,.0008,depth);
     water=mix(water,vec3(.86,.94,.95),clamp(foam*smoothstep(-.5,.45,lace),0.,1.)*close*.85*(1.-hot));
@@ -376,7 +399,7 @@ void main(){
     float clear=1.-.86*cloud;
     float open_=isSea*(1.-ice);
     // Starlight, enough to tell land from water.
-    lit+=(mix(land,vec3(.02,.06,.11),open_)*vec3(.012,.019,.031)+vec3(.0008,.0017,.0036)*(1.+open_))*night*uLife*clear*(1.+4.*close);
+    lit+=(mix(land,mix(vec3(.02,.06,.11),uDye.rgb*.14,uDye.w),open_)*vec3(.012,.019,.031)+vec3(.0008,.0017,.0036)*(1.+open_))*night*uLife*clear*(1.+4.*close);
     // Waves glimmer where they break.
     lit+=mix(vec3(.02,.30,.34),vec3(.34,.16,.34),uBloom)*open_*smoothstep(.030,.0,depth)*night*uLife*mix(.045,.16,uLantern)*clear;
     // Some corals shine by themselves once it is dark.

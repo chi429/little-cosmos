@@ -6,11 +6,13 @@ import {
   BEAM_FRAGMENT, BEAM_VERTEX, CORONA_FRAGMENT, CORONA_VERTEX, STAR_FRAGMENT, STAR_VERTEX,
 } from '../../shaders/space';
 import { ageing } from '../../simulation/ageing';
+import { dustiness, grips } from '../../simulation/pull';
 import { runtime, type SunBody } from '../../simulation/runtime';
 import { stroll } from '../../simulation/stroll';
 import { STAR_ID, standAt, trueStarRadius } from '../../simulation/sizes';
 import { lightShares, ownWarmth, starWarmth, sunsOf, type StarType } from '../../simulation/stars';
 import { useIsLowQuality } from '../../store/settingsStore';
+import { useUi } from '../../store/uiStore';
 import { useUniverse } from '../../store/universeStore';
 import { clamp, damp, lerp, smoothstep } from '../../utils/math';
 import { pixelAt } from '../lens';
@@ -81,6 +83,8 @@ function OneStar({ sun }: { sun: SunBody }) {
   const fierce = useRef(0);
   const grounded = useRef(0);
   const softer = useRef(1);
+  /** How much of its glow is held back: by dust in the way, or for somebody right beside it watching a world come apart. */
+  const veiled = useRef(0);
   /** What it was before it left, as it takes a moment to go. */
   const kind = useRef<StarType>('yellow');
   /** Tapped, if it is there at all and this wasn't a drag. */
@@ -92,7 +96,7 @@ function OneStar({ sun }: { sun: SunBody }) {
   };
 
   useFrame(({ camera, size }, dt) => {
-    const { star, starIndex } = useUniverse.getState();
+    const { star, starIndex, dust, selectedId } = useUniverse.getState();
     const index = runtime.suns.indexOf(sun);
     const suns = sunsOf(star);
     const me = suns[index];
@@ -129,7 +133,9 @@ function OneStar({ sun }: { sun: SunBody }) {
     // Without bloom, the corona carries the glow alone.
     // It steps back for the cloud, or the two together would be blinding.
     softer.current = damp(softer.current, SOFTER[suns.length - 1]!, 3, dt);
-    u.uStrength.value = softer.current * (low ? 1.25 : 0.85) * (1 - ageing.glowing * (low ? 0.5 : 0.15)) * lerp(1, 0.7, runtime.real) * lerp(1, low ? 0.4 : 0.5, grounded.current) * (1 + fierce.current * (fierce.current > 0 ? 0.2 : 0.25));
+    const held = selectedId && useUi.getState().view === 'planet' ? Math.min(1, grips.of(selectedId) * 2) : 0;
+    veiled.current = damp(veiled.current, 1 - (1 - 0.7 * held) * (1 - 0.45 * Math.min(1, dustiness(dust))), 2, dt);
+    u.uStrength.value = (1 - veiled.current) * softer.current * (low ? 1.25 : 0.85) * (1 - ageing.glowing * (low ? 0.5 : 0.15)) * lerp(1, 0.7, runtime.real) * lerp(1, low ? 0.4 : 0.5, grounded.current) * (1 + fierce.current * (fierce.current > 0 ? 0.2 : 0.25));
     body.current?.scale.setScalar(r);
     if (beams.current) {
       beams.current.visible = u.uBeam.value > 0.01;

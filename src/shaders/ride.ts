@@ -17,7 +17,7 @@ export const RIDE_FRAGMENT = /* glsl */ `
 precision highp float;precision highp sampler3D;
 varying vec2 vUv;
 uniform sampler3D uBillows;uniform float uTime,uSeed,uAt,uEnd,uDay,uFurnace,uMethane,uLamp,uSteps,uFine;
-uniform vec3 uColor,uSun;
+uniform vec3 uColor,uSun;uniform vec4 uDye;
 /** The layers above, here and below: what they are, whether they are fluid, how hot they look where they begin and end; and where each begins. */
 uniform float uKind[3],uWet[3],uWarm[6],uEdge[4];
 uniform mat4 uUnproject;uniform mat3 uTurn;
@@ -103,7 +103,7 @@ vec4 brew(int k,vec3 p,vec3 w,float t,float warm){
   if(k==SEA_||k==DARK_SEA_){
     float fall=k==SEA_?exp(-below*.17)*uDay:0.;
     float ray=k==SEA_?pow(cloud_(vec3(p.x+p.y*.35,p.z,uTime*.12)*vec3(.11,.11,.05),1.4).g,3.)*2.4:0.;
-    vec3 col=vec3(.03,.30,.40)*fall*(.45+ray)+vec3(.010,.055,.085)*(.55+.9*b.r)*(.35+.65*exp(-t*.10));
+    vec3 col=mix(vec3(.03,.30,.40),uDye.rgb*.62,uDye.w)*fall*(.45+ray)+mix(vec3(.010,.055,.085),uDye.rgb*.12,uDye.w)*(.55+.9*b.r)*(.35+.65*exp(-t*.10));
     return vec4(col+vec3(.10,.13,.12)*uLamp*exp(-t*.55)*(.5+b.g),.16);
   }
   if(k==IRON_){

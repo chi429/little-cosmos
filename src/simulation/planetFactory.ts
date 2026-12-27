@@ -1,6 +1,6 @@
 import type { LandKind, Landscape, MoonLook, Planet, PlanetType } from '../types/planet';
-import { alongLog, clamp, logScale, seeded, uid, type Scale } from '../utils/math';
-import { auToScene, orbitOrientation, pointOnOrbit, solveKepler } from './orbitalPhysics';
+import { FOREVER, alongLog, clamp, endless, logScale, seeded, uid, type Scale } from '../utils/math';
+import { HOME, NEAREST, auToScene, orbitOrientation, pointOnOrbit, solveKepler } from './orbitalPhysics';
 
 export const MAX_PLANETS = 30;
 /** Missions may bring a few more than a player can add, so nobody has to delete a world to play one. */
@@ -9,8 +9,8 @@ export const MAX_MOONS = 10;
 
 export const LIMITS = {
   radius: [0.18, 3.6],
-  /** Out to where a star like ours can only just hold on to anything. */
-  distance: [0.4, 100_000],
+  /** From as close in as any real world has been found, to no end at all. */
+  distance: [NEAREST, FOREVER],
   eccentricity: [0, 0.6],
   orbitSpeed: [0.25, 3],
   rotationSpeed: [0, 1.2],
@@ -23,8 +23,16 @@ export const LIMITS = {
   moonSize: [0.03, 0.3],
 } as const satisfies Record<string, readonly [number, number]>;
 
-/** The inner worlds, where a small move matters most, get over half of a distance slider. */
-export const DISTANCE_SCALE = logScale([[LIMITS.distance[0], 0], [5, 0.535], [250, 0.82], [LIMITS.distance[1], 1]], 470);
+/** Where a star like ours can only just hold on to anything, in AU. Worlds can be sent past it all the same. */
+export const EDGE = 100_000;
+const DISTANCE_KNOTS = [[NEAREST, 0], [HOME, 0.145], [5, 0.602], [250, 0.846], [EDGE, 1]] as const;
+/** The inner worlds, where a small move matters most, get nearly half of a distance slider. */
+export const DISTANCE_SCALE = logScale(DISTANCE_KNOTS, 550);
+/** The same, growing longer for worlds at the end of it. */
+export const distanceScale = endless(DISTANCE_KNOTS, 550, FOREVER);
+/** Belts keep clear of the star, where nothing is left of a rock but dust. */
+export const BELT_DISTANCE = [HOME, FOREVER] as const;
+export const beltScale = endless([[HOME, 0], [5, 0.535], [250, 0.82], [EDGE, 1]], 470, FOREVER);
 
 /** The part of it that A Stable Solar System takes place in, with room for a finger to be exact. */
 export const NEAR_SCALE = logScale([[0.5, 0], [3.2, 1]], 150);
@@ -353,9 +361,13 @@ export function suggestName(existing: readonly Planet[]): string {
   return free[Math.floor(Math.random() * free.length)] ?? `World ${existing.length + 1}`;
 }
 
+/** The closest in that a world settles by itself: well clear of the star's pull, and further in only for a star that is barely warm. */
+export const nearestHome = (warmth: number) => Math.min(HOME, (HOME * warmth) / 0.35);
 /** Moves a distance chosen for a yellow star to where another star gives the same warmth. */
-const underStar = (au: number, warmth: number) =>
-  Math.round(clamp(au * warmth, ...LIMITS.distance) * 100) / 100;
+const underStar = (au: number, warmth: number) => {
+  const there = clamp(au * warmth, nearestHome(warmth), LIMITS.distance[1]);
+  return Number(there.toFixed(there < 0.4 ? 3 : 2));
+};
 
 /** Pick an orbit near the type's usual home that isn't already crowded. */
 export function findOpenDistance(type: PlanetType, existing: readonly Planet[], warmth = 1): number {
@@ -366,7 +378,7 @@ export function findOpenDistance(type: PlanetType, existing: readonly Planet[], 
   const gap = (d: number) => Math.min(9, ...existing.map((p) => apart(p.distance / warmth, d)));
   let best = home;
   let bestScore = -Infinity;
-  const nearest = LIMITS.distance[0] / warmth;
+  const nearest = nearestHome(warmth) / warmth;
   const furthest = LIMITS.distance[1] / warmth;
   const range = TYPE_RANGE[type] ?? [nearest, home * 4];
   // The dimmest stars leave little room close in and the hottest little far out; always keep a sliver to choose from.

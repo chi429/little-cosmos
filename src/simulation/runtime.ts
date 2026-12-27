@@ -118,7 +118,9 @@ export class SimulationRuntime {
         };
         this.bodies.set(p.id, b);
       }
-      b.usual = ease(b.usual, orbitSize(p, star), carrier.pace(p.id));
+      const orbit = orbitSize(p, star);
+      // Called back from far out among the stars, it hurries until it is nearly home, or that would be a long wait.
+      b.usual = b.usual > orbit * 8 ? Math.max(orbit, damp(b.usual, orbit, carrier.pace(p.id), realDt) * Math.exp(-Math.min(realDt, 0.05) * 6)) : ease(b.usual, orbit, carrier.pace(p.id));
       // No quicker than the star, or a star that shrinks would swallow a world on its way in.
       b.wide = ease(b.wide, orbitSize(p, star, true), 3);
       b.semiMajor = lerp(b.usual, b.wide, this.real);

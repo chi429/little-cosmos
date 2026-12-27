@@ -51,8 +51,53 @@ export function logScale(knots: readonly (readonly [number, number])[], steps: n
     },
   };
 }
-/** A distance without needless decimals: 1.22, 30.5, 250, 41,300. */
-export const formatAu = (au: number) => (au < 1000 ? au.toFixed(au < 10 ? 2 : au < 100 ? 1 : 0) : Number(au.toPrecision(3)).toLocaleString('en'));
+/** A googol: a one with a hundred zeros after it. Nothing real is anywhere near as large, so it stands for "no end". */
+export const FOREVER = 1e100;
+/**
+ * A slider with no far end. Let go at the end of its track and the track has grown a thousandfold, with the thumb partway
+ * along it again. `knots` are for how it is to begin with. Never ask for another scale while a finger is on it.
+ */
+export function endless(knots: readonly (readonly [number, number])[], steps: number, last: number): (v: number) => Scale {
+  const edge = knots.at(-1)![0];
+  const grown = [logScale(knots, steps)];
+  /** Where the track ends once it has grown this many times. */
+  const end = (n: number) => Math.min(Number((edge * 1000 ** n).toPrecision(3)), last);
+  const grow = (n: number) => logScale([
+    ...knots.map(([v, at]) => [v, at * (n > 1 ? 0.4 : 0.6)] as const),
+    ...(n > 1 ? [[end(n - 1), 0.6] as const] : []),
+    [end(n), 1],
+  ], steps);
+  return (v) => {
+    let n = 0;
+    while (v >= end(n) && end(n) < last) n++;
+    return (grown[n] ??= grow(n));
+  };
+}
+const LARGE = ['million', 'billion', 'trillion', 'quadrillion', 'quintillion', 'sextillion'] as const;
+const RAISED = '⁰¹²³⁴⁵⁶⁷⁸⁹';
+/** A number of any size, short enough to read: "4,200", "3.6 billion", and past the names most people know, "10³¹". */
+export function bigNumber(n: number, digits = 3): string {
+  const v = Number(n.toPrecision(digits));
+  if (v < 1e6) return v.toLocaleString('en');
+  const k = Math.floor(Math.log10(v * 1.0000001) / 3) - 2;
+  if (k < LARGE.length) return `${Number((v / 10 ** (6 + k * 3)).toPrecision(digits))} ${LARGE[k]}`;
+  return `10${[...String(Math.round(Math.log10(v)))].map((d) => RAISED[Number(d)]).join('')}`;
+}
+/** A distance without needless decimals: 0.025, 1.22, 30.5, 250, 41,300. */
+export const formatAu = (au: number) =>
+  (au < 1000 ? au.toFixed(au < 0.0995 ? 3 : au < 10 ? 2 : au < 100 ? 1 : 0) : Number(au.toPrecision(3)).toLocaleString('en'));
+/** How many AU light covers in a year. */
+export const AU_PER_LIGHT_YEAR = 63_241;
+/** Further out than this, light-years are easier to follow than AU. */
+const MANY_AU = 150_000;
+const inLightYears = (au: number) => bigNumber(au / AU_PER_LIGHT_YEAR);
+/** A distance with its unit, whichever suits it: "1.22 AU", "15.8 light-years", "∞". */
+export const formatDistance = (au: number) =>
+  au >= FOREVER ? '∞' : au < MANY_AU ? `${formatAu(au)} AU` : `${inLightYears(au)} light-years`;
+/** From one distance to another, naming the unit once if they share it. */
+export const formatSpan = (from: number, to: number) =>
+  to < MANY_AU ? `${formatAu(from)} to ${formatAu(to)} AU`
+    : from >= MANY_AU && to < FOREVER ? `${inLightYears(from)} to ${inLightYears(to)} light-years` : `${formatDistance(from)} to ${formatDistance(to)}`;
 /** Deterministic 0–1 value from a seed and a channel. */
 export const seeded = (seed: number, channel: number) => {
   const x = Math.sin(seed * 127.1 + channel * 311.7) * 43758.5453;

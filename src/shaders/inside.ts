@@ -108,16 +108,18 @@ Stuff ice(vec3 q,float down,float px,inout vec3 n){
   // Some of the light goes in and comes out again as blue.
   return Stuff(c*.62,c*c*vec3(.10,.20,.30)*(.4+.6*exp(-down*2.)),.45);
 }
+uniform vec4 uDye;
 /** Water, blue where daylight reaches and black below. */
 Stuff water(vec3 q,vec3 up,float r,float down,float day,bool lid){
   float slow=uTime*.05;
   float swell=snoise(q*vec3(9.,22.,9.)+vec3(slow,-slow,slow*.6))*.6+snoise(q*vec3(23.,50.,23.)-slow*1.7)*.4;
   float fall=lid?0.:exp(-down*5.5);
-  vec3 c=mix(vec3(.004,.018,.040),vec3(.020,.21,.30),fall)*(1.+.22*swell);
+  vec3 deep=mix(vec3(.004,.018,.040),uDye.rgb*.055,uDye.w),bright=mix(vec3(.020,.21,.30),uDye.rgb*.46,uDye.w);
+  vec3 c=mix(deep,bright,fall)*(1.+.22*swell);
   float shafts=lid?0.:pow(max(snoise(normalize(up)*24.+slow),0.),2.)*exp(-down*3.2);
-  vec3 own=(vec3(.02,.20,.27)*fall+vec3(.08,.30,.34)*shafts*.6)*day;
+  vec3 own=(mix(vec3(.02,.20,.27),uDye.rgb*.42,uDye.w)*fall+mix(vec3(.08,.30,.34),uDye.rgb*.6+.04,uDye.w)*shafts*.6)*day;
   // It is never quite black: whoever looks in has brought a lamp.
-  own+=vec3(.004,.020,.036)*(1.+.5*swell);
+  own+=mix(vec3(.004,.020,.036),uDye.rgb*.05,uDye.w)*(1.+.5*swell);
   return Stuff(c,own,.9);
 }
 /** Hot rock. It is solid, and all the same it creeps: hotter columns of it rise, and cold slabs of the crust sink. */

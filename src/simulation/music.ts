@@ -6,7 +6,7 @@
  */
 import type { Planet, PlanetType, Voice } from '../types/planet';
 import { clamp, seeded } from '../utils/math';
-import { orbitalPeriod } from './orbitalPhysics';
+import { HOME, orbitalPeriod } from './orbitalPhysics';
 import type { Body } from './runtime';
 
 const TAU = Math.PI * 2;
@@ -24,7 +24,7 @@ export const noteName = (step: number) => ['C', 'D', 'E', 'G', 'A'][((step % 5) 
 export const hertz = (step: number) => LOW_C * 2 ** (Math.floor(step / SCALE.length) + SCALE[((step % SCALE.length) + SCALE.length) % SCALE.length]! / 12);
 const TOP_STEP = 20;
 const LOWEST_TUNE = 4;
-const QUICKEST = orbitalPeriod(0.4);
+const QUICKEST = orbitalPeriod(HOME);
 
 type Lapper = Pick<Planet, 'distance' | 'orbitSpeed'>;
 export const noteEvery = (p: Lapper) => orbitalPeriod(p.distance, p.orbitSpeed) / NOTES_PER_LAP;

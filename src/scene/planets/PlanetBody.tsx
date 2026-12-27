@@ -7,6 +7,7 @@ import { facesOf, gemGround, ringing } from '../../simulation/crystal';
 import { cloudTops, grounds, type Ground } from '../../simulation/ground';
 import { landSeed, ringOuter } from '../../simulation/planetFactory';
 import { MAX_BANDS } from '../../simulation/rings';
+import { grips } from '../../simulation/pull';
 import { runtime } from '../../simulation/runtime';
 import { sculpting } from '../../simulation/sculpt';
 import { wrecks } from '../../simulation/wreck';
@@ -19,8 +20,10 @@ import { Atmosphere } from '../atmosphere/Atmosphere';
 import { bakeCubemap } from '../bakeCubemap';
 import { drawnRatio, lens, pixelAt } from '../lens';
 import { PORTRAIT_LAYER, ballFor, quad, sphereFine, sphereHigh, sphereLow } from '../shared';
+import { stretchOf } from '../effects/StarDust';
 import { Axis } from './Axis';
 import { subjects } from './portraits';
+import { lieOf } from './seaLevel';
 import { createGround } from './survey';
 import {
   castShadows, createGlintMaterial, createInsideMaterial, createRingMaterial, createSurfaceMaterial, createSurfaceUniforms, easeAppearance, easeInside, familyOf, giants, shiftBands, showFalling, showWreck, surfaces,
@@ -48,6 +51,9 @@ export const PlanetBody = memo(function PlanetBody({ planet, order }: { planet: 
   const low = useIsLowQuality();
   const position = useRef<THREE.Group>(null);
   const tilt = useRef<THREE.Group>(null);
+  /** Turns it to face the star, draws it out that way, and turns it back. */
+  const facingStar = useRef<THREE.Group>(null);
+  const drawnOut = useRef<THREE.Group>(null);
   const spin = useRef<THREE.Mesh>(null);
   const ring = useRef<THREE.Mesh>(null);
   const hit = useRef<THREE.Mesh>(null);
@@ -85,19 +91,19 @@ export const PlanetBody = memo(function PlanetBody({ planet, order }: { planet: 
 
   const crowded = useUniverse((s) => s.planets.length > CROWD && s.selectedId !== id);
   const fineness = low || crowded ? 256 : 512;
-  const { kind, detail } = planet.land;
+  const { kind, detail, like } = planet.land;
   const terrain = landSeed(planet);
   const baked = useRef<THREE.WebGLCubeRenderTarget | null>(null);
   const ground = useRef<Ground | null>(null);
-  const shown = useRef(kind);
+  const shown = useRef(lieOf(planet.land));
   const made = useRef('');
   useEffect(() => {
     if (family === 'crystal') return; // its light needs no map
-    const map = [family, seed, terrain, kind, detail].join();
+    const map = [family, seed, terrain, kind, detail, like].join();
     const same = made.current === map; // only sharper or softer
     const bake = () => {
       const next = family === 'gas' ? bakeCubemap(gl, 'gas', seed, fineness)
-        : bakeCubemap(gl, 'solid', terrain, fineness, { kind, detail });
+        : bakeCubemap(gl, 'solid', terrain, fineness, { kind, detail, like });
       uniforms.uMap.value = next.texture;
       baked.current?.dispose();
       baked.current = next;
@@ -105,7 +111,7 @@ export const PlanetBody = memo(function PlanetBody({ planet, order }: { planet: 
         ground.current = null;
         firstLights.places.delete(id); // the coast has moved
       }
-      shown.current = kind;
+      shown.current = like ?? kind;
       made.current = map;
     };
     if (!uniforms.uMap.value || !baked.current) return bake();
@@ -115,7 +121,7 @@ export const PlanetBody = memo(function PlanetBody({ planet, order }: { planet: 
       if (!same) uniforms.uHeight.value *= 0.3;
     }, 60);
     return () => clearTimeout(t);
-  }, [gl, family, seed, terrain, kind, detail, fineness, uniforms]);
+  }, [gl, id, family, seed, terrain, kind, detail, like, fineness, uniforms]);
   useEffect(() => () => {
     baked.current?.dispose();
     baked.current = null;
@@ -201,6 +207,14 @@ export const PlanetBody = memo(function PlanetBody({ planet, order }: { planet: 
     tilt.current.scale.setScalar(r);
     tilt.current.rotation.set(b.lean, 0, b.roll);
     spin.current.rotation.y = b.spin;
+    if (facingStar.current && drawnOut.current) {
+      const grip = grips.of(id) * (1 - runtime.gathered);
+      const { long, across: thin } = stretchOf(grip);
+      const heading = grip ? -Math.atan2(b.z, b.x) : 0;
+      facingStar.current.rotation.y = heading;
+      facingStar.current.scale.set(long, thin, thin);
+      drawnOut.current.rotation.y = -heading;
+    }
 
     const wreck = wrecks.of(id);
     const { ringBands } = latest.current;
@@ -255,14 +269,14 @@ export const PlanetBody = memo(function PlanetBody({ planet, order }: { planet: 
 
   return (
     <group ref={position}>
-      <group ref={tilt}>
+      <group ref={facingStar}><group ref={drawnOut}><group ref={tilt}>
         <mesh ref={(m) => { spin.current = m; toPortraitLayer(m); }} geometry={gem ?? (low ? sphereLow : sphereHigh)} material={material}>
           <mesh ref={inner} geometry={sphereLow} material={insideMaterial} visible={false} raycast={() => null} />
         </mesh>
         <mesh ref={(m) => { ring.current = m; toPortraitLayer(m); }} geometry={ringGeometry} material={ringMaterial} rotation-x={-Math.PI / 2} />
         <Atmosphere planet={planet} surface={uniforms} />
         <Axis planetId={id} />
-      </group>
+      </group></group></group>
       <mesh ref={glint} geometry={quad} material={glintMaterial} visible={false} frustumCulled={false} raycast={() => null} />
       <mesh
         ref={hit}

@@ -4,10 +4,10 @@ import {
   environmentState, habitabilityScore, habitableZone, isTemperate, surfaceTemperature,
 } from '../../src/simulation/habitability';
 import {
-  advancePhase, auToScene, closestOnOrbit, sceneToAu, orbitOrientation, orbitalPeriod, pointOnOrbit, solveKepler,
+  advancePhase, auToScene, closestOnOrbit, distanceForPeriod, sceneToAu, orbitOrientation, orbitalPeriod, pointOnOrbit, solveKepler,
 } from '../../src/simulation/orbitalPhysics';
 import {
-  DISTANCE_SCALE, NEAR_SCALE, LAND_INFO, LIMITS, MAX_MOONS, MOON_SCALE, SIZE_SCALE, axialTilt, missionScale, compareSize, familiarSizes, radiusKm, sceneRadius, convertPlanet, createNova, createPlanet, findOpenDistance, findOpenPhase,
+  DISTANCE_SCALE, EDGE, NEAR_SCALE, LAND_INFO, LIMITS, MAX_MOONS, MOON_SCALE, SIZE_SCALE, axialTilt, missionScale, compareSize, distanceScale, familiarSizes, radiusKm, sceneRadius, convertPlanet, createNova, createPlanet, findOpenDistance, findOpenPhase,
   initialPlanets, moonLook, moonPosition, restyleMoon, tiltDegrees,
 } from '../../src/simulation/planetFactory';
 import { MAX_BELTS, beltEdges, clearing, createBelt } from '../../src/simulation/belts';
@@ -16,9 +16,9 @@ import { SimulationRuntime } from '../../src/simulation/runtime';
 import { canAddWater, canSeedLife, seedLife, stepEnvironment, addWater } from '../../src/simulation/terraforming';
 import type { AsteroidBelt, LandKind, Planet } from '../../src/types/planet';
 import {
-  DEFAULT_STAR, STAR_INFO, WARMTH_LIMITS, WARMTH_SCALE, brightnessFor, createStar, heatStar, orbitRoom, orbitSize, resizeStar, restStar, starRadius, starWarmth, type Star, type StarType,
+  DEFAULT_STAR, STAR_INFO, WARMTH_LIMITS, WARMTH_SCALE, brightnessFor, createStar, heatStar, orbitRoom, orbitSize, resizeStar, restStar, starRadius, starWarmth, warmthScale, type Star, type StarType,
 } from '../../src/simulation/stars';
-import { formatAu } from '../../src/utils/math';
+import { FOREVER, formatAu, formatDistance, formatSpan } from '../../src/utils/math';
 import { seaLevel } from '../../src/scene/planets/seaLevel';
 
 const run = (p: Planet, seconds: number) => {
@@ -235,12 +235,13 @@ describe('tilt', () => {
 describe('a wider system', () => {
   it('is drawn to scale, all the way out', () => {
     // Twice as far away is drawn twice as far away.
-    for (let d = 2; d <= LIMITS.distance[1] / 2; d *= 1.7) expect(auToScene(d * 2) / auToScene(d) / 2).toBeCloseTo(1, 1.7);
+    for (let d = 2; d <= 1e8; d *= 1.7) expect(auToScene(d * 2) / auToScene(d) / 2).toBeCloseTo(1, 1.7);
     // Our own planets, compared with Earth. Mercury and Venus are nudged out to clear the star.
     for (const [au, off] of [[0.72, 0.09], [1.52, 0.05], [5.2, 0.06], [9.58, 0.06], [30.1, 0.06]] as const)
       expect(Math.abs(auToScene(au) / auToScene(1) / au - 1)).toBeLessThan(off);
+    // Nearer in, and out where numbers run out of room, it only keeps everything in order.
     let last = 0;
-    for (let d = 0.4; d <= LIMITS.distance[1]; d *= 1.01) {
+    for (let d = LIMITS.distance[0]; d <= LIMITS.distance[1]; d *= 1.01) {
       expect(auToScene(d)).toBeGreaterThan(last);
       last = auToScene(d);
     }
@@ -285,7 +286,7 @@ describe('a wider system', () => {
   });
   it('can tell how far out any place in the scene is', () => {
     for (const room of [0, 12])
-      for (let d = 0.4; d <= LIMITS.distance[1]; d *= 1.3) expect(sceneToAu(auToScene(d, room), room) / d).toBeCloseTo(1, 6);
+      for (let d = LIMITS.distance[0]; d <= LIMITS.distance[1]; d *= 1.3) expect(sceneToAu(auToScene(d, room), room) / d).toBeCloseTo(1, 5);
     expect(sceneToAu(0)).toBe(0); // inside the star
   });
   it('puts the furthest distances into words', () => {
@@ -295,7 +296,14 @@ describe('a wider system', () => {
     ]);
     expect(distanceNote(250)).toBe('Further than any spacecraft has been. Starlight takes 35 hours to get here.');
     expect(distanceNote(5000)).toBe('Out where comets sleep. Starlight takes 29 days to get here.');
-    expect(distanceNote(LIMITS.distance[1])).toMatch(/^The edge of the star’s pull\..* 1\.6 years to get here\.$/);
+    expect(distanceNote(EDGE)).toBe('The edge of the star’s pull. Starlight takes 1.6 years to get here.');
+    expect(distanceNote(268_000)).toBe('About as far as the next star. Starlight takes 4.2 years to get here.');
+    expect(distanceNote(1.58e11)).toBe('As far as the next great galaxy, Andromeda. Starlight takes 2.5 million years to get here.');
+    expect(distanceNote(1e30)).toMatch(/^Further than anybody could ever see\./);
+    expect(distanceNote(FOREVER)).toMatch(/^No end to it\./);
+    expect([0.1, 0.03, 0.01].map(distanceNote)).toEqual([
+      'Closer in than Mercury. A year here would last 12 days.', 'Far closer in than Mercury. A year here would last 2 days.', 'Far closer in than Mercury. A year here would last 9 hours.',
+    ]);
     expect([20_000, 63_241].map(lightTime)).toEqual(['4 months', 'a year']);
   });
   it('gives missions far from a hot star a slider with room for a finger', () => {
@@ -308,7 +316,7 @@ describe('a wider system', () => {
     }
   });
   it('gives every slider step its own value, from end to end', () => {
-    for (const [scale, range] of [[DISTANCE_SCALE, LIMITS.distance], [SIZE_SCALE, LIMITS.radius], [MOON_SCALE, LIMITS.moonSize], [NEAR_SCALE, [0.5, 3.2]]] as const) {
+    for (const [scale, range] of [[DISTANCE_SCALE, [LIMITS.distance[0], EDGE]], [SIZE_SCALE, LIMITS.radius], [MOON_SCALE, LIMITS.moonSize], [NEAR_SCALE, [0.5, 3.2]]] as const) {
       expect(scale.fromStep(0)).toBe(range[0]);
       expect(scale.fromStep(scale.steps)).toBe(range[1]);
       for (let i = 1; i <= scale.steps; i++) expect(scale.fromStep(i)).toBeGreaterThan(scale.fromStep(i - 1));
@@ -316,8 +324,47 @@ describe('a wider system', () => {
     for (const scale of [DISTANCE_SCALE, NEAR_SCALE])
       for (let i = 0; i <= scale.steps; i++) expect(scale.toStep(scale.fromStep(i))).toBe(i);
   });
+  it('has a slider with no far end', () => {
+    // Let go at the end of it, and there is always more, until there is no end at all.
+    let d = 1;
+    let times = 0;
+    while (d < FOREVER) {
+      const scale = distanceScale(d);
+      const next = scale.fromStep(scale.steps);
+      expect(next).toBeGreaterThan(d);
+      for (let i = 1; i <= scale.steps; i++) {
+        expect(scale.fromStep(i)).toBeGreaterThan(scale.fromStep(i - 1));
+        expect(scale.toStep(scale.fromStep(i))).toBe(i);
+      }
+      d = next;
+      times++;
+    }
+    expect(times).toBeGreaterThan(10);
+    expect(distanceScale(FOREVER).toStep(FOREVER)).toBe(distanceScale(FOREVER).steps);
+    // Brought back home, it is as it was to begin with.
+    expect(distanceScale(30).fromStep(550)).toBe(EDGE);
+    expect(distanceScale(30)).toBe(distanceScale(0.4));
+  });
+  it('keeps every number sound, however far out a world is', () => {
+    for (const distance of [LIMITS.distance[0], 1e5, 1e12, 1e50, FOREVER]) {
+      const p = createPlanet('ocean', { distance });
+      for (const v of [auToScene(distance), orbitalPeriod(distance), surfaceTemperature(p), surfaceTemperature(p, WARMTH_LIMITS[1]), innerReach([p], DEFAULT_STAR, false)])
+        expect(Number.isFinite(v)).toBe(true);
+      expect(surfaceTemperature(p)).toBeGreaterThan(-273.15);
+      expect(distanceForPeriod(orbitalPeriod(distance)) / distance).toBeCloseTo(1, 6);
+    }
+    // Fine enough to place a world with, even at the end of everything.
+    const end = auToScene(FOREVER);
+    expect(end + 0.001 - end).toBeCloseTo(0.001, 3);
+  });
+  it('never sends a world round too fast to follow', () => {
+    expect(orbitalPeriod(LIMITS.distance[0])).toBeGreaterThan(5);
+    expect(orbitalPeriod(0.3999)).toBeCloseTo(orbitalPeriod(0.4), 1);
+  });
   it('shows distances without needless decimals', () => {
-    expect([1.224, 30.04, 250, 41_283, 1e5].map(formatAu)).toEqual(['1.22', '30.0', '250', '41,300', '100,000']);
+    expect([0.025, 0.1, 1.224, 30.04, 250, 41_283, 1e5].map(formatAu)).toEqual(['0.025', '0.10', '1.22', '30.0', '250', '41,300', '100,000']);
+    expect([1.224, 1e5, 268_000, 1.58e11, 6.3241e34, FOREVER].map(formatDistance)).toEqual(['1.22 AU', '100,000 AU', '4.24 light-years', '2.5 million light-years', '10³⁰ light-years', '∞']);
+    expect([formatSpan(0.95, 1.47), formatSpan(120_000, 190_000), formatSpan(1e6, 2e6)]).toEqual(['0.95 to 1.47 AU', '120,000 AU to 3 light-years', '15.8 to 31.6 light-years']);
   });
 });
 
@@ -350,27 +397,39 @@ describe('stars', () => {
     const [least, most] = WARMTH_LIMITS;
     const star = createStar('orange');
     expect(starWarmth(heatStar(star, 400))).toBe(400);
-    expect([heatStar(star, 0), heatStar(star, 1e9)].map(starWarmth)).toEqual([least, most]);
+    expect([heatStar(star, 0), heatStar(star, FOREVER)].map(starWarmth)).toEqual([least, most]);
     expect(restStar(heatStar(star, 400))).toEqual(star);
     // It stays where it was put when the star changes size.
     expect(starWarmth(resizeStar(heatStar(star, 400), 0.9))).toBe(400);
-    // From right beside the star to where thick air is still enough at the very edge.
-    expect(habitableZone(0.45, least).inner).toBeLessThan(LIMITS.distance[0]);
-    expect(habitableZone(1, most).outer).toBeGreaterThan(LIMITS.distance[1]);
-    expect(habitableZone(0.45, most).outer).toBeLessThan(LIMITS.distance[1]);
+    // From right beside the star to as far out as any world with a star at all.
+    expect(habitableZone(0, least).inner).toBeGreaterThan(0.05);
+    expect(habitableZone(0.45, least).outer).toBeLessThan(0.1);
+    expect(habitableZone(0.45, most).inner).toBeGreaterThan(1e98);
+    expect(habitableZone(0.45, most).outer).toBeLessThan(FOREVER);
+    // Its slider follows it all the way.
+    for (const warmth of [least, 1, 60_000, 1e9, 1e60, most]) {
+      const scale = warmthScale(warmth);
+      for (let i = 1; i <= scale.steps; i++) expect(scale.toStep(scale.fromStep(i))).toBe(i);
+      expect(scale.fromStep(scale.toStep(warmth)) / warmth).toBeCloseTo(1, 1);
+    }
     for (let i = 0; i <= WARMTH_SCALE.steps; i++) expect(WARMTH_SCALE.toStep(WARMTH_SCALE.fromStep(i))).toBe(i);
   });
   it('says how bright a real star would have to be', () => {
+    expect(brightnessFor(1e20)).toBe('the light of 10⁴⁰ Suns');
     expect([0.35, 1, 20, 1000, 60_000].map(brightnessFor)).toEqual([
       '12% of our Sun’s light', 'the light of our Sun', 'the light of 400 Suns', 'the light of 1 million Suns', 'the light of 3.6 billion Suns',
     ]);
   });
   it('finds new worlds separate orbits even with the warm zone at the edge', () => {
-    const warmth = WARMTH_LIMITS[1];
-    const worlds: Planet[] = [];
-    for (const type of ['gas', 'dwarf', 'ice', 'rocky'] as const) worlds.push(createPlanet(type, { distance: findOpenDistance(type, worlds, warmth) }));
-    expect(new Set(worlds.map((p) => p.distance)).size).toBe(4);
-    for (const p of worlds) expect(p.distance).toBeLessThanOrEqual(LIMITS.distance[1]);
+    for (const warmth of [WARMTH_LIMITS[0], 60_000, WARMTH_LIMITS[1]]) {
+      const worlds: Planet[] = [];
+      for (const type of ['gas', 'dwarf', 'ice', 'rocky'] as const) worlds.push(createPlanet(type, { distance: findOpenDistance(type, worlds, warmth) }));
+      expect(new Set(worlds.map((p) => p.distance)).size).toBe(4);
+      for (const p of worlds) {
+        expect(p.distance).toBeLessThanOrEqual(LIMITS.distance[1]);
+        expect(p.distance).toBeGreaterThan(0.06); // never where the star would pull it apart
+      }
+    }
   });
   it('never lets a world pass through it, however large or stretched its orbit', () => {
     for (const star of all)

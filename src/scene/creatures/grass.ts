@@ -37,12 +37,12 @@ export function tuftGeometry(blades = BLADES) {
 
 const SKIN = ['uShaped', 'uHeight', 'uSea', 'uLift', 'uWater', 'uLife', 'uBloom', 'uIce', 'uLantern', 'uReef', 'uTemp', 'uSeed', 'uAtmos', 'uPeaks', 'uClear'] as const;
 /** Everything the grass takes from the world it grows on. */
-export const FROM_WORLD = ['uMap', 'uHand', ...SKIN] as const;
+export const FROM_WORLD = ['uMap', 'uHand', 'uLike', ...SKIN] as const;
 
 export const createMeadowMaterial = () => new THREE.ShaderMaterial({
   side: THREE.DoubleSide,
   uniforms: {
-    uTime: sharedUniforms.uTime, uSun: sharedUniforms.uSun, uEncode: sharedUniforms.uEncode, uMap: { value: null }, uHand: { value: null },
+    uTime: sharedUniforms.uTime, uSun: sharedUniforms.uSun, uEncode: sharedUniforms.uEncode, uMap: { value: null }, uHand: { value: null }, uLike: { value: new THREE.Vector2(0, 1) },
     // What the world itself looks like, copied from it in every frame.
     ...Object.fromEntries(SKIN.map((name) => [name, { value: 0 }])),
     uFocus: { value: new THREE.Vector3(0, 0, 1) }, uStar: { value: new THREE.Vector3(1, 0, 0) }, uEyeAt: { value: new THREE.Vector3(0, 0, 2) },

@@ -603,7 +603,7 @@ export function CameraRig() {
     for (const w of runtime.bodies.values()) nearest = Math.min(nearest, Math.hypot(camera.position.x - w.x, camera.position.y - w.y, camera.position.z - w.z) - w.radius);
     // Far back there is nothing near to see, and starting further out keeps what is there in the right order.
     const away = camera.position.length();
-    const clear = Math.min(nearest, away - runtime.starRadius, useUniverse.getState().belts.length ? Math.abs(camera.position.y) : Infinity);
+    const clear = Math.min(nearest, away - runtime.starRadius, useUniverse.getState().belts.length || useUniverse.getState().dust.length ? Math.abs(camera.position.y) : Infinity);
     (camera as THREE.PerspectiveCamera).near = clear > 100 ? clear * 0.02 : clamp(nearest * (down ? 0.14 : 0.4), down ? 0.0002 : 0.001, 0.1);
     (camera as THREE.PerspectiveCamera).far = Math.max(7600, away * 8);
     (camera as THREE.PerspectiveCamera).fov = lerp(lerp(FOV, LONG_FOV, runtime.gathered), GROUND_FOV[size.width < size.height ? 'tall' : 'wide'], easeInOutCubic(grounded.current.share));
