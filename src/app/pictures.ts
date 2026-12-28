@@ -13,6 +13,7 @@ import { useMissions } from '../store/missionStore';
 import { useUi } from '../store/uiStore';
 import { chosenSun, useUniverse } from '../store/universeStore';
 import { uid } from '../utils/math';
+import { story } from './vanishingStar';
 import { companyInView } from './wildlife';
 
 /** Longest side of an album copy, in pixels. */
@@ -110,7 +111,8 @@ export async function takePicture(): Promise<Snap | null> {
   const [large, copy] = await Promise.all([encode(canvas, paper ? 0.97 : 0.94), encode(small, 0.85)]);
   if (!large || !copy) return null;
   const picture: Picture = { id: uid(), takenAt: Date.now(), subject, title, width: small.width, height: small.height, blob: copy };
-  const forMission = progress.status === 'active' && progress.planetId === selectedId && subject === 'two-shadows' && progress.flags.includes('lined-up');
+  const forMission = progress.status === 'active' && ((progress.planetId === selectedId && subject === 'two-shadows' && progress.flags.includes('lined-up'))
+    || (subject === 'bent-light' && !!story()?.found && !story()?.pictured));
   if (forMission) mark('pictured');
   const saved = !savesBySharing();
   const full = asFile({ title: paper ? `wallpaper ${title}` : title, takenAt: picture.takenAt }, large);

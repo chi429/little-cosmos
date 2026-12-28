@@ -5,6 +5,7 @@ import { CORONA_VERTEX } from '../../shaders/space';
 import { CHUNK_FRAGMENT, CHUNK_VERTEX, DEBRIS_FRAGMENT, DEBRIS_VERTEX, FLASH_FRAGMENT } from '../../shaders/wreck';
 import { RING_INNER, ringOuter } from '../../simulation/planetFactory';
 import { ageing } from '../../simulation/ageing';
+import { kindling } from '../../simulation/kindling';
 import { eclipses } from '../../simulation/eclipse';
 import { firstLights } from '../../simulation/firstLights';
 import { hatching } from '../../simulation/hatching';
@@ -79,7 +80,7 @@ export function Wreck() {
     const b = w && runtime.bodies.get(w.planetId);
     const p = w && useUniverse.getState().planets.find((x) => x.id === w.planetId);
     const ui = useUi.getState();
-    if (ui.spectacle && !firstLights.current && !eclipses.current && !hearts.current && !ageing.current && !hatching.current && !rising.current && !falling.current && (over || !b || !p)) ui.setSpectacle(false);
+    if (ui.spectacle && !firstLights.current && !eclipses.current && !hearts.current && !ageing.current && !kindling.current && !hatching.current && !rising.current && !falling.current && (over || !b || !p)) ui.setSpectacle(false);
     if (!group.current || !light.current) return;
     group.current.visible = !!(w && b && p);
     if (!w || !b || !p) return;

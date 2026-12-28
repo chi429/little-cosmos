@@ -3,8 +3,10 @@ import { useEffect, useRef } from 'react';
 import { choosePlanet, focusBelt, focusStar } from '../../hooks/useFocusPlanet';
 import { MAX_BELTS } from '../../simulation/belts';
 import { MAX_PLANETS, TYPE_INFO } from '../../simulation/planetFactory';
-import { MAX_STARS, STAR_INFO, isAlone, sunsOf } from '../../simulation/stars';
+import { MAX_STARS, STAR_INFO, isAlone, sunsOf, type Sun } from '../../simulation/stars';
 import { useMissionStep } from '../../hooks/useMissionStep';
+import { stillHiding } from '../../missions/vanishingStar';
+import { useMissions } from '../../store/missionStore';
 import { useUi } from '../../store/uiStore';
 import { useUniverse } from '../../store/universeStore';
 import { PlanetPortrait } from '../ui/PlanetPortrait';
@@ -20,6 +22,10 @@ export function PlanetNavigator({ compact }: { compact?: boolean }) {
   const selectedId = useUniverse((s) => (s.starSelected ? starKey(s.starIndex) : (s.selectedId ?? s.selectedBeltId)));
   const open = useUi((s) => s.open);
   const { step, planetId, status } = useMissionStep();
+  const progress = useMissions((s) => s.progress);
+  // Whatever is left of a giant that has just gone out is for them to find.
+  const hiding = useUniverse((s) => stillHiding(s.mode, progress, s.star));
+  const kindOf = (sun: Sun, i: number) => (hiding && !i ? 'Gone out' : STAR_INFO[sun.type].label);
   const list = useRef<HTMLUListElement>(null);
 
   useEffect(() => {
@@ -35,14 +41,15 @@ export function PlanetNavigator({ compact }: { compact?: boolean }) {
             <button
               type="button"
               aria-pressed={selectedId === starKey(i)}
-              aria-label={`Select ${isAlone(star) ? 'the star' : `star ${i + 1}`}, ${STAR_INFO[sun.type].label}`}
+              aria-label={`Select ${isAlone(star) ? 'the star' : `star ${i + 1}`}, ${kindOf(sun, i)}`}
               onClick={() => focusStar(i)}
               className={`flex items-center rounded-xl transition-colors ${compact ? 'w-[70px] flex-col px-1 py-1.5' : 'gap-2 py-1 pr-3.5 pl-1.5'} ${selectedId === starKey(i) ? 'bg-raised-2' : 'hover:bg-raised'}`}
             >
-              <StarGlyph star={sun} className={compact ? 'size-11' : 'size-13'} />
+              {hiding && !i ? <span className={`grid place-items-center ${compact ? 'size-11' : 'size-13'}`}><span className="size-5 rounded-full border border-dashed border-soft/60" /></span>
+                : <StarGlyph star={sun} className={compact ? 'size-11' : 'size-13'} />}
               <span className={compact ? 'text-[13px]' : 'text-left'}>
                 <span className={compact ? '' : 'block leading-tight'}>Star{!isAlone(star) && ` ${i + 1}`}</span>
-                {!compact && <span className="block text-[13px] leading-tight whitespace-nowrap text-soft">{STAR_INFO[sun.type].label}</span>}
+                {!compact && <span className="block text-[13px] leading-tight whitespace-nowrap text-soft">{kindOf(sun, i)}</span>}
               </span>
             </button>
           </li>

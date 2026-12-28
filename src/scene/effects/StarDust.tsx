@@ -10,7 +10,7 @@ import { orbitalPeriod } from '../../simulation/orbitalPhysics';
 import { isGiant } from '../../simulation/planetFactory';
 import { dustEdges, dustiness, dustShares, grips, pullOn } from '../../simulation/pull';
 import { runtime } from '../../simulation/runtime';
-import { darkShare } from '../../simulation/stars';
+import { darkShare, fallsDark } from '../../simulation/stars';
 import { useIsLowQuality } from '../../store/settingsStore';
 import { useUi } from '../../store/uiStore';
 import { useUniverse } from '../../store/universeStore';
@@ -93,7 +93,7 @@ export const createStreamMaterial = () => new THREE.ShaderMaterial({
 export const stretchOf = (grip: number) => ({ long: 1 + 0.3 * grip, across: 1 - 0.1 * grip });
 
 /** What the size of a chip of rock goes by. Larger stars have wider rings, but not larger rocks. */
-const chips = () => lerp(Math.min(2.7, dustEdges(runtime.starRadius)[0]), 0.12, runtime.real);
+const chips = () => lerp(Math.min(2.7, dustEdges(runtime.core)[0]), 0.12, runtime.real);
 
 /** Worlds sweep up the dust around them, so it never cuts straight through one. */
 function sweepGaps(gaps: THREE.Vector3[], inner: number, outer: number) {
@@ -119,14 +119,14 @@ function DustRing() {
 
   useFrame(({ camera, size }, dt) => {
     const { dust, star } = useUniverse.getState();
-    heat.value = damp(heat.value, darkShare(star), 2, dt);
+    heat.value = damp(heat.value, fallsDark(star) ? 1 : darkShare(star), 2, dt);
     const now = painted.current;
     if (dust !== now.dust) {
       // The last of it keeps its colour while it is swept away.
       if (dust.length) { paintBands(bands.image.data as Float32Array, dust); bands.needsUpdate = true; }
       now.dust = dust;
     }
-    [u.uInner.value, u.uOuter.value] = dustEdges(runtime.starRadius);
+    [u.uInner.value, u.uOuter.value] = dustEdges(runtime.core);
     sweepGaps(u.uGaps.value, u.uInner.value, u.uOuter.value);
     u.uDusty.value = damp(u.uDusty.value, dustiness(dust), 1.4, dt);
     u.uTurn.value = (u.uTurn.value + Math.max(0, runtime.time - now.clock) * TURN) % WRAP;
@@ -184,7 +184,7 @@ function Stream({ planet, geometry }: { planet: Planet; geometry: THREE.BufferGe
     u.uStretch!.value = stretchOf(grip).long;
     u.uHeading!.value = Math.atan2(b.z, b.x);
     u.uAway!.value = Math.hypot(b.x, b.z);
-    [u.uInner!.value, u.uOuter!.value] = dustEdges(runtime.starRadius);
+    [u.uInner!.value, u.uOuter!.value] = dustEdges(runtime.core);
     u.uChip!.value = chips();
     u.uGas!.value = isGiant(planet.type) ? 1 : 0;
     u.uPerPixel!.value = pixelAt(camera, size);

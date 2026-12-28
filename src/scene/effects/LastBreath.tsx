@@ -18,6 +18,8 @@ const shells = (count: number) => {
   return g;
 };
 const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** How far a giant's veil gets before there is nothing left of it, in scene units. It never comes as far as whoever is watching. */
+const VEIL = 30;
 /** How far out the worlds are taken to be when none of them is being watched. */
 const USUAL = 60;
 
@@ -30,7 +32,7 @@ export function LastBreath() {
   const material = useMemo(
     () => new THREE.ShaderMaterial({
       vertexShader: SHELL_VERTEX, fragmentShader: SHELL_FRAGMENT,
-      uniforms: { uMap: { value: null }, uFront: { value: 1 }, uGlow: { value: 0 }, uTime: sharedUniforms.uTime, uDirect: sharedUniforms.uDirect },
+      uniforms: { uMap: { value: null }, uFront: { value: 1 }, uGlow: { value: 0 }, uEmbers: { value: 0 }, uTime: sharedUniforms.uTime, uDirect: sharedUniforms.uDirect },
       transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
     }),
     [],
@@ -50,9 +52,16 @@ export function LastBreath() {
     }
     const u = material.uniforms;
     u.uMap!.value = cloudSky.texture;
+    u.uEmbers!.value = Number(ageing.ofGiant);
     // For anyone who would rather not have it rush past, it fades before it gets here.
     const still = calm();
     u.uFront!.value = lerp(runtime.starRadius, reach.current, still ? Math.min(rolled, 1) * 0.72 : rolled);
+    if (ageing.ofGiant) {
+      // From about where its surface was when it was at its largest.
+      u.uFront!.value = lerp(6, still ? 14 : VEIL, rolled);
+      u.uGlow!.value = glowing;
+      return;
+    }
     u.uGlow!.value = glowing * (still ? Math.min(1, Math.max(0, 1.5 - rolled)) : 1);
   });
   return <mesh ref={mesh} geometry={geometry} material={material} visible={false} frustumCulled={false} renderOrder={5} raycast={() => null} />;

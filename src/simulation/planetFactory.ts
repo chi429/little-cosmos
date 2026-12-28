@@ -546,6 +546,19 @@ export const createCinder = (warmth = 1, planets: readonly Planet[] = []): Plane
     phase: 3.4,
   });
 
+/** A small, still sea world of The Vanishing Star, where nobody lives. Its giant keeps it mild from further off than Saturn is from our Sun. */
+export const createVesper = (): Planet =>
+  createPlanet('ocean', {
+    id: 'vesper', name: 'Vesper', radius: 0.92, distance: 11, eccentricity: 0, orbitSpeed: 2, color: '#9a9484', atmosphere: 0.45,
+    land: { kind: 'islands', height: 0.8, detail: 1, shuffle: 0 }, water: 0.78, waterTarget: 0.78, seed: 316, phase: 0.6,
+  });
+/** A bare rock no bigger than a moon, for The Vanishing Star to be given. */
+export const createCrumb = (): Planet =>
+  createPlanet('rocky', {
+    id: 'crumb', name: 'Crumb', radius: 0.32, distance: 6.4, eccentricity: 0, orbitSpeed: 2, color: '#9b8672', atmosphere: 0, moons: 0,
+    land: { kind: 'craters', height: 1.2, detail: 1, shuffle: 0 }, seed: 733, phase: 2.9,
+  });
+
 /** The three worlds of A Stable Solar System, from the star outwards. */
 export const TRIO = ['pip', 'lyra', 'bo'] as const;
 /** What two laps to one means for distance. */

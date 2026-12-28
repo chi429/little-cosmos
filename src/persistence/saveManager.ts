@@ -58,10 +58,29 @@ export async function backup() {
   }
 }
 
+/** The player's own system, if there was nowhere to write it down. */
+let inHand: SaveFile | null = null;
+/** Puts the player's own system by while a story shows them another one. It waits under Load until they go back to it. */
+export async function putBy() {
+  const save = captureSave();
+  try {
+    // One that is still waiting there makes way for this one, but it isn't lost.
+    const waiting = inHand ?? await adapter.read('own');
+    if (waiting) await adapter.write('previous', waiting);
+    inHand = null;
+    await adapter.write('own', save);
+  } catch {
+    inHand = save;
+  }
+}
+
+/** What the player called the system they left behind, if one is waiting for them. */
+export const awaitsAtHome = async () => (await peek('own').catch(() => null))?.universe.name ?? null;
+
 export const saveTo = (slot: Slot) => adapter.write(slot, captureSave());
 
 export async function peek(slot: Slot): Promise<SaveFile | null> {
-  const raw = await adapter.read(slot);
+  const raw = slot === 'own' && inHand ? inHand : await adapter.read(slot);
   if (!raw) return null;
   try {
     return parseSave(raw);
@@ -74,7 +93,12 @@ export async function restore(slot: Slot, { keepPrevious = true } = {}): Promise
   const save = await peek(slot);
   if (!save) return false;
   if (keepPrevious) await backup();
-  apply(slot === 'previous' ? { ...save, missions: withEarned(save.missions) } : save);
+  apply(slot === 'previous' || slot === 'own' ? { ...save, missions: withEarned(save.missions) } : save);
+  // They are back in it now, so there is nothing left to go back to.
+  if (slot === 'own') {
+    inHand = null;
+    await adapter.remove('own');
+  }
   return true;
 }
 

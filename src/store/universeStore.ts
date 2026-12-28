@@ -26,6 +26,7 @@ import { stones } from '../simulation/stones';
 import { stroll } from '../simulation/stroll';
 import { loom } from '../simulation/harmony';
 import { hearts } from '../simulation/hearts';
+import { kindling } from '../simulation/kindling';
 import { orbitMusic } from '../simulation/music';
 import { seaGlow } from '../simulation/seaGlow';
 import { visitors } from '../simulation/visitors';
@@ -257,6 +258,7 @@ export const useUniverse = create<UniverseState>()((set, get) => ({
     thrown.reset();
     hearts.reset();
     ageing.reset();
+    kindling.reset();
     carrier.reset();
     loom.clear();
     orbitMusic.reset();

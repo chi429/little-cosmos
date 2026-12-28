@@ -72,7 +72,9 @@ export class SimulationRuntime {
   time = 0;
   /** Radius of the star as drawn, in scene units. With several, how far from the middle they reach between them. */
   starRadius = starRadius(DEFAULT_STAR);
-  /** The same, smoothed, as usual and at its real size. */
+  /** How far whatever dust goes round reaches: the same, but for a black hole that gets all of it for itself. */
+  core = starRadius(DEFAULT_STAR);
+  /** The same as `starRadius`, smoothed, as usual and at its real size. */
   private star = { usual: starRadius(DEFAULT_STAR), real: realStarRadius(DEFAULT_STAR) };
   /** Where worlds stand to compare sizes. The camera sets it out, as it knows the shape of the screen. */
   lineup: Lineup | null = null;
@@ -105,6 +107,7 @@ export class SimulationRuntime {
     this.star.real = ease(this.star.real, starReach(star, true), 3);
     this.starRadius = lerp(this.star.usual, this.star.real, this.real);
     this.dance(star, dt, ease);
+    this.core = star.vanishing ? this.suns[0]!.radius : this.starRadius;
     const seen = new Set<string>();
     for (const p of planets) {
       seen.add(p.id);

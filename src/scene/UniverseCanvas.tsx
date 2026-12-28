@@ -2,6 +2,7 @@ import { Canvas, addAfterEffect, useFrame, useThree } from '@react-three/fiber';
 import { useCallback, useEffect, useState } from 'react';
 import * as THREE from 'three';
 import { endHearts, followAgeing, letStarPull } from '../app/actions';
+import { endKindling } from '../app/vanishingStar';
 import { usePageVisible } from '../hooks/usePageVisible';
 import { carryingStep } from '../missions/redGiant';
 import { ageing } from '../simulation/ageing';
@@ -9,6 +10,7 @@ import { carrier } from '../simulation/carrying';
 import { eclipses } from '../simulation/eclipse';
 import { firstLights } from '../simulation/firstLights';
 import { hearts } from '../simulation/hearts';
+import { kindling } from '../simulation/kindling';
 import { grips } from '../simulation/pull';
 import { ride } from '../simulation/ride';
 import { runtime } from '../simulation/runtime';
@@ -76,14 +78,16 @@ function Clock() {
   useFrame((_, raw) => {
     const real = Math.min(raw, 0.1);
     if (ageing.current) followAgeing(ageing.advance(real));
-    else ageing.share = null;
+    else ageing.share = ageing.colour = null;
+    if (kindling.advance(real)) endKindling();
     const { planets, paused, speed, star, mode, tick } = useUniverse.getState();
     const lighting = firstLights.current?.planetId;
     const { photo, sculpting, down, view, realSizes } = useUi.getState();
     // Nobody has to hurry while their star grows old: time all but stops, and the climate holds its breath.
-    const waiting = !!ageing.current || carryingStep({ mode }, useMissions.getState().progress) !== null;
+    // A giant has nobody to hurry, and there it matters that everything else goes on.
+    const waiting = (!!ageing.current && !ageing.ofGiant) || carryingStep({ mode }, useMissions.getState().progress) !== null;
     ageing.sheltering = waiting;
-    const pace = lighting ? firstLights.slow(planets.find((p) => p.id === lighting), speed) : eclipses.slow(photo || sculpting || down || ride.id || waiting ? Math.min(speed, CAREFUL_PACE) : speed, real);
+    const pace = lighting ? firstLights.slow(planets.find((p) => p.id === lighting), speed) : eclipses.slow(photo || sculpting || down || ride.id || waiting ? Math.min(speed, CAREFUL_PACE) : (ageing.pace ?? speed), real);
     const dt = paused ? 0 : real * pace;
     sharedUniforms.uTime.value += real * (paused ? 0.15 : 1);
     if (hearts.advance(real)) endHearts();

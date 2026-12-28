@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { sound } from '../audio/engine';
 import { endAgeing, endEclipse, endHearts, playMusic, showFirstLights, toggleSizes } from './actions';
 import { endFalling } from './fallenStar';
+import { endKindling, noticeFound } from './vanishingStar';
 import { endHatching, endRising, toggleDown } from './wildlife';
 import { focusPlanet } from '../hooks/useFocusPlanet';
 import { ACHIEVEMENTS, MISSIONS } from '../missions/catalog';
@@ -11,6 +12,7 @@ import { eclipses } from '../simulation/eclipse';
 import { firstLights, newlyLit } from '../simulation/firstLights';
 import { hatching } from '../simulation/hatching';
 import { SKIPPABLE_AFTER, hearts } from '../simulation/hearts';
+import { KINDLING_SKIPPABLE, kindling } from '../simulation/kindling';
 import { moonMotion } from '../simulation/moons';
 import { FALLING_SKIPPABLE, falling } from '../simulation/falling';
 import { RISING_SKIPPABLE, rising } from '../simulation/rising';
@@ -69,6 +71,7 @@ export function useGameDirector() {
     };
     const a = useUniverse.subscribe((s, p) => {
       if (s.planets !== p.planets) light(s.planets, p.planets);
+      if (s.starSelected && s !== p) noticeFound();
       check();
     });
     const b = useMissions.subscribe((s, p) => { if (s.progress !== p.progress) check(); });
@@ -113,6 +116,7 @@ export function useGameDirector() {
       if (e instanceof KeyboardEvent) e.preventDefault(); // it has done its work, and leaves nothing else
       // Lanterns take longer to get going, and the first few are worth waiting for.
       if (ageing.current) return ageing.current.age > AGEING_SKIPPABLE_AFTER ? endAgeing() : undefined;
+      if (kindling.current) return kindling.current.age > KINDLING_SKIPPABLE ? endKindling() : undefined;
       if (hearts.current) return hearts.current.age > SKIPPABLE_AFTER ? endHearts() : undefined;
       if (hatching.current) return hatching.current.age > 4 ? endHatching() : undefined;
       if (rising.current) return rising.current.age > RISING_SKIPPABLE ? endRising() : undefined;

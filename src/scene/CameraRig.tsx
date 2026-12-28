@@ -6,7 +6,7 @@ import type { OrbitControls as Controls } from 'three-stdlib';
 import { beltEdges } from '../simulation/belts';
 import { carryingStep } from '../missions/redGiant';
 import { liningUp } from '../missions/twoMoons';
-import { ageing } from '../simulation/ageing';
+import { ageing, giantIs } from '../simulation/ageing';
 import { isMild, living } from '../simulation/carrying';
 import { habitableZone } from '../simulation/habitability';
 import { MOON_LANES, TRIO, axialTilt, moonLook, moonOrbit, ringScale } from '../simulation/planetFactory';
@@ -20,6 +20,7 @@ import { stroll } from '../simulation/stroll';
 import { walk } from '../utils/sphere';
 import { firstLights } from '../simulation/firstLights';
 import { RISE_SECONDS, hearts } from '../simulation/hearts';
+import { kindling } from '../simulation/kindling';
 import { LOST_WORLD_RADIUS, visitors } from '../simulation/visitors';
 import { wrecks } from '../simulation/wreck';
 import { frameFor } from '../simulation/wallpaper';
@@ -38,6 +39,10 @@ const tanHalf = (fov: number) => Math.tan((fov * Math.PI) / 360);
 /** One distance for every star, so a giant looks giant and a dwarf looks tiny. */
 const STAR_SPAN = Math.max(...Object.values(STAR_INFO).map((s) => s.radius[2])) * 1.1;
 const HOLE_SPAN = 2.6;
+/** The same, with room for a world that has been handed to it. */
+const HANDED_SPAN = 5;
+/** Which side of the camera's way of looking the black hole's partner is kept on, in radians from straight behind it. */
+const PARTNER_ASIDE = 0.9;
 
 /** How far from straight up the whole system is seen: higher over a star at its real size, to see worlds pass behind it. */
 const OVERVIEW_POLAR = { usual: 1.1, real: 0.78 };
@@ -89,8 +94,10 @@ interface Move {
   planetId: string | null;
   /** To something passing through, which carries on moving. */
   visitor: boolean;
-  /** Bearing of the world from the star when the move was planned. */
+  /** Bearing of the world from the star when the move was planned, or of the black hole's partner. */
   bearing: number;
+  /** To beside a black hole, going round with its partner. */
+  beside: boolean;
   /** To or from the line-up, so it keeps step with the worlds; holds how gathered they were at the start. */
   fromGathered: number | null;
   /** Which way the camera looked, if it is coming up from the ground and has been looking along it. */
@@ -102,7 +109,7 @@ interface Move {
 /** How far out living worlds have to follow the warm zone, or soon will. */
 const zoneToFollow = (s: UniverseState) => {
   const c = ageing.current;
-  if (c) return c.stage === 'cloud' ? 0 : auToScene(habitableZone(undefined, starWarmth(c.to)).outer, orbitRoom(c.to)) * 1.03;
+  if (c) return !ageing.calling ? 0 : auToScene(habitableZone(undefined, starWarmth(c.to)).outer, orbitRoom(c.to)) * 1.03;
   return carryingStep(s, useMissions.getState().progress) ? auToScene(zoneOf(s).outer, orbitRoom(s.star)) * 1.03 : 0;
 };
 
@@ -177,13 +184,23 @@ const byTheHearth = () => useUi.getState().viewNonce === ageing.hearth;
  */
 const closeUp = (star: Star) => (isDark(star) ? HOLE_SPAN : STAR_SPAN);
 
+/**
+ * Right beside the black hole that a giant has left, rather than looking at all that goes round there. The view goes
+ * round with its partner, which would otherwise run into the camera, and so the sky drifts past behind it.
+ */
+function besideHole() {
+  const { star, starSelected, starIndex, selectedId } = useUniverse.getState();
+  const { view, realSizes, viewNonce } = useUi.getState();
+  return view === 'star' && !realSizes && !ageing.current && giantIs(star) === 'dark' && (starSelected ? !starIndex : !!selectedId || viewNonce === kindling.view);
+}
+
 /** Close enough to watch the star's surface boil, and with room for every star if there are more. */
 function starDistance(width: number, height: number) {
   const { realSizes } = useUi.getState();
   const free = Math.max(130, clearSpan(width, height, margins(width, height)));
   const { star } = useUniverse.getState();
   const reach = starReach(star, realSizes) * 1.1;
-  const span = Math.max(realSizes ? 2 : closeUp(star), reach);
+  const span = besideHole() ? (useUniverse.getState().selectedId ? HANDED_SPAN : HOLE_SPAN) : Math.max(realSizes ? 2 : closeUp(star), reach);
   return (span * height) / (free * 0.86 * Math.tan((FOV * Math.PI) / 360));
 }
 
@@ -228,6 +245,8 @@ export function CameraRig() {
   const shift = useRef({ x: 0, y: 0 });
   const target = useRef(new THREE.Vector3());
   const offset = useRef(new THREE.Vector3());
+  /** Where a black hole's partner was a frame ago, as a bearing. */
+  const partner = useRef<number | null>(null);
   const descent = useRef<Descent | null>(null);
   /** How far the view has changed over to the one from the ground, 0–1, and how high the land is there. */
   const grounded = useRef({ share: 0, eye: 0, at: 0, moment: null as unknown, on: '' });
@@ -252,7 +271,7 @@ export function CameraRig() {
     const c = controls.current;
     if (!c || useUi.getState().down) return; // down on the ground, the view goes wherever the player walks
     // A star takes its time to grow old, and so does the view.
-    const unhurried = ageing.current ? (ageing.current.stage === 'cloud' ? 4.2 : 2.8) : byTheHearth() ? 3.8 : 0;
+    const unhurried = ageing.current ? (ageing.current.stage === 'cloud' ? 4.2 : 2.8) : kindling.current ? 3.4 : byTheHearth() ? 3.8 : 0;
     const seconds = unhurried ? (calm() ? 0.01 : unhurried) : usual;
     const { view, night, moon, spectacle, photo, realSizes, sculpting } = useUi.getState();
     const cloudView = CLOUD_VIEW[size.width < size.height ? 'tall' : 'wide'];
@@ -262,6 +281,7 @@ export function CameraRig() {
     const visitor = view === 'visitor' ? visitors.current : null;
     const { selectedId } = useUniverse.getState();
     const b = view === 'planet' && selectedId ? runtime.bodies.get(selectedId) : undefined;
+    const beside = besideHole();
     // A world created this instant has no position yet; go as soon as it does.
     waiting.current = view === 'planet' && !!selectedId && !b;
     if (waiting.current) return;
@@ -277,7 +297,7 @@ export function CameraRig() {
       const planet = useUniverse.getState().planets.find((p) => p.id === selectedId);
       // Sunlit side, turned towards the terminator so the world keeps its volume.
       const sun = new THREE.Vector3(-b.orbit.x, 0, -b.orbit.z).normalize();
-      const { turn, rise } = ageing.current ? cloudView : firstLights.aim?.planetId === selectedId ? firstLights.aim : NIGHT_VIEW;
+      const { turn, rise } = ageing.current?.stage === 'cloud' ? cloudView : firstLights.aim?.planetId === selectedId ? firstLights.aim : NIGHT_VIEW;
       const offset = night
         ? sun.negate().applyAxisAngle(up, turn).multiplyScalar(Math.sqrt(1 - rise * rise)).setY(rise)
         : crossing || shaded
@@ -293,7 +313,7 @@ export function CameraRig() {
       }
       // Fill most of the space the interface leaves, whatever its shape.
       const free = Math.max(130, clearSpan(size.width, size.height, covered(size.width, size.height)));
-      let span = ageing.current ? cloudView.span : lighting ? 0.86 : crossing ? ECLIPSE_VIEW.span : sculpting ? 0.98 : planet?.rings ? 2.15 * ringScale(planet) : 1.16;
+      let span = ageing.current ? (ageing.ofGiant ? 1.5 : cloudView.span) : lighting ? 0.86 : crossing ? ECLIPSE_VIEW.span : sculpting ? 0.98 : planet?.rings ? 2.15 * ringScale(planet) : 1.16;
       if (planet && moon !== null && moon < planet.moons)
         span = Math.max(span, moonOrbit(planet, moon) + moonLook(planet, moon).size);
       // Every moon has to be in reach of a hand.
@@ -310,7 +330,8 @@ export function CameraRig() {
       to = new THREE.Spherical().setFromVector3(new THREE.Vector3(side.x, side.y, side.z).multiplyScalar(Math.min(fit, 80)));
     } else {
       framed.current = overview();
-      to = hearts.framing && view === 'system' ? new THREE.Spherical(framed.current, 0.12, hearts.bearing) : new THREE.Spherical(framed.current, view === 'star' && !realSizes && isDarkSun(chosenSun(useUniverse.getState())) ? HOLE_POLAR : OVERVIEW_POLAR[realSizes ? 'real' : 'usual'], from.theta);
+      to = hearts.framing && view === 'system' ? new THREE.Spherical(framed.current, 0.12, hearts.bearing) : new THREE.Spherical(framed.current, (beside || (view === 'star' && !realSizes && isDarkSun(chosenSun(useUniverse.getState())) && !giantIs(useUniverse.getState().star))) ? HOLE_POLAR : OVERVIEW_POLAR[realSizes ? 'real' : 'usual'], from.theta);
+      if (beside) to.theta = bearingOf(runtime.suns[1]!) + Math.PI + PARTNER_ASIDE;
     }
     // Take the short way round, and never swing far from a moon that is breaking up.
     const swing = shortest(to.theta - from.theta);
@@ -321,10 +342,11 @@ export function CameraRig() {
     const fromGathered = view === 'sizes' || runtime.gathered > 0 ? runtime.gathered : null;
     // The further there is to go, the longer it takes.
     const long = clamp((Math.abs(Math.log(from.radius / to.radius)) - 4) * 0.12, 0, 1.2) + (b && !riding ? clamp(Math.log10(fromTarget.distanceTo(target.current.set(b.x, b.y, b.z)) / 60) * 0.35, 0, 1.2) : 0);
-    move.current = { t: 0, seconds: seconds < 0.1 ? seconds : seconds + long, fromTarget, from, to, planetId: b ? selectedId : null, visitor: !!visitor, bearing: b ? bearingOf(b.orbit) : 0, fromGathered, riding, looking: grounded.current.share > 0.01 ? camera.quaternion.clone() : null };
+    move.current = { t: 0, seconds: seconds < 0.1 ? seconds : seconds + long, fromTarget, from, to, planetId: b ? selectedId : null, visitor: !!visitor, bearing: b ? bearingOf(b.orbit) : beside ? bearingOf(runtime.suns[1]!) : 0, beside, fromGathered, riding, looking: grounded.current.share > 0.01 ? camera.quaternion.clone() : null };
     descent.current = null;
     last.current = null;
     trail.current = null;
+    partner.current = null;
   };
 
   /** Fit the space there is now, keeping the angle and zoom the player chose. */
@@ -521,7 +543,7 @@ export function CameraRig() {
       } else {
         if (comparing && runtime.lineup) target.current.copy(runtime.lineup.centre as THREE.Vector3);
         else target.current.set((visitor ?? b)?.x ?? 0, (visitor ?? b)?.y ?? 0, (visitor ?? b)?.z ?? 0);
-        const turned = b ? shortest(bearingOf(b.orbit) - m.bearing) : 0;
+        const turned = b ? shortest(bearingOf(b.orbit) - m.bearing) : m.beside ? shortest(bearingOf(runtime.suns[1]!) - m.bearing) : 0;
         const { from: { radius: before }, to: { radius: after } } = m;
         const gone = m.riding ? m.fromTarget.length() : m.fromTarget.distanceTo(target.current);
         // Rise slightly mid-flight so long moves arc instead of sliding. With next to nowhere to go, as when leaving
@@ -574,6 +596,19 @@ export function CameraRig() {
           camera.position.add(offset.current);
           trail.current.set(v.x, v.y, v.z);
         }
+      } else if (besideHole()) {
+        const star = runtime.suns[1]!;
+        const now = bearingOf(star);
+        if (partner.current !== null) camera.position.applyAxisAngle(up, shortest(now - partner.current));
+        partner.current = now;
+        // Looked at from the other side, the view stays clear of the partner: nearer than it, or further off.
+        const far = camera.position.length();
+        const clear = star.radius * 2;
+        if (camera.position.distanceTo(offset.current.set(star.x, 0, star.z)) < clear) {
+          const along = camera.position.dot(offset.current) / far;
+          const half = Math.sqrt(Math.max(0, along * along - offset.current.lengthSq() + clear * clear));
+          camera.position.multiplyScalar((far > along ? along + half : along - half) / far);
+        }
       } else if (comparing) reframe(); // worlds may be growing, arriving or leaving, so the line-up is set out afresh each frame
       if (Math.abs(rescale.current - 1) > 1e-4) {
         const step = Math.pow(rescale.current, 1 - Math.exp(-7 * dt));
@@ -592,7 +627,7 @@ export function CameraRig() {
     c.touches.ONE = flat ? THREE.TOUCH.PAN : THREE.TOUCH.ROTATE;
     c.autoRotate = cinematic && !hearts.framing; // hearts stay the right way up
     const b = view === 'planet' && last.current ? runtime.bodies.get(last.current.id) : undefined;
-    c.minDistance = move.current ? 0 : flat ? framed.current / 16 : view === 'visitor' ? 3.4 : b ? b.radius * 2.4 : Math.max(isDark(useUniverse.getState().star) ? 3.2 : 8, runtime.starRadius * 2.4);
+    c.minDistance = move.current ? 0 : flat ? framed.current / 16 : view === 'visitor' ? 3.4 : b ? b.radius * 2.4 : besideHole() ? 3.2 : Math.max(isDark(useUniverse.getState().star) ? 3.2 : 8, runtime.starRadius * 2.4);
     c.maxDistance = move.current ? Infinity : flat ? framed.current * 1.15 : b || view === 'visitor' ? 90 : Math.max(MAX_DISTANCE, systemDistance(size.width, size.height, 'all') * 1.3);
     // Limits are for where a glide ends. Cutting one short on the way would leave it too close.
     c.minDistance /= Math.max(1, rescale.current);

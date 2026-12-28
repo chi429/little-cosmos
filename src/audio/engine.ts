@@ -327,6 +327,32 @@ class SoundEngine {
     [4, 7, 9, 12].forEach((step, i) => this.tone(hertz(step), 5 + i * 0.34, 5.5, 0.042));
   }
 
+  /** A giant going out: a deep hum that has always been there, by the sound of it, sinks and stops. Then nothing, and then the first ice. */
+  sink() {
+    const { ctx } = this;
+    if (!ctx || !useSettings.getState().soundOn) return;
+    const t = ctx.currentTime;
+    for (const [ratio, level] of [[1, 0.26], [1.5, 0.13], [2, 0.12], [3, 0.045]] as const) {
+      const o = ctx.createOscillator();
+      o.type = ratio > 2 ? 'sine' : 'triangle';
+      o.frequency.setValueAtTime(55 * ratio, t);
+      o.frequency.setValueAtTime(55 * ratio, t + 4.4);
+      o.frequency.exponentialRampToValueAtTime(20 * ratio, t + 11.4);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(level, t + 2.2);
+      g.gain.setValueAtTime(level, t + 5);
+      g.gain.linearRampToValueAtTime(level * 0.35, t + 9);
+      g.gain.linearRampToValueAtTime(0, t + 11.6);
+      o.connect(g);
+      g.connect(this.master);
+      g.connect(this.wet);
+      o.start(t);
+      o.stop(t + 11.7);
+    }
+    [22, 27, 25, 32].forEach((step, i) => this.tone(hertz(step), 18 + i * 0.85, 4, 0.02));
+  }
+
   /** A star's last breath: three slow heartbeats, then a wash of air that comes nearer, passes, and leaves the sky singing. */
   breathe() {
     [0.4, 2.4].forEach((at) => { this.tone(55, at, 2.2, 0.3, 'triangle'); this.tone(82.4, at + 0.05, 1.6, 0.1); });

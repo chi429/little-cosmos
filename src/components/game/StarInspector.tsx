@@ -1,13 +1,13 @@
 import { Plus, Trash2, Undo2, Wind } from 'lucide-react';
 import { useId, useState } from 'react';
-import { hasGift } from '../../missions/catalog';
+import { MISSIONS, hasGift } from '../../missions/catalog';
 import { bringBack, changeStar, createSun, noMoreStars, removeChosenSun } from '../../app/actions';
 import { focusStar } from '../../hooks/useFocusPlanet';
 import { habitableZone } from '../../simulation/habitability';
 import { lostWorlds } from '../../simulation/pull';
 import { starKm } from '../../simulation/sizes';
 import {
-  MAX_STARS, STAR_INFO, WARMTH_LIMITS, brightnessFor, canResize, createStar, darkShare, heatStar, holeWeight, isAlone, isDark, isDarkSun, resizeSun, restStar, setGas, starRadius, starWarmth, sunsOf, warmthScale,
+  MAX_STARS, STAR_INFO, WARMTH_LIMITS, brightnessFor, canResize, createStar, darkShare, fallsDark, heatStar, holeWeight, isAlone, isDark, isDarkSun, resizeSun, restStar, setGas, starRadius, starWarmth, sunsOf, warmthScale,
   type StarType, type Sun,
 } from '../../simulation/stars';
 import { useMissions } from '../../store/missionStore';
@@ -120,7 +120,7 @@ function Company() {
           </button>
         )}
       </div>
-      <p className="mt-2 text-sm text-soft">{reason === 'story' ? 'The Red Giant is the story of one star. Others can join it once that is finished.' : COMPANY[suns.length - 1]}</p>
+      <p className="mt-2 text-sm text-soft">{reason === 'story' ? `Others can join once ${MISSIONS[progress.missionId]!.title} is finished.` : COMPANY[suns.length - 1]}</p>
       {suns.length > 1 && (
         <Button tone="quiet" className="-ml-3 px-3 text-sm text-soft" icon={<Trash2 size={16} />} onClick={removeChosenSun}>Remove this star</Button>
       )}
@@ -218,7 +218,7 @@ export function StarControls() {
         {hole && (
           <Toggle label="Glowing ring" checked={!!star.gas} onChange={(on) => setStar(setGas(system, index, on))}
             note={star.gas ? 'Gas going round it, rubbed so hot that it shines. A real one with nothing falling in is dark: turn this off to see.'
-              : dusty && alone ? 'It has no gas of its own. What shines now is left of the worlds it pulled apart.'
+              : dusty && fallsDark(system) ? 'It has no gas of its own. What shines now is left of the worlds it pulled apart.'
               : 'It has nothing falling in, so it is dark. Most real ones are like this, and very hard to find.'} />
         )}
         {dark ? (

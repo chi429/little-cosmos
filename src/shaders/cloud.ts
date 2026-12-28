@@ -45,7 +45,7 @@ void main(){
 export const SHELL_FRAGMENT = /* glsl */ `
 precision highp float;
 varying vec3 vDir;varying vec3 vPos;varying vec3 vOut;varying float vLayer;
-uniform samplerCube uMap;uniform float uGlow,uDirect,uTime;
+uniform samplerCube uMap;uniform float uGlow,uDirect,uTime,uEmbers;
 vec3 turn(vec3 p,float a){float c=cos(a),s=sin(a);return vec3(c*p.x+s*p.z,p.y,-s*p.x+c*p.z);}
 void main(){
   vec3 away=cameraPosition-vPos;
@@ -57,6 +57,8 @@ void main(){
   // Blue-green near the star, where the light is fiercest, and rosy at the front.
   c*=mix(vec3(.66,1.12,1.2),vec3(1.22,.92,.92),vLayer);
   c+=mix(vec3(.0010,.0050,.0062),vec3(.0100,.0034,.0036),vLayer);
+  // What little a giant leaves behind when it goes out is only dust, and barely warm.
+  c=mix(c,dot(c,vec3(.45,.35,.2))*vec3(1.5,.46,.24),uEmbers);
   // It thins as it reaches the eye, or it would cut through the view like a sheet.
   float near=smoothstep(.5,18.,length(away));
   gl_FragColor=vec4(c*depth*near*uGlow*mix(1.,.8,uDirect),1.);

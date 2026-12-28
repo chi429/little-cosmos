@@ -10,15 +10,17 @@ import { dustEdges, dustiness, gasGlow, grips, ringLight } from '../../simulatio
 import { runtime, type SunBody } from '../../simulation/runtime';
 import { stroll } from '../../simulation/stroll';
 import { STAR_ID, standAt, trueStarRadius } from '../../simulation/sizes';
-import { lightShares, ownWarmth, starWarmth, sunsOf, type StarType, type Sun } from '../../simulation/stars';
+import { fallsDark, lightShares, ownWarmth, starWarmth, sunsOf, type StarType, type Sun } from '../../simulation/stars';
 import { useIsLowQuality } from '../../store/settingsStore';
 import { useUi } from '../../store/uiStore';
+import { stillHiding } from '../../missions/vanishingStar';
+import { useMissions } from '../../store/missionStore';
 import { useUniverse } from '../../store/universeStore';
 import { clamp, damp, lerp, smoothstep } from '../../utils/math';
 import { HOT, RIM, benders, followed, turnGas } from '../effects/BentLight';
 import { pixelAt } from '../lens';
 import { quad, sharedUniforms, sphereHigh, sphereLow } from '../shared';
-import { RING_LIGHT, STAR_LOOKS } from './looks';
+import { EMBER, RING_LIGHT, STAR_LOOKS } from './looks';
 
 const hitMaterial = new THREE.MeshBasicMaterial({ visible: false });
 /** How far a pulsar's beams reach, in scene units, and how wide they open. */
@@ -38,7 +40,7 @@ const createUniforms = (type: StarType) => {
 };
 /** For a black hole drawn flat: its dark middle and the ring round it. */
 const createHole = (uStar: { value: number }) => ({
-  uSize: { value: 1 }, uStar, uGone: { value: 0 }, uFed: { value: 0 }, uTurn: { value: 0 },
+  uSize: { value: 1 }, uStar, uGone: { value: 0 }, uFed: { value: 0 }, uTurn: { value: 0 }, uPlain: { value: 1 },
   uRim: { value: new THREE.Color(...RIM) }, uHot: { value: new THREE.Color(...HOT) },
   // The gas round it, where its light is followed. The flat of the orbits is the flat of the scene.
   uGas: { value: new THREE.Vector3() }, uPlane: { value: new THREE.Vector4(0, 1, 0, 0) }, uAcross: { value: new THREE.Vector3(1, 0, 0) },
@@ -60,6 +62,8 @@ function roomFor(sun: SunBody, suns: readonly Sun[]) {
   }
   return room;
 }
+/** How much light is left for the worlds when their giant has gone out, and only its small partner shines. */
+const LEFT = 0.4;
 /** Glows add up, so stars that share the sky each have a softer one. */
 const SOFTER = [1, 0.8, 0.68] as const;
 
@@ -76,6 +80,7 @@ export function Star() {
       goal.g += g * shares[i]!;
       goal.b += b * shares[i]!;
     });
+    if (star.vanishing && fallsDark(star)) goal.multiplyScalar(LEFT);
     // Whatever is falling into a black hole shines, and that is light for the worlds too.
     const fed = ringLight(star, dustiness(dust));
     goal.r += RING_LIGHT[0] * fed;
@@ -119,6 +124,8 @@ function OneStar({ sun, slot }: { sun: SunBody; slot: number }) {
   const gone = useRef(0);
   /** How brightly the gas close round it shines by now. */
   const glow = useRef(0);
+  /** How plainly a black hole's ring marks where it is. Less for one that somebody still has to find. */
+  const plain = useRef(1);
   const goal = useMemo(() => new THREE.Color(), []);
   const middle = useMemo(() => new THREE.Vector3(), []);
   /** How much harder it burns than it would by itself, in powers of ten. */
@@ -157,9 +164,11 @@ function OneStar({ sun, slot }: { sun: SunBody; slot: number }) {
     const fresh = !!me && sun.radius < 0.3;
     if (me) kind.current = me.type;
     const type = kind.current;
-    const look = STAR_LOOKS[type];
+    // A giant goes through colours of its own on the way.
+    const turning = index ? null : ageing.colour;
+    const look = turning?.look === 'ember' ? EMBER : STAR_LOOKS[turning?.look as StarType | undefined ?? type];
     // One that is growing old changes far more slowly than one that has been swapped.
-    const k = fresh ? 1 : ageing.share ?? 1 - Math.exp(-3 * dt);
+    const k = turning ? turning.share : fresh ? 1 : ageing.share ?? 1 - Math.exp(-3 * dt);
     // At its real size it fills so much of the view that its glow would wash out everything, itself included.
     // From the ground of a world it is just as large, and has to share the view with whoever lives there.
     grounded.current = damp(grounded.current, stroll.planetId ? 1 : 0, 2.5, dt);
@@ -194,16 +203,16 @@ function OneStar({ sun, slot }: { sun: SunBody; slot: number }) {
     u.uStrength.value = (1 - veiled.current) * softer.current * (low ? 1.25 : 0.85) * (1 - ageing.glowing * (low ? 0.5 : 0.15)) * lerp(1, 0.7, runtime.real) * lerp(1, low ? 0.4 : 0.5, grounded.current) * (1 + fierce.current * (fierce.current > 0 ? 0.2 : 0.25));
     body.current?.scale.setScalar(r);
     // A star that is turned into a black hole goes dark first, and then its light is bent round where it was.
-    gone.current = fresh ? Number(dark) : damp(gone.current, dark && me ? 1 : 0, 3, dt);
+    gone.current = !index && ageing.out !== null ? ageing.out : fresh ? Number(dark) : damp(gone.current, dark && me ? 1 : 0, 3, dt);
     const there = smoothstep(DARK[0], DARK[1], gone.current) * (1 - grounded.current);
-    // Round a black hole by itself, dust is glowing gas too.
-    const alone = suns.length === 1;
+    // Round a black hole by itself, dust is glowing gas too. So it is where whatever else there is keeps well away.
+    const alone = suns.length === 1 || (!index && !!star.vanishing);
     if (!index) {
       followed.amount = alone ? there : 0;
       turnGas();
     }
     // The gas keeps clear of any other star. At its real size the black hole is a speck, and so is its ring.
-    const spread = lerp(dustEdges(alone ? runtime.starRadius : sun.radius)[1], r * GAS_SPAN, runtime.real);
+    const spread = lerp(dustEdges(alone ? runtime.core : sun.radius)[1], r * GAS_SPAN, runtime.real);
     const outer = alone ? spread : Math.min(spread, roomFor(sun, suns));
     const shining = glow.current * smoothstep(1.4, 2.2, outer / r);
     const gassy = shining > 0.004;
@@ -215,6 +224,11 @@ function OneStar({ sun, slot }: { sun: SunBody; slot: number }) {
     bend.fed = fed;
     bend.glow = shining;
     bend.outer = outer;
+    const { mode } = useUniverse.getState();
+    const hiding = !index && stillHiding(mode, useMissions.getState().progress, star);
+    // While it is only just going out, it never shines out in the first place.
+    plain.current = hiding && ageing.current ? 0 : damp(plain.current, hiding ? 0 : 1, 2, dt);
+    bend.plain = plain.current;
     // Where the picture can't be bent, it is drawn flat instead.
     bend.strength = low ? 0 : there;
     // Sizes are compared in front of an empty sky.
@@ -223,6 +237,7 @@ function OneStar({ sun, slot }: { sun: SunBody; slot: number }) {
     hole.uniforms.uSize!.value = Math.max(r * HOLE_SPAN, glowing ? outer * 2.2 : 0);
     hole.uniforms.uGone!.value = low ? there : 0;
     hole.uniforms.uFed!.value = fed;
+    hole.uniforms.uPlain!.value = plain.current;
     hole.uniforms.uTurn!.value = Math.atan2(camera.position.x - sun.x, camera.position.z - sun.z);
     if (flat.current) {
       flat.current.visible = low && there > 0.004;
@@ -235,7 +250,7 @@ function OneStar({ sun, slot }: { sun: SunBody; slot: number }) {
       beams.current.rotation.y = -sharedUniforms.uTime.value * 0.7;
     }
     // Close together on screen, they would cover each other up. Glowing gas is part of the star, so that can be tapped too.
-    hit.current?.scale.setScalar(me ? Math.max(gassy && there ? Math.min(r * 2, outer) : r * 1.1, perPixel * (suns.length > 1 ? 16 : 24)) : 0.001);
+    hit.current?.scale.setScalar(me ? Math.max(gassy && there ? Math.min(r * 2, outer) : r * 1.1, perPixel * (hiding ? 32 : suns.length > 1 ? 16 : 24)) : 0.001);
 
     // Its real size, once the worlds have lined up.
     const line = runtime.gathered > 0 ? runtime.lineup : null;

@@ -83,7 +83,7 @@ function LoadDialog() {
   const [error, setError] = useState('');
   const [saves, setSaves] = useState<Partial<Record<Slot, SaveFile | null>>>({});
   useEffect(() => {
-    void Promise.all([peek('manual'), peek('previous')]).then(([manual, previous]) => setSaves({ manual, previous }));
+    void Promise.all([peek('manual'), peek('previous'), peek('own')]).then(([manual, previous, own]) => setSaves({ manual, previous, own }));
   }, []);
   const describe = (s: SaveFile | null | undefined, empty: string) =>
     s ? `${s.universe.name}, ${s.universe.planets.length} ${s.universe.planets.length === 1 ? 'world' : 'worlds'}, ${new Date(s.savedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}` : empty;
@@ -104,6 +104,7 @@ function LoadDialog() {
   };
   return (
     <Dialog title="Load a universe">
+      {saves.own && <Row title="Your own system" note={`${describe(saves.own, '')}. Kept while you are away in The Vanishing Star.`}><Button tone="primary" onClick={() => load('own')}>Go back</Button></Row>}
       <Row title="Your save" note={describe(saves.manual, 'Nothing saved in this browser yet.')}><Button tone="primary" disabled={!saves.manual} onClick={() => load('manual')}>Load</Button></Row>
       <Row title="From a file" note="Open a JSON file you exported earlier.">
         <Button onClick={() => file.current?.click()}>Import JSON</Button>

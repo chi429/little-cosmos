@@ -7,7 +7,7 @@ const world = (id: string, name: string, type: string, distance: number, phase: 
   ({ id, name, type, radius: 0.9, distance, color: '#dcbf95', moons: 0, seed: 238, phase, ...more });
 const maris = world('maris', 'Maris', 'ocean', 1.08, 0.75, { atmosphere: 0.45, water: 0.55, waterTarget: 0.55, life: 1, lifeSeeded: true, lights: 0.8, stability: 1, color: '#8a9a5e' });
 const cinder = world('cinder', 'Cinder', 'rocky', 1.9, 3.4, { radius: 0.8, atmosphere: 0.05, water: 0, color: '#82766e', seed: 571, land: { height: 1.45, shaped: [] } });
-const EARLIER = ['first-life', 'frozen-frontier', 'ring-maker', 'ocean-of-life', 'two-moons', 'stable-system', 'red-giant', 'first-footprints', 'deep-sky'];
+const EARLIER = ['first-life', 'frozen-frontier', 'ring-maker', 'ocean-of-life', 'two-moons', 'stable-system', 'red-giant', 'vanishing-star', 'first-footprints', 'deep-sky'];
 type Progress = { missionId: string; status: string; planetId: string | null; flags: string[] };
 const saved = ({ mode = 'discovery', planets = [maris] as object[], completed = EARLIER, progress = { missionId: 'deep-sky', status: 'complete', planetId: null, flags: [] } as Progress, found = [] as string[] } = {}) => JSON.stringify({
   format: 'little-cosmos', version: 1,

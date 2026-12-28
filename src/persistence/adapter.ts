@@ -2,7 +2,7 @@
  * Where saves live. Async on purpose: a cloud-backed adapter can be swapped in
  * without touching the save manager or the interface.
  */
-export type Slot = 'autosave' | 'manual' | 'previous';
+export type Slot = 'autosave' | 'manual' | 'previous' | 'own';
 
 export interface PersistenceAdapter {
   read(slot: Slot): Promise<unknown | null>;

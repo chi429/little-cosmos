@@ -61,5 +61,11 @@ export const STAR_LOOKS: Record<StarType, StarLook> = {
   },
 };
 
+/** The last of a giant's light: deep red, and fading from the edge in. */
+export const EMBER: StarLook = {
+  cool: [0.05, 0.0016, 0.0006], mid: [0.19, 0.0085, 0.0014], hot: [0.62, 0.052, 0.006], rim: [0.16, 0.008, 0.002],
+  halo: [0.34, 0.045, 0.012], glow: [0.4, 0.09, 0.03], spots: 0.6, grain: 0.42, light: [0.6, 0.32, 0.2],
+};
+
 /** What a ring of dust gives the worlds as it falls into a black hole: far more than the starlight, and as warm as a fire. */
 export const RING_LIGHT: Rgb = [1.0, 0.74, 0.46];

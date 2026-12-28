@@ -9,7 +9,7 @@ const alive = { atmosphere: 0.45, water: 0.55, waterTarget: 0.55, life: 1, lifeS
 const maris = world('maris', 'Maris', 'ocean', 1.08, 0.75, { ...alive, color: '#8a9a5e' });
 const lumi = world('lumi', 'Lumi', 'super-saturn', 5.4, 2.8, { radius: 2 });
 const aria = world('aria', 'Aria', 'gas', 3.4, 4, { radius: 2.1, color: '#dfae78', rings: true, moons: 2, seed: 418 });
-const EARLIER = ['first-life', 'frozen-frontier', 'ring-maker', 'ocean-of-life', 'two-moons', 'stable-system', 'red-giant', 'first-footprints'];
+const EARLIER = ['first-life', 'frozen-frontier', 'ring-maker', 'ocean-of-life', 'two-moons', 'stable-system', 'red-giant', 'vanishing-star', 'first-footprints'];
 const saved = ({ mode = 'discovery', planets = [maris, lumi], completed = EARLIER, progress = { missionId: 'first-footprints', status: 'complete', planetId: null as string | null, flags: [] as string[] }, met = [] as string[] } = {}) => JSON.stringify({
   format: 'little-cosmos', version: 1,
   universe: { name: 'The Daydream System', mode, planets },

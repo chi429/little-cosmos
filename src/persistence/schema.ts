@@ -146,7 +146,7 @@ function parseStar(v: unknown): Star {
   const s = isObj(v) ? v : {};
   // A star nobody can make out keeps nobody company.
   const others = (Array.isArray(s.others) ? s.others : []).filter((o): o is Obj => isObj(o) && isStarType(o.type)).slice(0, MAX_STARS - 1).map(parseSun);
-  const sized: Star = { ...parseSun(s), ...(others.length && { others }) };
+  const sized: Star = { ...parseSun(s), ...(others.length && { others }), ...(others.length && s.vanishing === true && { vanishing: true }) };
   return typeof s.warmth === 'number' && Number.isFinite(s.warmth) ? heatStar(sized, s.warmth) : sized;
 }
 

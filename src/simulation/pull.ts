@@ -7,10 +7,10 @@ import type { Dust, Planet } from '../types/planet';
 import { clamp, damp, lerp } from '../utils/math';
 import { NEAREST } from './orbitalPhysics';
 import { LIMITS, isGiant } from './planetFactory';
-import { darkShare, isAlone, isDarkSun, sunsOf, type Star } from './stars';
+import { TAKEN, darkShare, isAlone, isDarkSun, sunsOf, type Star } from './stars';
 
 /** Closer in than this, in AU, a world comes apart. Giants are puffed up with gas, so theirs is easier to take. */
-export const PULL_LIMIT = { giant: 0.05, solid: 0.03 } as const;
+export const PULL_LIMIT = { giant: 0.05, solid: TAKEN } as const;
 export const pullLimit = (p: Pick<Planet, 'type'>) => (isGiant(p.type) ? PULL_LIMIT.giant : PULL_LIMIT.solid);
 
 /** How hard the star is pulling a world apart: 0 where it can hold together, just above that inside the limit, 1 at the very closest. */
@@ -109,6 +109,8 @@ const heft = (p: Planet) => Math.min(isGiant(p.type) ? 2.2 : 1.4, Math.max(0.55,
 export const dustiness = (dust: readonly Dust[]) => 1.35 * (1 - Math.exp(-dust.reduce((sum, d) => sum + d.taken * heft(d.world), 0) * 1.9));
 /** How brightly a black hole shines by gas of its own. A world that is pulled apart makes it brighter still. */
 const GAS_GLOW = 0.7;
+/** All the dust goes to the first star, rather than round it and its company together. */
+const getsAll = (star: Star, i: number) => isAlone(star) || (!!star.vanishing && !i);
 /**
  * How brightly the gas close round star number `i` shines, 0–1. Only a black hole has any.
  * By itself it also gets all the dust there is. With company the dust goes round all of them, and little of it comes so close.
@@ -116,13 +118,14 @@ const GAS_GLOW = 0.7;
 export const gasGlow = (star: Star, i: number, dusty: number) => {
   const sun = sunsOf(star)[i];
   if (!sun || !isDarkSun(sun)) return 0;
-  return isAlone(star) ? Math.min(1, (sun.gas ? GAS_GLOW : 0) + dusty) : sun.gas ? Math.min(1, GAS_GLOW + 0.3 * dusty) : 0;
+  return getsAll(star, i) ? Math.min(1, (sun.gas ? GAS_GLOW : 0) + dusty) : sun.gas ? Math.min(1, GAS_GLOW + 0.3 * dusty) : 0;
 };
 /** How much light the worlds get from whatever is on its way into black holes, 0–1. */
 export const ringLight = (star: Star, dusty: number) => {
+  if (getsAll(star, 0)) return gasGlow(star, 0, dusty);
   const suns = sunsOf(star);
   const gas = suns.reduce((sum, _, i) => sum + gasGlow(star, i, dusty), 0) / suns.length;
-  return Math.min(1, isAlone(star) ? gas : gas + darkShare(star) * Math.min(1, dusty));
+  return Math.min(1, gas + darkShare(star) * Math.min(1, dusty));
 };
 /** What each world has given to the ring, as shares of all of it. */
 export const dustShares = (dust: readonly Dust[]) => {

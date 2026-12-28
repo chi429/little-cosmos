@@ -9,7 +9,7 @@ const alive = { atmosphere: 0.45, water: 0.55, waterTarget: 0.55, life: 1, lifeS
 const maris = world('maris', 'Maris', 'ocean', 1.08, 0.75, { ...alive, color: '#8a9a5e' });
 const petal = world('petal', 'Petal', 'bloom', 1.12, 0.6, { ...alive, seed: 77, color: '#d9a0c4' });
 const lumi = world('lumi', 'Lumi', 'super-saturn', 5.4, 2.8, { radius: 2 });
-const EARLIER = ['first-life', 'frozen-frontier', 'ring-maker', 'ocean-of-life', 'two-moons', 'stable-system', 'red-giant'];
+const EARLIER = ['first-life', 'frozen-frontier', 'ring-maker', 'ocean-of-life', 'two-moons', 'stable-system', 'red-giant', 'vanishing-star'];
 /** A save from a player who has finished every mission before this one, as older versions wrote it. */
 const saved = (mode: 'free' | 'discovery', planets: object[], completed = EARLIER) => JSON.stringify({
   format: 'little-cosmos', version: 1,

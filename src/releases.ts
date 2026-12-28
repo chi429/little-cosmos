@@ -15,6 +15,14 @@ export interface Release {
  */
 export const RELEASES: Release[] = [
   {
+    id: 'vanishing-star', date: '2026-12-28', title: 'The Vanishing Star',
+    notes: [
+      'A new mission: a giant star goes out without a sound, and you find out what is still there.',
+      'Open Discoveries to play it, once you have finished The Red Giant.',
+      'Your own system is kept safe while you are away, and there is a button to go home at the end.',
+    ],
+  },
+  {
     id: 'clouds-and-haze', date: '2026-12-28', title: 'Clouds of your own',
     notes: [
       'Choose how a giant planet looks. Tap one and find Clouds to change its stripes, swirls, storms and colours.',

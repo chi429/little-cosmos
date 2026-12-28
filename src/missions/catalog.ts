@@ -12,6 +12,7 @@ import { redGiant } from './redGiant';
 import { ringMaker } from './ringMaker';
 import { stableSystem } from './stableSystem';
 import { twoMoons } from './twoMoons';
+import { vanishingStar } from './vanishingStar';
 
 /** Playable missions, in order. Add a definition here and the engine and UI pick it up. */
 export const MISSIONS: Record<string, MissionDefinition> = {
@@ -22,6 +23,7 @@ export const MISSIONS: Record<string, MissionDefinition> = {
   [twoMoons.id]: twoMoons,
   [stableSystem.id]: stableSystem,
   [redGiant.id]: redGiant,
+  [vanishingStar.id]: vanishingStar,
   [firstFootprints.id]: firstFootprints,
   [deepSky.id]: deepSky,
   [fallenStar.id]: fallenStar,

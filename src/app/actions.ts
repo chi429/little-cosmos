@@ -4,10 +4,11 @@ import { choosePlanet, focusBelt, focusPlanet, focusStar } from '../hooks/useFoc
 import { MISSIONS, hasGift, partnerWanted } from '../missions/catalog';
 import { currentStepIndex, type MissionAction, type MissionProgress } from '../missions/missionEngine';
 import { carryingStep, redGiant } from '../missions/redGiant';
+import { VANISHING_STAR, VESPER } from '../missions/vanishingStar';
 import { stableSystem } from '../missions/stableSystem';
 import { twoMoons } from '../missions/twoMoons';
 import { backup } from '../persistence/saveManager';
-import { LOOSER, ageing, type Cue } from '../simulation/ageing';
+import { LOOSER, ageing, giantIs, type Cue } from '../simulation/ageing';
 import { carrier, findShelter, isSnug, living, stranded } from '../simulation/carrying';
 import { thrown } from '../simulation/comets';
 import { beamAngle, eclipses, isLate, shadowsOn, wellPlaced } from '../simulation/eclipse';
@@ -27,13 +28,14 @@ import { useMissions } from '../store/missionStore';
 import { useSettings } from '../store/settingsStore';
 import { useUi } from '../store/uiStore';
 import { chosenSun, currentPlacing, currentWarmth, useUniverse, type UniverseState } from '../store/universeStore';
-import { DEFAULT_STAR, MAX_STARS, addSun, darkShare, isAlone, isDark, removeSun, sunsOf, swapSun, type StarType } from '../simulation/stars';
+import { DEFAULT_STAR, MAX_STARS, addSun, darkShare, fallsDark, isAlone, isDark, isHanded, removeSun, sunsOf, swapSun, type StarType } from '../simulation/stars';
 import { visitors, type VisitorKind } from '../simulation/visitors';
 import { wrecks } from '../simulation/wreck';
 import type { PlanetType } from '../types/planet';
 import { DEEP_SKY } from '../missions/deepSky';
 import { FIRST_FOOTPRINTS } from '../missions/firstFootprints';
 import { findStar, keepStar, liftStar, watchSky } from './fallenStar';
+import { giveCrumb, kindle, meetTwoStars, pictureHole, story } from './vanishingStar';
 import { followSong, goDown, helpAlong, singBack, withCompany } from './wildlife';
 import type { Scale } from '../utils/math';
 import { turned } from '../utils/sphere';
@@ -76,25 +78,30 @@ export function letStarPull(dt: number) {
   if (!pulled) return;
   // Not while a hand is still on the slider, or the view would swing away from under it.
   if (worthSeeing && !ui.tuningOrbit) {
-    if (worthSeeing === watched && ui.view === 'system') ui.setView('planet');
+    const going = planet(watched);
+    // Something this close to a black hole is best seen from beside the black hole.
+    if (worthSeeing === watched && ui.view === 'system') ui.setView(going && isHanded(going.distance, u.star) ? 'star' : 'planet');
     worthSeeing = null;
   }
   // A black hole takes hold as a star does, and no harder.
-  const dark = isDark(u.star);
+  const dark = fallsDark(u.star);
   for (const p of pulled.caught) {
     if (p.id === watched) worthSeeing = p.id;
-    ui.toast(`The ${dark ? 'black hole' : 'star'} has hold of ${p.name}`, p.nests?.length ? 'Everybody who lives there got away in time. Move it further out to save what is left.' : 'Its air is going first. Move it further out to save it, or stay and watch.');
+    ui.toast(`The ${dark ? 'black hole' : 'star'} has hold of ${p.name}`, p.nests?.length ? 'Everybody who lives there got away in time. Move it further out to save what is left.' : `${p.atmosphere > 0.02 ? 'Its air is going first. ' : ''}Move it further out to save it, or stay and watch.`);
     navigator.vibrate?.([20, 50, 20]);
   }
   for (const p of pulled.lost) {
     const b = runtime.bodies.get(p.id);
     if (b) ui.pulse({ kind: 'remove', planetId: p.id, at: { x: b.x, y: b.y, z: b.z, radius: b.radius * 1.6 } });
     sound.shatter();
-    ui.toast(`${p.name} is a ring of dust now`, dark
+    // The first one it is ever given is what the whole story has been leading up to.
+    const first = dark && story()?.pictured && !story()?.ring;
+    if (!first) ui.toast(`${p.name} is a ring of dust now`, dark
       ? 'It goes round the black hole, and shines as it falls in. You can bring it back from the black hole’s panel.'
       : 'It goes round its star with the rest. You can bring it back from the star’s panel.');
     useMissions.getState().discover('star-ring');
     noticeStars();
+    if (first) return kindle();
     if (p.id !== watched) continue;
     if (ui.view === 'sizes') stepBack();
     else focusStar();
@@ -153,8 +160,8 @@ export function changeStar(type: StarType) {
 /** Why there can't be another star just now, or null if there can. */
 export const noMoreStars = ({ star, mode }: Pick<UniverseState, 'star' | 'mode'>, { missionId, status }: MissionProgress): 'full' | 'story' | null =>
   sunsOf(star).length >= MAX_STARS ? 'full'
-    // It is the story of one star, and its warm zone is what everybody has to follow.
-    : mode === 'discovery' && missionId === redGiant.id && status === 'active' ? 'story' : null;
+    // One is the story of a single star, whose warm zone everybody has to follow. In the other nothing may change but the giant.
+    : mode === 'discovery' && (missionId === redGiant.id || missionId === VANISHING_STAR) && status === 'active' ? 'story' : null;
 
 /** Gives the star some company. */
 export function createSun() {
@@ -234,6 +241,8 @@ export function thickenAirOn(id: string) {
 export function seedLifeOn(id: string) {
   const p = planet(id);
   if (!p || !canSeedLife(p, currentWarmth()).ok) return;
+  const giant = giantIs(useUniverse.getState().star);
+  if (giant && giant !== 'dark') return useUi.getState().toast('There isn’t time for life here', 'Earth was hundreds of millions of years old before there was any sign of life. A giant like this is gone long before that.');
   useUniverse.getState().seedLife(id);
   useUi.getState().pulse({ kind: 'life', planetId: id });
   focusPlanet(id);
@@ -405,12 +414,31 @@ function startYoung() {
   sound.create();
 }
 
+/** The giant grows old, and then it goes out. Watched from beside it, with time running, to see all that doesn't change. */
+function ageGiant() {
+  const ui = useUi.getState();
+  const u = useUniverse.getState();
+  const stage = useMissions.getState().progress.flags.includes('swell') ? 'gone' : 'swell';
+  const sea = u.planets.find((p) => p.id === VESPER) ?? u.planets.find((p) => p.water > 0.2);
+  ageing.begin(stage, u.star, sea?.id ?? null);
+  u.select(null);
+  if (u.paused) u.togglePaused();
+  ui.setMoon(null);
+  ui.setNight(false);
+  ui.setRealSizes(false);
+  ui.setView('star');
+  ui.setSpectacle(true);
+  if (stage === 'gone') sound.sink();
+  else sound.swell(false);
+}
+
 /** The star grows older: amber, then red, and at last it breathes itself out. */
 export function ageStar() {
   const ui = useUi.getState();
   const u = useUniverse.getState();
   if (ui.spectacle) return;
-  const { flags } = useMissions.getState().progress;
+  const { missionId, flags } = useMissions.getState().progress;
+  if (missionId === VANISHING_STAR) return ageGiant();
   const stage = !flags.includes('amber') ? 'amber' : !flags.includes('red') ? 'red' : 'cloud';
   keepAsItWas();
   // First, so the camera knows what it is there for.
@@ -434,11 +462,12 @@ export function followAgeing({ star, changing, view, over }: Cue) {
   if (star) u.setStar(star);
   if (view === 'close' && c.leadId) {
     u.select(c.leadId);
-    useUi.getState().setNight(true); // from behind a world, looking back at the star
+    if (c.stage === 'cloud') useUi.getState().setNight(true); // from behind a world, looking back at the star
+    else useUi.getState().setView('planet'); // to see its sea freeze over
   }
   if (view === 'back' && c.leadId) {
     u.select(null);
-    useUi.getState().setView('system');
+    useUi.getState().setView(ageing.ofGiant ? 'star' : 'system');
   }
   if (over) endAgeing();
 }
@@ -451,11 +480,14 @@ export function endAgeing() {
   if (!c.changed && c.stage === 'cloud') u.widenOrbits(LOOSER);
   u.setStar(c.to);
   if (c.stage === 'cloud') u.setSky({ cloud: true });
+  // Whatever the giant had taken went with it, so there is nothing to see it by.
+  if (c.stage === 'gone') u.sweepDust();
+  const from = ageing.ofGiant ? 'star' : 'system';
   ageing.finish();
   const ui = useUi.getState();
-  if (ui.view !== 'system') {
+  if (ui.view !== from) {
     u.select(null);
-    ui.setView('system');
+    ui.setView(from);
   }
   useMissions.getState().mark(c.stage);
   ui.setSpectacle(false);
@@ -644,7 +676,8 @@ function giveWarmth() {
   noticeStars();
 }
 function begin(id: string) {
-  giveWarmth();
+  // That one brings its own stars.
+  if (id !== VANISHING_STAR) giveWarmth();
   useMissions.getState().start(id);
   useUniverse.getState().setMode('discovery');
   useUi.getState().close();
@@ -729,7 +762,14 @@ export function runMissionAction(kind: MissionAction, everyoneElse = false) {
       return planetId ? liftStar(planetId) : undefined;
     case 'keep-star':
       return planetId ? keepStar(planetId) : undefined;
+    case 'two-stars':
+      return void meetTwoStars();
+    case 'find-hole':
+      return focusStar(0);
+    case 'give-world':
+      return giveCrumb();
     case 'open-camera':
+      if (missionId === VANISHING_STAR) return pictureHole();
       if (!planetId) return;
       // First, so the camera knows what it is there for.
       useUi.getState().setPhoto(true);

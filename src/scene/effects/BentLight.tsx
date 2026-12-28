@@ -21,9 +21,11 @@ export interface Bender {
   /** The gas close round it: how brightly it shines, 0–1, and how far out it goes. */
   glow: number;
   outer: number;
+  /** How plainly its thin ring marks where it is from far off, 0–1. Less while somebody still has to find it. */
+  plain: number;
 }
 /** One for each star there can be. The stars fill these in as they are drawn. */
-export const benders: Bender[] = Array.from({ length: MAX_STARS }, () => ({ x: 0, z: 0, radius: 0, strength: 0, fed: 0, glow: 0, outer: 0 }));
+export const benders: Bender[] = Array.from({ length: MAX_STARS }, () => ({ x: 0, z: 0, radius: 0, strength: 0, fed: 0, glow: 0, outer: 0, plain: 1 }));
 
 /**
  * What is close round a black hole is gas, glowing, and so close that its light is bent right over the top and
@@ -64,6 +66,7 @@ uniform vec3 uHot;
 uniform vec4 uLens;   // from the screen to a line of sight
 uniform vec3 uMiddle; // the middle of the ring of dust, as we see it
 uniform vec3 uEdges;  // the ring's inner and outer edge, and how much of a ring there is
+uniform float uPlain[${MAX_STARS}]; // how plainly the thin ring shows from far off
 uniform vec3 uGas[${MAX_STARS}];   // the gas close round each: its outer edge, how much there is, and how far round it has gone
 ${GAS}
 
@@ -151,7 +154,7 @@ void mainImage(const in vec4 inputColor,const in vec2 uv,out vec4 outputColor){
     float out_=step(1.,th);
     ring+=.09*exp(-max(th-1.,0.)*11.)*out_;
     // From far off that ring is all there is to find it by. From close by, the bent stars show where it is.
-    float faint=mix(.2,1.,smoothstep(.012,.06,w));
+    float faint=mix(.2,1.,smoothstep(.012,.06,w)*uPlain[i]);
     // Beside glowing gas, that thin ring of starlight is far too faint to find.
     float lit=gassy?min(1.,own.y*3.):0.;
     col+=seen*ring*(uRim*faint*(1.-lit)+uHot*(gassy?0.:give.z)*1.3);
@@ -181,6 +184,7 @@ class BentLightEffect extends Effect {
   private readonly edges = new THREE.Vector3();
   private readonly across = new THREE.Vector3();
   private readonly gas = Array.from({ length: MAX_STARS }, () => new THREE.Vector3());
+  private readonly plain = Array.from({ length: MAX_STARS }, () => 1);
   private readonly point = new THREE.Vector4();
   private readonly up = new THREE.Vector3();
 
@@ -200,6 +204,7 @@ class BentLightEffect extends Effect {
     uniforms.set('uEdges', new THREE.Uniform(this.edges));
     uniforms.set('uAcross', new THREE.Uniform(this.across));
     uniforms.set('uGas', new THREE.Uniform(this.gas));
+    uniforms.set('uPlain', new THREE.Uniform(this.plain));
   }
 
   /** Where each black hole is on the screen just now. Asked for each time the picture is drawn, a wallpaper included. */
@@ -221,13 +226,14 @@ class BentLightEffect extends Effect {
       this.give[n]!.set(b.radius * RING, b.strength, b.fed, Math.atan2(eye.matrixWorld.elements[12]! - b.x, eye.matrixWorld.elements[14]! - b.z));
       // Sizes are compared in front of an empty sky.
       const glow = b.glow * b.strength * (1 - runtime.gathered);
+      this.plain[n] = b.plain;
       this.gas[n]!.set(b.outer, glow > 0.004 ? glow : 0, followed.turned);
       n++;
     }
     this.count.value = n;
 
     // The ring of dust lies flat, round the middle of the system. From here, that is where and which way up.
-    const [inner, outer] = dustEdges(runtime.starRadius);
+    const [inner, outer] = dustEdges(runtime.core);
     this.edges.set(inner, outer, n ? Math.min(1, fed * 4) * (1 - followed.amount) : 0);
     this.across.set(1, 0, 0).transformDirection(eye.matrixWorldInverse);
     this.lens.set(1 / p[0]!, 1 / p[5]!, p[8]! / p[0]!, p[9]! / p[5]!);

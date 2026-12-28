@@ -1,12 +1,16 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createWorld, startMission, startThrowing } from '../../app/actions';
+import { goHome } from '../../app/vanishingStar';
 import { useInsets } from '../../hooks/useInsets';
 import { MISSIONS, nextMission } from '../../missions/catalog';
+import { VANISHING_STAR } from '../../missions/vanishingStar';
+import { awaitsAtHome } from '../../persistence/saveManager';
 import { TYPE_INFO } from '../../simulation/planetFactory';
 import { useMissions } from '../../store/missionStore';
 import { useUi } from '../../store/uiStore';
 import { useUniverse } from '../../store/universeStore';
 import { useAlbum } from '../../store/albumStore';
+import type { Dust } from '../../types/planet';
 import { Button } from '../ui/Button';
 import { Postcard } from '../ui/Postcard';
 import { SkyColors } from './SkyColors';
@@ -23,7 +27,13 @@ export function MissionComplete() {
   const type = def.rewards.unlocks[0];
   const comets = def.rewards.gift === 'comets';
   const label = type ? TYPE_INFO[type].label : '';
-  const picture = useAlbum((s) => s.pictures[0]);
+  // This one was played in a system of its own, and theirs is waiting for them.
+  const away = def.id === VANISHING_STAR;
+  const picture = useAlbum((s) => (away ? s.pictures.find((p) => p.subject === 'bent-light') : undefined) ?? s.pictures[0]);
+  // Usually Crumb, unless they gave it another name, or gave another world.
+  const given = useUniverse((s) => s.dust.reduce<Dust | null>((most, d) => (d.taken > (most?.taken ?? 0) ? d : most), null)?.world.name ?? 'Crumb');
+  const [home, setHome] = useState<string | null>(null);
+  useEffect(() => { if (away) void awaitsAtHome().then(setHome); }, [away]);
   // Frame the world in whatever height the message leaves free.
   const message = useRef<HTMLDivElement>(null);
   const [covered, setCovered] = useState(330);
@@ -31,7 +41,7 @@ export function MissionComplete() {
   const down = useUi((s) => s.down);
   useInsets(Math.round(innerHeight * 0.07), 0, covered, 0, down ? 'down' : 'usual');
   const primary = useRef<HTMLButtonElement>(null);
-  useEffect(() => primary.current?.focus({ preventScroll: true }), []);
+  useEffect(() => primary.current?.focus({ preventScroll: true }), [home]);
   const free = () => { useUniverse.getState().setMode('free'); close(); };
   return (
     <div role="dialog" aria-modal="true" aria-label={def.completion.title} className="absolute inset-0 z-30 flex flex-col justify-end"
@@ -64,6 +74,11 @@ export function MissionComplete() {
                 <SkyColors className="mt-1.5 justify-center" />
                 <p className="mt-1.5 text-sm text-soft [@media(max-height:640px)]:hidden">They are in the star’s panel whenever you want a change.</p>
               </div>
+            ) : away ? (
+              <>
+                {picture?.subject === 'bent-light' && <Postcard url={picture.url} title={picture.title} className="w-32 shrink-0 -rotate-3 [@media(max-height:700px)]:w-24" />}
+                <p className="max-w-56">All that light is {given}<span className="block text-sm text-soft [@media(max-height:360px)]:hidden">You can have a black hole in any system. Choose it in the star’s panel.</span></p>
+              </>
             ) : (
               <>
                 {picture && <Postcard url={picture.url} title={picture.title} className="w-32 shrink-0 -rotate-3" />}
@@ -72,9 +87,10 @@ export function MissionComplete() {
             )}
           </div>
           <div className="fade-up mt-6 flex flex-col justify-center gap-2.5 sm:flex-row [@media(max-height:480px)]:m-0" style={{ animationDelay: '2.3s' }}>
-            {next && <Button ref={primary} tone="primary" className="min-h-12 px-6" onClick={() => startMission(next.id)}>Next: {next.title}</Button>}
+            {home && <Button ref={primary} tone="primary" className="min-h-12 px-6" onClick={() => { close(); void goHome(); }}>Back to {home}</Button>}
+            {next && !home && <Button ref={primary} tone="primary" className="min-h-12 px-6" onClick={() => startMission(next.id)}>Next: {next.title}</Button>}
             {comets && <Button ref={next ? undefined : primary} tone={next ? 'plain' : 'primary'} className="min-h-12 px-6" onClick={() => { free(); startThrowing(); }}>Send a comet</Button>}
-            <Button ref={next || comets ? undefined : primary} tone={next || comets ? 'plain' : 'primary'} className="min-h-12 px-6" onClick={free}>Continue in Free Play</Button>
+            <Button ref={next || comets || home ? undefined : primary} tone={next || comets || home ? 'plain' : 'primary'} className="min-h-12 px-6" onClick={free}>{home ? 'Stay here' : 'Continue in Free Play'}</Button>
             {type && <Button className="min-h-12 px-6" onClick={() => { free(); createWorld(type); }}>Create {/^[aeiou]/i.test(label) ? 'an' : 'a'} {label}</Button>}
           </div>
         </div>

@@ -20,6 +20,7 @@ import { moonMotion } from '../../simulation/moons';
 import { hazeNote } from '../../simulation/haze';
 import { dustOf, pullOn } from '../../simulation/pull';
 import { madeFrom, ringBands, ringEdges } from '../../simulation/rings';
+import { fallsDark } from '../../simulation/stars';
 import { FIRST_LIGHT, MAX_WATER_FOR_LIGHTS, canAddWater, canSeedLife, canThickenAir, supportsLife } from '../../simulation/terraforming';
 import { useMissions } from '../../store/missionStore';
 import { useAnimalsOut, useSettings } from '../../store/settingsStore';
@@ -188,11 +189,12 @@ function StarPull({ planet }: { planet: Planet }) {
   const taken = useUniverse((s) => dustOf(s.dust, planet.id)?.taken ?? 0);
   const paused = useUniverse((s) => s.paused);
   const pulling = pullOn(planet) > 0;
+  const star = useUniverse((s) => (fallsDark(s.star) ? 'black hole' : 'star'));
   if (!pulling && !taken) return null;
   const share = `${Math.max(1, Math.round(taken * 100))}%`;
   return (
-    <section aria-label="The star’s pull" className="settle rounded-xl bg-raised p-3">
-      <p className={`font-display text-lg leading-tight ${pulling ? 'text-hot' : ''}`}>{pulling ? 'The star is pulling it apart' : `The star took ${share} of it`}</p>
+    <section aria-label={`The ${star}’s pull`} className="settle rounded-xl bg-raised p-3">
+      <p className={`font-display text-lg leading-tight ${pulling ? 'text-hot' : ''}`}>{pulling ? `The ${star} is pulling it apart` : `The ${star} took ${share} of it`}</p>
       {pulling && (
         <div className="mt-2 h-[5px] overflow-hidden rounded-full bg-raised-2" role="meter" aria-label="Turned to dust" aria-valuenow={Math.round(taken * 100)} aria-valuemin={0} aria-valuemax={100}>
           <div className="h-full origin-left rounded-full bg-hot transition-transform duration-300" style={{ transform: `scaleX(${taken})` }} />

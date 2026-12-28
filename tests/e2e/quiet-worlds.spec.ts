@@ -10,7 +10,7 @@ const families = [{ kind: 'grazer', place: [0.6, 0.2, 0.77], stage: 'home' }, { 
 const maris = world('maris', 'Maris', 'ocean', 1.08, 0.75, { ...alive, color: '#8a9a5e', nests: families });
 const petal = world('petal', 'Petal', 'bloom', 1.12, 2.6, { ...alive, seed: 77, color: '#d9a0c4', nests: families });
 const cinder = world('cinder', 'Pebble', 'rocky', 0.6, 4.2, { atmosphere: 0, water: 0 });
-const EARLIER = ['first-life', 'frozen-frontier', 'ring-maker', 'ocean-of-life', 'two-moons', 'stable-system', 'red-giant', 'first-footprints'];
+const EARLIER = ['first-life', 'frozen-frontier', 'ring-maker', 'ocean-of-life', 'two-moons', 'stable-system', 'red-giant', 'vanishing-star', 'first-footprints'];
 const saved = (planets: object[], completed = EARLIER, discoveries: string[] = []) => JSON.stringify({
   format: 'little-cosmos', version: 1,
   universe: { name: 'The Daydream System', mode: 'free', planets },

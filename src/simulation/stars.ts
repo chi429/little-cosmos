@@ -22,7 +22,19 @@ export interface Star extends Sun {
   warmth?: number;
   /** Left out for a star by itself. */
   others?: readonly Sun[];
+  /**
+   * The first of them is the giant of The Vanishing Star, or what is left of it. The others keep as far off
+   * from beginning to end as it takes when it is at its largest. So whatever becomes of it, they go on
+   * exactly as they were, and so does every world.
+   */
+  vanishing?: true;
 }
+/** How far out the giant's warmth reaches, from first to last. Its mild orbits are a little further out than Saturn's. */
+const GIANT_WARMTH = 10;
+/** A blue giant, with a small yellow star going round it. */
+export const giantPair = (): Star => ({ ...createStar('blue-giant'), warmth: GIANT_WARMTH, others: [createStar('yellow')], vanishing: true });
+/** How large that giant is when it has grown old: as large as they come. */
+export const GIANT_AT_ITS_LARGEST: Sun = { type: 'red-giant', size: 600 };
 /** Most stars in one system. */
 export const MAX_STARS = 3;
 
@@ -112,6 +124,9 @@ export const isDarkSun = (sun: Sun) => sun.type === 'black-hole';
 /** How heavy a black hole is, in Suns. */
 export const holeWeight = (sun: Sun) => sun.size / HOLE_PER_SUN;
 
+/** Whatever is pulled apart here goes to a black hole and shines as it falls in, rather than drifting round as dust. */
+export const fallsDark = (star: Star) => isDark(star) || (!!star.vanishing && isDarkSun(star));
+
 /** Every star in the system, the first one first. */
 export const sunsOf = (star: Star): readonly Sun[] => (star.others?.length ? [star, ...star.others] : [star]);
 export const isAlone = (star: Star) => !star.others?.length;
@@ -120,8 +135,8 @@ export const isDark = (star: Star) => sunsOf(star).every(isDarkSun);
 /** How much of the middle is black hole: 0 for none, 1 where there is nothing else. */
 export const darkShare = (star: Star) => sunsOf(star).filter(isDarkSun).length / sunsOf(star).length;
 const bare = ({ type, size, gas }: Sun): Sun => ({ type, size, ...(gas && { gas }) });
-const together = ([first, ...others]: readonly Sun[], warmth?: number): Star => ({
-  ...bare(first!), ...(warmth !== undefined && { warmth }), ...(others.length && { others: others.map(bare) }),
+const together = ([first, ...others]: readonly Sun[], warmth?: number, vanishing?: true): Star => ({
+  ...bare(first!), ...(warmth !== undefined && { warmth }), ...(others.length && { others: others.map(bare) }), ...(others.length && vanishing && { vanishing }),
 });
 
 const bySize = ({ type, size }: Sun, values: Spread) =>
@@ -156,14 +171,14 @@ export const heatStar = (star: Star, warmth: number): Star =>
   // There is nothing to turn up in a black hole.
   (isDark(star) ? restStar(star) : { ...star, warmth: Number(clamp(warmth, ...WARMTH_LIMITS).toPrecision(3)) });
 /** Back to the heat that suits its kind and size. */
-export const restStar = (star: Star): Star => together(sunsOf(star));
+export const restStar = (star: Star): Star => together(sunsOf(star), undefined, star.vanishing);
 
 /** Changes the kind of one of the stars. They all go back to their own heat. */
-export const swapSun = (star: Star, i: number, type: StarType): Star => together(sunsOf(star).map((s, k) => (k === i ? createStar(type) : s)));
-export const resizeSun = (star: Star, i: number, size: number): Star => together(sunsOf(star).map((s, k) => (k === i ? resizeStar(s, size) : s)), star.warmth);
+export const swapSun = (star: Star, i: number, type: StarType): Star => together(sunsOf(star).map((s, k) => (k === i ? createStar(type) : s)), undefined, i ? star.vanishing : undefined);
+export const resizeSun = (star: Star, i: number, size: number): Star => together(sunsOf(star).map((s, k) => (k === i ? resizeStar(s, size) : s)), star.warmth, star.vanishing);
 /** Gives a black hole gas to shine by, or takes it away. No other star has any use for it. */
 export const setGas = (star: Star, i: number, on: boolean): Star =>
-  together(sunsOf(star).map((s, k) => (k === i && isDarkSun(s) ? { type: s.type, size: s.size, ...(on && { gas: true }) } : s)), star.warmth);
+  together(sunsOf(star).map((s, k) => (k === i && isDarkSun(s) ? { type: s.type, size: s.size, ...(on && { gas: true }) } : s)), star.warmth, star.vanishing);
 /** A star that has been made to burn harder or softer stays that much out of the ordinary when others come or go. */
 const regroup = (star: Star, suns: readonly Sun[]): Star => {
   const next = together(suns);
@@ -198,12 +213,17 @@ export const sunRadius = (star: Star, i: number, real = false) => {
   const suns = sunsOf(star);
   return real ? realStarRadius(suns[i]!) : starRadius(suns[i]!) * CROWDED[suns.length - 1]!;
 };
+/** So heavy beside its partner that it stays where it is, and the partner does all the going round. */
+const FAR_HEAVIER = 1e6;
 const known = { usual: new WeakMap<Star, Dance>(), real: new WeakMap<Star, Dance>() };
 /** How the stars go round each other. Asked for in every frame, so it is worked out only once for each system. */
 export function danceOf(star: Star, real = false): Dance {
   const book = known[real ? 'real' : 'usual'];
   let dance = book.get(star);
-  if (!dance) book.set(star, dance = choreograph(sunsOf(star).map((s, i) => ({ radius: sunRadius(star, i, real), mass: massOf(s) }))));
+  if (!dance) {
+    const kept = star.vanishing ? { ...star, ...GIANT_AT_ITS_LARGEST } : star;
+    book.set(star, dance = choreograph(sunsOf(star).map((s, i) => ({ radius: sunRadius(kept, i, real), mass: star.vanishing && !i ? FAR_HEAVIER : massOf(s) }))));
+  }
   return dance;
 }
 /** How far from the middle anything has to stay to be clear of every star. */
@@ -216,8 +236,14 @@ export const starReach = (star: Star, real = false) => danceOf(star, real).reach
 export const orbitRoom = (star: Star, real = false) =>
   Math.max(0, starReach(star, real) - starRadius(DEFAULT_STAR)) * (real ? 1.35 : 2.5);
 
+/** Closer in than this, in AU, a world of rock comes apart. */
+export const TAKEN = 0.03;
+/** Handed to the black hole itself, inside the circle of whatever goes round that. */
+export const isHanded = (distance: number, star: Star) => distance <= TAKEN && !!star.vanishing && isDarkSun(star);
+
 /** A world's orbit in scene units, wide enough that even its closest pass clears the star. */
 export const orbitSize = (p: Pick<Planet, 'distance' | 'eccentricity' | 'radius'>, star: Star, real = false) => {
+  if (isHanded(p.distance, star) && !real) return auToScene(p.distance);
   const touching = starReach(star, real) + (real ? trueRadius(p.radius) : p.radius);
   return Math.max(auToScene(p.distance, orbitRoom(star, real)), (touching * 1.12) / (1 - p.eccentricity));
 };

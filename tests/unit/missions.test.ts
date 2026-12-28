@@ -201,7 +201,7 @@ describe('both missions', () => {
     const eira = begin('frozen-frontier');
     const { steps } = MISSIONS['frozen-frontier']!;
     const ctx = { planets: u().planets, selectedId: eira, progress: m().progress, warmth, star: u().star };
-    const [near, far] = steps.find((s) => s.id === 'orbit')!.target!(ctx);
+    const [near, far] = steps.find((s) => s.id === 'orbit')!.target!(ctx)!;
     // The goal is somewhere the slider can reach, and wide enough to hit.
     const scale = missionScale(warmth) ?? DISTANCE_SCALE;
     const hits = Array.from({ length: scale.steps + 1 }, (_, i) => scale.fromStep(i)).filter((d) => d >= near && d <= far);

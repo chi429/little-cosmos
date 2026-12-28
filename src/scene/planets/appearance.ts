@@ -374,7 +374,7 @@ export function showFalling(u: SurfaceUniforms, id: string, rotation: THREE.Eule
 
 /** How warm a world looks. While its star grows old a living one shows the strain, and no more than that. */
 const looksLike = (p: Planet, warmth: number) => {
-  const t = surfaceTemperature(p, warmth);
+  const t = surfaceTemperature(p, ageing.keptWarm(warmth));
   return ageing.sheltering && p.lifeSeeded ? Math.min(54, Math.max(-9, t)) : t;
 };
 

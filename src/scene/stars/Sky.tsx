@@ -2,6 +2,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { SHARP_SKY_FRAGMENT, SKY_FRAGMENT, SKY_VERTEX, STARS_FRAGMENT, STARS_VERTEX } from '../../shaders/space';
+import { VANISHING_STAR } from '../../missions/vanishingStar';
 import { ageing } from '../../simulation/ageing';
 import { SKY_TINTS } from '../../simulation/sky';
 import { useMissions } from '../../store/missionStore';
@@ -95,7 +96,7 @@ export function Sky() {
   }, [gl, low, dome]);
   // The cloud has a map of its own, painted in good time while its star is still young.
   const cloudy = useUniverse((s) => s.sky.cloud);
-  const wanted = useMissions((s) => s.progress.missionId === 'red-giant' && s.progress.status === 'active') || cloudy;
+  const wanted = useMissions((s) => (s.progress.missionId === 'red-giant' || s.progress.missionId === VANISHING_STAR) && s.progress.status === 'active') || cloudy;
   const painting = useRef<ReturnType<typeof paintCloud> | null>(null);
   /** The latest one to be finished. It stays up while a sharper or softer one is painted. */
   const painted = useRef<THREE.WebGLCubeRenderTarget | null>(null);

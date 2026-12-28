@@ -74,7 +74,7 @@ gl_Position=projectionMatrix*mv;}
 `;
 export const HOLE_FRAGMENT = /* glsl */ `
 precision highp float;
-varying vec2 vUv;varying vec3 vAt;varying vec3 vMiddle;uniform float uSize,uStar,uGone,uFed,uTurn;uniform vec3 uRim,uHot;
+varying vec2 vUv;varying vec3 vAt;varying vec3 vMiddle;uniform float uSize,uStar,uGone,uFed,uTurn,uPlain;uniform vec3 uRim,uHot;
 uniform vec3 uGas;    // the gas: its outer edge, how much there is, and how far round it has gone
 ${GAS}
 void main(){
@@ -92,7 +92,7 @@ void main(){
   ring*=.4+.6*(.5+.5*sin(a*2.+.9))*(.72+.28*sin(a*5.-1.3));
   float out_=step(1.,r);
   ring+=.09*exp(-max(r-1.,0.)*11.)*out_;
-  float faint=mix(.2,1.,smoothstep(.012,.06,w));
+  float faint=mix(.2,1.,smoothstep(.012,.06,w)*uPlain);
   // Beside glowing gas, that thin ring of starlight is far too faint to find.
   bool gassy=uGas.y>0.;
   float lit=gassy?min(1.,uGas.y*3.):0.;
