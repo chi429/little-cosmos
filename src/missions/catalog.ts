@@ -141,7 +141,7 @@ export const ACHIEVEMENTS: Achievement[] = [
   {
     id: 'ring-of-light',
     title: 'A ring of light',
-    description: 'Give a black hole something to shine with.',
+    description: 'See a world become part of the ring round a black hole.',
   },
   {
     id: 'full-sky',

@@ -11,7 +11,7 @@ import { NOTES_PER_LAP, TUNE_RANGE, VOICES } from '../simulation/music';
 import { KINDS, MAX_FAMILIES, createNest, familiesOf } from '../simulation/creatures';
 import { MAX_BANDS } from '../simulation/rings';
 import { PLAIN_SKY, SKY_TINTS, type NightSky, type SkyTint } from '../simulation/sky';
-import { MAX_STARS, STAR_INFO, createStar, heatStar, resizeStar, type Star, type StarType, type Sun } from '../simulation/stars';
+import { MAX_STARS, STAR_INFO, createStar, heatStar, isDarkSun, resizeStar, type Star, type StarType, type Sun } from '../simulation/stars';
 import { STARTER_TYPES, type MissionSnapshot } from '../store/missionStore';
 import { SPEEDS, type UniverseSnapshot } from '../store/universeStore';
 import type { AsteroidBelt, Creature, Dust, LandKind, Landscape, Likeness, MoonLook, Nest, Planet, PlanetType, RingBand, SculptTool, Stroke, Upbringing, Voice } from '../types/planet';
@@ -121,8 +121,10 @@ const nests = (v: unknown): { nests?: Nest[] } => {
 
 const isStarType = (v: unknown): v is StarType => typeof v === 'string' && Object.hasOwn(STAR_INFO, v);
 function parseSun(s: Obj): Sun {
-  const sun = createStar(isStarType(s.type) ? s.type : 'yellow');
-  return resizeStar(sun, num(s.size, sun.size, [0, Infinity]));
+  const { type, size } = createStar(isStarType(s.type) ? s.type : 'yellow');
+  const sun = resizeStar({ type, size }, num(s.size, size, [0, Infinity]));
+  // One saved in the dark stays dark.
+  return isDarkSun(sun) && s.gas === true ? { ...sun, gas: true } : sun;
 }
 function parseStar(v: unknown): Star {
   const s = isObj(v) ? v : {};

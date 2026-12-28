@@ -12,7 +12,6 @@ const STEPS = 96;
 export const GAS = /* glsl */ `
 uniform vec4 uPlane;  // the flat of the orbits, as we see it
 uniform vec3 uAcross; // one way along it
-uniform vec3 uGas;    // the gas: its outer edge, how much there is, and how far round it has gone
 
 // Everything about a black hole goes by one length: how far out from its middle nothing comes back.
 // Light that passes within 2.6 of those is caught as well, so that is how wide the dark middle looks.
@@ -44,8 +43,9 @@ vec3 glowOf(const in float t){
 /**
  * The gas where a line of sight goes through it: its light, and how much it hides of what is beyond.
  * x is where, from the black hole; v is the way the line of sight is heading there.
+ * gas is its outer edge, how much of it there is, and how far round it has gone.
  */
-vec4 gasAt(const in vec3 x,const in float r,const in vec3 v,const in float rout,const in float px){
+vec4 gasAt(const in vec3 x,const in float r,const in vec3 v,const in vec3 gas,const in float rout,const in float px){
   // Nothing can keep going round closer in than this: from there it drops straight in, and is soon gone.
   float edge=smoothstep(1.7,2.6,r);
   float rin=max(2.2,rout*.16);
@@ -62,7 +62,7 @@ vec4 gasAt(const in vec3 x,const in float r,const in vec3 v,const in float rout,
   float speed=.55*pow(out_,-.5);
   float shift=sqrt(1.-speed*speed)/(1.+speed*dot(going,v));
   // Two sets of streaks take turns: each fades away before it is wound too tight, and comes back undone.
-  float lap=uGas.z/${GAS_WOUND.toFixed(1)};
+  float lap=gas.z/${GAS_WOUND.toFixed(1)};
   float one=fract(lap),two=fract(lap+.5);
   float w1=1.-abs(one*2.-1.),w2=1.-w1;
   float fine=1.-smoothstep(.3,.7,px/rin*27.);
@@ -75,10 +75,10 @@ vec4 gasAt(const in vec3 x,const in float r,const in vec3 v,const in float rout,
   float a=edge*mix(.92,.05,smoothstep(.04,.6,across))*min(thick*1.1,1.);
   // Looking along it, there is more of it in the way.
   a=1.-pow(1.-a,min(1./max(abs(dot(v,n)),.05),5.));
-  a*=min(1.,uGas.y*3.);
+  a*=min(1.,gas.y*3.);
   // The closer in, the faster it goes and the harder it rubs against itself: so the hotter, and the brighter.
   float t=pow(out_,-.75);
-  vec3 c=glowOf(clamp(t*pow(shift,.3),0.,1.))*(.35+3.4*t*t*t)*pow(shift,1.7)*(.5+.9*thick)*(.45+.55*uGas.y);
+  vec3 c=glowOf(clamp(t*pow(shift,.3),0.,1.))*(.35+3.4*t*t*t)*pow(shift,1.7)*(.5+.9*thick)*(.45+.55*gas.y);
   return vec4(c*a,a);
 }
 /**
@@ -88,7 +88,8 @@ vec4 gasAt(const in vec3 x,const in float r,const in vec3 v,const in float rout,
  * Everything here is measured from the black hole, in the one length it goes by.
  * p is where we are and v the way we look; miss is how close the line would pass, were it straight.
  */
-vec4 follow(in vec3 p,in vec3 v,const in float miss,const in float rout,const in float rs,const in float zAt,const in float zSeen,const in float px){
+vec4 follow(in vec3 p,in vec3 v,const in float miss,const in vec3 gas,const in float rs,const in float zAt,const in float zSeen,const in float px){
+  float rout=gas.x/rs;
   float reach=rout*1.04;
   if(miss>=reach)return vec4(0.);
   if(dot(p,p)>reach*reach){
@@ -120,7 +121,7 @@ vec4 follow(in vec3 p,in vec3 v,const in float miss,const in float rout,const in
       float rc=length(x);
       // Not where something nearer is drawn in front of it.
       if(rc>1.7&&rc<rout&&zAt-x.z*rs<zSeen){
-        sum+=(1.-sum.a)*gasAt(x,rc,normalize(v),rout,px)*(1.-smoothstep(2.2,3.1,bent));
+        sum+=(1.-sum.a)*gasAt(x,rc,normalize(v),gas,rout,px)*(1.-smoothstep(2.2,3.1,bent));
         if(sum.a>.985)break;
       }
     }

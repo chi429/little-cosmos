@@ -7,7 +7,7 @@ import { habitableZone } from '../../simulation/habitability';
 import { lostWorlds } from '../../simulation/pull';
 import { starKm } from '../../simulation/sizes';
 import {
-  MAX_STARS, STAR_INFO, WARMTH_LIMITS, brightnessFor, canResize, createStar, darkShare, heatStar, holeWeight, isAlone, isDark, isDarkSun, resizeSun, restStar, starRadius, starWarmth, sunsOf, warmthScale,
+  MAX_STARS, STAR_INFO, WARMTH_LIMITS, brightnessFor, canResize, createStar, darkShare, heatStar, holeWeight, isAlone, isDark, isDarkSun, resizeSun, restStar, setGas, starRadius, starWarmth, sunsOf, warmthScale,
   type StarType, type Sun,
 } from '../../simulation/stars';
 import { useMissions } from '../../store/missionStore';
@@ -16,6 +16,7 @@ import { chosenSun, useUniverse } from '../../store/universeStore';
 import { formatSpan, logScale } from '../../utils/math';
 import { Button } from '../ui/Button';
 import { Slider } from '../ui/Slider';
+import { Toggle } from '../ui/Toggle';
 import { HoleFacts } from './HoleFacts';
 import { SkyColors } from './SkyColors';
 
@@ -24,6 +25,19 @@ export function StarGlyph({ star, className }: { star: Sun; className?: string }
   const id = useId();
   const { color } = STAR_INFO[star.type];
   const r = Math.min(25, 5 + starRadius(star) * 4.2);
+  // Gas on its way in shines, and its far side is seen over the top and underneath.
+  if (star.gas)
+    return (
+      <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
+        <g fill="none" strokeLinecap="round">
+          <path d="M8 33C19 31 19 18 32 18S45 31 56 33" stroke="#e07a2c" strokeWidth="4.5" />
+          <circle cx="32" cy="32" r={r + 2.6} stroke="#ffc47a" strokeWidth="4" />
+          <circle cx="32" cy="32" r={r + 1} fill="#04060c" stroke="#fff0d6" strokeWidth="1.2" />
+          <path d="M7 33.4Q32 38.6 57 33.4" stroke="#e07a2c" strokeWidth="4.2" />
+          <path d="M19 34.6Q32 36.8 45 34.6" stroke="#ffe2b0" strokeWidth="2.6" />
+        </g>
+      </svg>
+    );
   // Nothing to see of it but the dark, and the thin ring of starlight bent round it.
   if (isDarkSun(star))
     return (
@@ -132,7 +146,7 @@ function DustRing() {
       <p className="text-sm text-soft" data-testid="dust-note">
         Made from {length > 5 ? `${length} worlds` : listed(dust.map((d) => d.world.name))}, pulled apart for coming too close.{' '}
         {dark
-          ? 'Dust falls towards a black hole so fast that it rubs itself hot, and shines. It lights the worlds, but much of that light would really be X-rays, which warm nothing.'
+          ? 'Dust falls towards a black hole so fast that it rubs itself hot, and shines. It lights the worlds, but much of that light would really be X-rays, which are no good for anything alive.'
           : 'Real stars do this too: one called WASP-12 is slowly eating a giant world.'}
       </p>
       {lost.length > 0 && (
@@ -166,6 +180,8 @@ export function StarControls() {
   const alone = isAlone(system);
   const dark = isDark(system);
   const hole = isDarkSun(star);
+  const shining = sunsOf(system).some((s) => s.gas);
+  const dusty = useUniverse((s) => s.dust.length > 0);
   const mode = useUniverse((s) => s.mode);
   const full = useMissions((s) => noMoreStars({ star: system, mode }, s.progress));
   const setStar = useUniverse((s) => s.setStar);
@@ -199,11 +215,18 @@ export function StarControls() {
           ? <Slider label={hole ? 'Weight' : 'Star size'} value={star.size} range={[least, most]} scale={logScale([[least, 0], [typical, 0.5], [most, 1]], 200)} display={hole ? `${holeSuns(star)} Suns · ${starWidth(star)}` : starWidth(star)} onChange={(size) => setStar(resizeSun(system, index, size))} />
           : <p className="text-sm text-soft">Pulsars are all about this small.</p>}
         {hole && <p className="text-sm text-soft">A black hole’s width goes with its weight: about 6 km for every Sun. Here it is drawn far larger, or there would be nothing to find.</p>}
+        {hole && (
+          <Toggle label="Glowing ring" checked={!!star.gas} onChange={(on) => setStar(setGas(system, index, on))}
+            note={star.gas ? 'Gas going round it, rubbed so hot that it shines. A real one with nothing falling in is dark: turn this off to see.'
+              : dusty && alone ? 'It has no gas of its own. What shines now is left of the worlds it pulled apart.'
+              : 'It has nothing falling in, so it is dark. Most real ones are like this, and very hard to find.'} />
+        )}
         {dark ? (
           <div data-testid="no-warm-zone">
             <h3 className="mb-1 text-lg">No warm zone</h3>
             <p className="text-sm text-soft">
-              {alone ? 'A black hole gives' : 'Black holes give'} no light and no warmth, so nowhere here is mild enough for life. The worlds keep to their orbits, only colder, with the far-off stars for light.
+              {alone ? 'A black hole gives' : 'Black holes give'} no light and no warmth, so nowhere here is mild enough for life.{' '}
+              {shining ? 'The glowing gas lights the worlds, but much of that light would really be X-rays, which are no good for anything alive.' : 'The worlds keep to their orbits, only colder, with the far-off stars for light.'}
             </p>
             {sunsOf(system).length < MAX_STARS && (
               <Button className="mt-3 w-full" icon={<Plus size={17} />} disabled={full !== null} onClick={createSun}>Give it a partner</Button>

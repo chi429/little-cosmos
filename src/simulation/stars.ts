@@ -13,6 +13,8 @@ export interface Sun {
   type: StarType;
   /** Radius compared with the Sun's. */
   size: number;
+  /** For a black hole with gas falling towards it, which shines in a ring. Left out for one that has none, and is dark. */
+  gas?: true;
 }
 /** What a system goes round: a star, and any others that keep it company. */
 export interface Star extends Sun {
@@ -89,13 +91,14 @@ export const STAR_INFO: Record<StarType, StarInfo> = {
     size: [0.000017, 0.000017, 0.000017], radius: [0.55, 0.55, 0.55], warmth: [0.35, 0.35, 0.35],
   },
   'black-hole': {
-    label: 'Black hole', blurb: 'What is left when a giant star goes out. It gives no light, and pulls no harder than a star just as heavy.', color: '#9fb4e6',
+    label: 'Black hole', blurb: 'What is left when a giant star goes out. It gives no light of its own, and pulls no harder than a star just as heavy.', color: '#9fb4e6',
     // From the lightest one known to about the heaviest found among the stars of our galaxy.
     size: [hole(4), hole(10), hole(33)], radius: [0.42, 0.5, 0.66], warmth: [NO_WARMTH, NO_WARMTH, NO_WARMTH],
   },
 };
 
-export const createStar = (type: StarType): Star => ({ type, size: STAR_INFO[type].size[1] });
+/** A new black hole comes with gas to shine by, like the ones in the pictures everybody knows. */
+export const createStar = (type: StarType): Star => ({ type, size: STAR_INFO[type].size[1], ...(type === 'black-hole' && { gas: true }) });
 export const DEFAULT_STAR = createStar('yellow');
 export const resizeStar = <T extends Sun>(star: T, size: number): T => {
   const [least, , most] = STAR_INFO[star.type].size;
@@ -116,8 +119,9 @@ export const isAlone = (star: Star) => !star.others?.length;
 export const isDark = (star: Star) => sunsOf(star).every(isDarkSun);
 /** How much of the middle is black hole: 0 for none, 1 where there is nothing else. */
 export const darkShare = (star: Star) => sunsOf(star).filter(isDarkSun).length / sunsOf(star).length;
+const bare = ({ type, size, gas }: Sun): Sun => ({ type, size, ...(gas && { gas }) });
 const together = ([first, ...others]: readonly Sun[], warmth?: number): Star => ({
-  type: first!.type, size: first!.size, ...(warmth !== undefined && { warmth }), ...(others.length && { others: others.map(({ type, size }) => ({ type, size })) }),
+  ...bare(first!), ...(warmth !== undefined && { warmth }), ...(others.length && { others: others.map(bare) }),
 });
 
 const bySize = ({ type, size }: Sun, values: Spread) =>
@@ -157,6 +161,9 @@ export const restStar = (star: Star): Star => together(sunsOf(star));
 /** Changes the kind of one of the stars. They all go back to their own heat. */
 export const swapSun = (star: Star, i: number, type: StarType): Star => together(sunsOf(star).map((s, k) => (k === i ? createStar(type) : s)));
 export const resizeSun = (star: Star, i: number, size: number): Star => together(sunsOf(star).map((s, k) => (k === i ? resizeStar(s, size) : s)), star.warmth);
+/** Gives a black hole gas to shine by, or takes it away. No other star has any use for it. */
+export const setGas = (star: Star, i: number, on: boolean): Star =>
+  together(sunsOf(star).map((s, k) => (k === i && isDarkSun(s) ? { type: s.type, size: s.size, ...(on && { gas: true }) } : s)), star.warmth);
 /** A star that has been made to burn harder or softer stays that much out of the ordinary when others come or go. */
 const regroup = (star: Star, suns: readonly Sun[]): Star => {
   const next = together(suns);

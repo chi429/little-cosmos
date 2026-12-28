@@ -7,6 +7,7 @@ import type { Dust, Planet } from '../types/planet';
 import { clamp, damp, lerp } from '../utils/math';
 import { NEAREST } from './orbitalPhysics';
 import { LIMITS, isGiant } from './planetFactory';
+import { darkShare, isAlone, isDarkSun, sunsOf, type Star } from './stars';
 
 /** Closer in than this, in AU, a world comes apart. Giants are puffed up with gas, so theirs is easier to take. */
 export const PULL_LIMIT = { giant: 0.05, solid: 0.03 } as const;
@@ -106,6 +107,23 @@ export function pullWorlds(planets: readonly Planet[], dust: readonly Dust[], dt
 const heft = (p: Planet) => Math.min(isGiant(p.type) ? 2.2 : 1.4, Math.max(0.55, p.radius ** 1.1));
 /** How thick the ring is with dust: 0 for none, 1 for a proper ring, and never much more. */
 export const dustiness = (dust: readonly Dust[]) => 1.35 * (1 - Math.exp(-dust.reduce((sum, d) => sum + d.taken * heft(d.world), 0) * 1.9));
+/** How brightly a black hole shines by gas of its own. A world that is pulled apart makes it brighter still. */
+const GAS_GLOW = 0.7;
+/**
+ * How brightly the gas close round star number `i` shines, 0–1. Only a black hole has any.
+ * By itself it also gets all the dust there is. With company the dust goes round all of them, and little of it comes so close.
+ */
+export const gasGlow = (star: Star, i: number, dusty: number) => {
+  const sun = sunsOf(star)[i];
+  if (!sun || !isDarkSun(sun)) return 0;
+  return isAlone(star) ? Math.min(1, (sun.gas ? GAS_GLOW : 0) + dusty) : sun.gas ? Math.min(1, GAS_GLOW + 0.3 * dusty) : 0;
+};
+/** How much light the worlds get from whatever is on its way into black holes, 0–1. */
+export const ringLight = (star: Star, dusty: number) => {
+  const suns = sunsOf(star);
+  const gas = suns.reduce((sum, _, i) => sum + gasGlow(star, i, dusty), 0) / suns.length;
+  return Math.min(1, isAlone(star) ? gas : gas + darkShare(star) * Math.min(1, dusty));
+};
 /** What each world has given to the ring, as shares of all of it. */
 export const dustShares = (dust: readonly Dust[]) => {
   const parts = dust.map((d) => d.taken * heft(d.world));

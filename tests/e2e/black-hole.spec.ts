@@ -1,13 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
-import { STAR_INFO } from '../../src/simulation/stars';
+import { STAR_INFO, createStar } from '../../src/simulation/stars';
 import { noOverflow, pick, smallControls, watchErrors } from './helpers';
 
 const SHOTS = process.env.SHOTS;
 
-const saved = JSON.stringify({
+const saved = (star: object) => JSON.stringify({
   format: 'little-cosmos', version: 1,
   universe: {
-    name: 'The Daydream System', mode: 'free', star: { type: 'black-hole', size: STAR_INFO['black-hole'].size[1] },
+    name: 'The Daydream System', mode: 'free', star,
     planets: [
       { id: 'ember', name: 'Ember', type: 'rocky', radius: 0.55, distance: 0.62, color: '#d9795a', seed: 12, phase: 2.2 },
       { id: 'lumi', name: 'Lumi', type: 'ice', radius: 0.7, distance: 3.4, color: '#bfe3ee', seed: 77, phase: 4 },
@@ -43,16 +43,56 @@ for (const [label, viewport] of [['desktop', { width: 1280, height: 800 }], ['ph
       await page.screenshot({ path: `${SHOTS}/hole-${label}-${name}.png`, scale: 'css' });
     };
 
-    test('a black hole is dark until it is given a world, and then the world shines', async ({ page }) => {
-      test.setTimeout(120_000);
-      const clean = watchErrors(page);
+    const open = async (page: Page, star: object) => {
       await page.addInitScript((s) => {
         if (!localStorage.getItem('little-cosmos:save:autosave')) localStorage.setItem('little-cosmos:save:autosave', s);
-      }, saved);
+      }, saved(star));
       await page.goto('/');
       await page.getByRole('button', { name: /^Return to/ }).click();
+      await expect(page.getByRole('navigation', { name: 'Planets' })).toBeVisible();
+    };
+    const toStar = (page: Page) => page.getByRole('navigation', { name: 'Planets' }).getByRole('button', { name: /^Select the star,/ }).click();
+
+    test('a new black hole glows from the start, until its ring is turned off', async ({ page }) => {
+      const clean = watchErrors(page);
+      await open(page, createStar('yellow'));
+      await toStar(page);
+      await page.getByRole('region', { name: 'Kind of star' }).getByRole('button', { name: 'Black hole' }).click();
+      const ring = page.getByRole('switch', { name: /^Glowing ring/ });
+      await expect(ring).toBeChecked();
+      await expect(page.getByTestId('no-warm-zone')).toContainText('The glowing gas lights the worlds');
+      await noOverflow(page);
+      expect(await smallControls(page)).toEqual([]);
+      await expect.poll(() => glowing(page), { timeout: 12_000 }).toBeGreaterThan(0.002);
+      await page.waitForTimeout(3000);
+      expect(await glowing(page)).toBeLessThan(0.3); // and has not washed out the whole view
+      await shot(page, 'new-1-glowing');
+
+      await ring.click();
+      await expect(ring).not.toBeChecked();
+      await expect.poll(() => glowing(page), { timeout: 12_000 }).toBeLessThan(0.0005);
+      await shot(page, 'new-2-off');
+
+      // Turned on again, it is still there after closing the game and coming back.
+      await ring.click();
+      await page.waitForTimeout(1500);
+      await page.reload();
+      await page.getByRole('button', { name: /^Return to/ }).click();
+      await toStar(page);
+      await expect(ring).toBeChecked();
+
+      // With a star for company it keeps its ring, and the star shines too.
+      await page.getByRole('button', { name: 'Give it a partner' }).click();
+      await expect(page.getByRole('region', { name: 'Stars in this system' }).getByText('2 of 3')).toBeVisible();
+      await shot(page, 'new-3-partner', 5000);
+      clean();
+    });
+
+    test('one with no gas is dark until it is given a world, and then the world shines', async ({ page }) => {
+      test.setTimeout(120_000);
+      const clean = watchErrors(page);
+      await open(page, { type: 'black-hole', size: STAR_INFO['black-hole'].size[1] });
       const nav = page.getByRole('navigation', { name: 'Planets' });
-      await expect(nav).toBeVisible();
 
       // By itself there is nothing to see it by, and nowhere near it is warm.
       await nav.getByRole('button', { name: /^Select the star, Black hole/ }).click();

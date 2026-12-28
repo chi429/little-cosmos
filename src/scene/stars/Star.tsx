@@ -6,11 +6,11 @@ import {
   BEAM_FRAGMENT, BEAM_VERTEX, CORONA_FRAGMENT, CORONA_VERTEX, HOLE_FRAGMENT, HOLE_VERTEX, STAR_FRAGMENT, STAR_VERTEX,
 } from '../../shaders/space';
 import { ageing } from '../../simulation/ageing';
-import { dustEdges, dustiness, grips } from '../../simulation/pull';
+import { dustEdges, dustiness, gasGlow, grips, ringLight } from '../../simulation/pull';
 import { runtime, type SunBody } from '../../simulation/runtime';
 import { stroll } from '../../simulation/stroll';
 import { STAR_ID, standAt, trueStarRadius } from '../../simulation/sizes';
-import { darkShare, lightShares, ownWarmth, starWarmth, sunsOf, type StarType } from '../../simulation/stars';
+import { lightShares, ownWarmth, starWarmth, sunsOf, type StarType, type Sun } from '../../simulation/stars';
 import { useIsLowQuality } from '../../store/settingsStore';
 import { useUi } from '../../store/uiStore';
 import { useUniverse } from '../../store/universeStore';
@@ -47,6 +47,19 @@ const createHole = (uStar: { value: number }) => ({
 const HOLE_SPAN = 7;
 /** How much of a black hole it has to be before its dark middle shows, and before that is all there is of it. */
 const DARK = [0.9, 0.995] as const;
+/** How far out the gas round a black hole goes at its real size, in widths of the dark middle. */
+const GAS_SPAN = 4.4;
+/** How far out there is room for gas round one star, before it would run into another. */
+function roomFor(sun: SunBody, suns: readonly Sun[]) {
+  let room = Infinity;
+  for (const [i, o] of runtime.suns.entries()) {
+    if (o === sun || o.radius < 0.02) continue;
+    const away = Math.hypot(o.x - sun.x, o.z - sun.z);
+    // Two with gas of their own share the space between them.
+    room = Math.min(room, suns[i]?.gas ? away * 0.47 : away - o.radius * 1.15);
+  }
+  return room;
+}
 /** Glows add up, so stars that share the sky each have a softer one. */
 const SOFTER = [1, 0.8, 0.68] as const;
 
@@ -63,8 +76,8 @@ export function Star() {
       goal.g += g * shares[i]!;
       goal.b += b * shares[i]!;
     });
-    // Dust falling into a black hole shines, and that is light for the worlds too.
-    const fed = darkShare(star) * Math.min(1, dustiness(dust));
+    // Whatever is falling into a black hole shines, and that is light for the worlds too.
+    const fed = ringLight(star, dustiness(dust));
     goal.r += RING_LIGHT[0] * fed;
     goal.g += RING_LIGHT[1] * fed;
     goal.b += RING_LIGHT[2] * fed;
@@ -104,6 +117,8 @@ function OneStar({ sun, slot }: { sun: SunBody; slot: number }) {
   useEffect(() => () => { benders[slot]!.strength = 0; }, [slot]);
   /** How much of a black hole it is by now. */
   const gone = useRef(0);
+  /** How brightly the gas close round it shines by now. */
+  const glow = useRef(0);
   const goal = useMemo(() => new THREE.Color(), []);
   const middle = useMemo(() => new THREE.Vector3(), []);
   /** How much harder it burns than it would by itself, in powers of ten. */
@@ -152,10 +167,12 @@ function OneStar({ sun, slot }: { sun: SunBody; slot: number }) {
     const dark = type === 'black-hole';
     // How brightly the dust round it shines as it falls in. Without any, there is nothing to see it by.
     const fed = dark ? Math.min(1, dustiness(dust)) : 0;
+    // And the gas close round it, which gathers and thins out slowly.
+    glow.current = damp(glow.current, me ? gasGlow(star, index, dustiness(dust)) : 0, 1.6, dt);
     for (const c of COLOURS) {
       goal.setRGB(...look[c]).multiplyScalar(dim);
       // From the ground a black hole is far too small to see, but a ring that is being fed shines like a bright star.
-      if (dark && (c === 'halo' || c === 'glow')) goal.setRGB(...HOT).multiplyScalar(dim * fed * grounded.current * (c === 'glow' ? 0.8 : 0.4));
+      if (dark && (c === 'halo' || c === 'glow')) goal.setRGB(...HOT).multiplyScalar(dim * Math.max(fed, glow.current) * grounded.current * (c === 'glow' ? 0.8 : 0.4));
       u[c].value.lerp(goal, k);
     }
     u.uSpots.value = lerp(u.uSpots.value, look.spots, k);
@@ -179,36 +196,46 @@ function OneStar({ sun, slot }: { sun: SunBody; slot: number }) {
     // A star that is turned into a black hole goes dark first, and then its light is bent round where it was.
     gone.current = fresh ? Number(dark) : damp(gone.current, dark && me ? 1 : 0, 3, dt);
     const there = smoothstep(DARK[0], DARK[1], gone.current) * (1 - grounded.current);
-    // Round a black hole by itself the ring is glowing gas, and its light is followed.
-    const gassy = suns.length === 1 ? there : 0;
+    // Round a black hole by itself, dust is glowing gas too.
+    const alone = suns.length === 1;
     if (!index) {
-      followed.amount = gassy;
+      followed.amount = alone ? there : 0;
       turnGas();
     }
-    // Where light can't be bent and there is a ring of dust, the dark ball stays: it hides the far side of the ring, and any glow from behind it.
-    if (body.current) body.current.visible = (low && !gassy) || gone.current < DARK[0];
+    // The gas keeps clear of any other star. At its real size the black hole is a speck, and so is its ring.
+    const spread = lerp(dustEdges(alone ? runtime.starRadius : sun.radius)[1], r * GAS_SPAN, runtime.real);
+    const outer = alone ? spread : Math.min(spread, roomFor(sun, suns));
+    const shining = glow.current * smoothstep(1.4, 2.2, outer / r);
+    const gassy = shining > 0.004;
+    // Where light can't be bent and there is only a ring of dust, the dark ball stays: it hides the far side of the ring, and any glow from behind it.
+    if (body.current) body.current.visible = (low && !alone && !gassy) || gone.current < DARK[0];
     bend.x = sun.x;
     bend.z = sun.z;
     bend.radius = r;
     bend.fed = fed;
+    bend.glow = shining;
+    bend.outer = outer;
     // Where the picture can't be bent, it is drawn flat instead.
     bend.strength = low ? 0 : there;
     // Sizes are compared in front of an empty sky.
-    const glowing = low ? gassy * fed * (1 - runtime.gathered) : 0;
-    const [, outer] = dustEdges(runtime.starRadius);
+    const glowing = low && gassy ? there * shining * (1 - runtime.gathered) : 0;
     hole.uniforms.uGas!.value.set(outer, glowing, followed.turned);
     hole.uniforms.uSize!.value = Math.max(r * HOLE_SPAN, glowing ? outer * 2.2 : 0);
     hole.uniforms.uGone!.value = low ? there : 0;
     hole.uniforms.uFed!.value = fed;
     hole.uniforms.uTurn!.value = Math.atan2(camera.position.x - sun.x, camera.position.z - sun.z);
-    if (flat.current) flat.current.visible = low && there > 0.004;
+    if (flat.current) {
+      flat.current.visible = low && there > 0.004;
+      // Drawn after the ring of dust, whose far side it hides now that the dark ball doesn't.
+      flat.current.renderOrder = !alone && gassy ? 2.5 : 0;
+    }
     if (beams.current) {
       beams.current.visible = u.uBeam.value > 0.01;
       // Slow enough to follow, however fast real ones spin.
       beams.current.rotation.y = -sharedUniforms.uTime.value * 0.7;
     }
-    // Close together on screen, they would cover each other up.
-    hit.current?.scale.setScalar(me ? Math.max(r * 1.1, perPixel * (suns.length > 1 ? 16 : 24)) : 0.001);
+    // Close together on screen, they would cover each other up. Glowing gas is part of the star, so that can be tapped too.
+    hit.current?.scale.setScalar(me ? Math.max(gassy && there ? Math.min(r * 2, outer) : r * 1.1, perPixel * (suns.length > 1 ? 16 : 24)) : 0.001);
 
     // Its real size, once the worlds have lined up.
     const line = runtime.gathered > 0 ? runtime.lineup : null;

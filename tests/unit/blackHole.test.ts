@@ -7,11 +7,11 @@ import { HOLE_CARDS } from '../../src/simulation/holeCards';
 import { STAMPS } from '../../src/simulation/materials';
 import { upbringing } from '../../src/simulation/nature';
 import { LIMITS, TYPE_INFO, createPlanet, findOpenDistance } from '../../src/simulation/planetFactory';
-import { pullLimit } from '../../src/simulation/pull';
+import { gasGlow, pullLimit, ringLight } from '../../src/simulation/pull';
 import { starKm } from '../../src/simulation/sizes';
 import {
   DEFAULT_STAR, MAX_STARS, STAR_INFO, addSun, canResize, createStar, darkShare, danceOf, heatStar, holeWeight, isDark, isDarkSun, lightShares,
-  placingWarmth, resizeSun, starRadius, starWarmth, sunsOf, swapSun, type Star,
+  placingWarmth, removeSun, resizeSun, setGas, starRadius, starWarmth, sunsOf, swapSun, type Star,
 } from '../../src/simulation/stars';
 import { FRAMES, subjectOf, type Scene } from '../../src/simulation/subjects';
 import { initialMissions, useMissions } from '../../src/store/missionStore';
@@ -143,6 +143,67 @@ describe('a black hole with a star beside it', () => {
     const heavy = resizeSun(addSun(hole), 0, sizes[2]);
     expect(Math.round(holeWeight(sunsOf(heavy)[0]!))).toBe(33);
     expect(sunsOf(heavy)[1]).toEqual(createStar('yellow'));
+  });
+});
+
+describe('the glowing ring', () => {
+  const quiet = setGas(hole, 0, false);
+
+  it('comes with every new black hole, and with no other star', () => {
+    for (const type of Object.keys(STAR_INFO) as (keyof typeof STAR_INFO)[]) expect(!!createStar(type).gas).toBe(type === 'black-hole');
+    changeStar('black-hole');
+    expect(u().star.gas).toBe(true);
+    changeStar('yellow');
+    expect(u().star).not.toHaveProperty('gas');
+  });
+
+  it('can be turned off and on again, and nothing else changes', () => {
+    expect(quiet).toEqual({ type: 'black-hole', size: hole.size });
+    expect(setGas(quiet, 0, true)).toEqual(hole);
+    // Each black hole has its own, and a star that shines by itself has no use for one.
+    const pair = addSun(hole);
+    expect(sunsOf(setGas(pair, 0, false)).map((s) => !!s.gas)).toEqual([false, false]);
+    expect(setGas(pair, 1, true)).toEqual(pair);
+    // A warm zone that has been moved stays where it was put.
+    expect(setGas(heatStar(pair, 3), 0, false).warmth).toBe(3);
+  });
+
+  it('stays as it is when the weight changes, or company comes and goes', () => {
+    for (const star of [hole, quiet]) {
+      expect(!!resizeSun(star, 0, sizes[2]).gas).toBe(!!star.gas);
+      expect(!!addSun(star).gas).toBe(!!star.gas);
+      expect(!!removeSun(addSun(star), 1).gas).toBe(!!star.gas);
+    }
+  });
+
+  it('is saved, and one that was saved in the dark stays dark', () => {
+    const load = (star: unknown) => parseSave({ format: 'little-cosmos', version: 1, universe: { ...initialUniverse(), star }, missions: {} }).universe.star;
+    const three: Star = { ...quiet, others: [hole, createStar('yellow')] };
+    for (const star of [hole, quiet, three]) expect(load(JSON.parse(JSON.stringify(star)))).toEqual(star);
+    expect(load({ ...DEFAULT_STAR, gas: true })).toEqual(DEFAULT_STAR);
+    expect(load({ ...quiet, gas: 'yes' })).toEqual(quiet);
+  });
+
+  it('shines by itself, and brighter with a world in it', () => {
+    expect(gasGlow(hole, 0, 0)).toBeGreaterThan(0.5);
+    expect(gasGlow(hole, 0, 0.2)).toBeGreaterThan(gasGlow(hole, 0, 0));
+    expect(gasGlow(quiet, 0, 0)).toBe(0);
+    expect(gasGlow(quiet, 0, 0.5)).toBeGreaterThan(0);
+    expect(gasGlow(DEFAULT_STAR, 0, 1)).toBe(0);
+    expect(gasGlow(hole, 3, 1)).toBe(0);
+    for (const star of [...every(hole), ...every(quiet), ...every(DEFAULT_STAR)])
+      for (const dusty of [0, 0.4, 1.36]) {
+        sunsOf(star).forEach((_, i) => expect(gasGlow(star, i, dusty)).toBeLessThanOrEqual(1));
+        expect(ringLight(star, dusty)).toBeGreaterThanOrEqual(0);
+        expect(ringLight(star, dusty)).toBeLessThanOrEqual(1);
+      }
+    expect(ringLight(quiet, 0)).toBe(0);
+    expect(ringLight(DEFAULT_STAR, 1)).toBe(0);
+  });
+
+  it('warms nothing', () => {
+    expect(starWarmth(hole)).toBe(starWarmth(quiet));
+    expect(isDark(hole)).toBe(true);
   });
 });
 

@@ -75,6 +75,7 @@ gl_Position=projectionMatrix*mv;}
 export const HOLE_FRAGMENT = /* glsl */ `
 precision highp float;
 varying vec2 vUv;varying vec3 vAt;varying vec3 vMiddle;uniform float uSize,uStar,uGone,uFed,uTurn;uniform vec3 uRim,uHot;
+uniform vec3 uGas;    // the gas: its outer edge, how much there is, and how far round it has gone
 ${GAS}
 void main(){
   // How close this line of sight would pass, were it straight: in widths of the dark middle.
@@ -104,7 +105,7 @@ void main(){
     // Right at its edge, light from all the gas has been round the back and comes out as one thin, bright ring.
     light+=uHot*lit*1.3*exp(-pow((r-1.012)/max(.02,w*1.1),2.));
     float rs=uStar/DARK;
-    vec4 gas=follow(-hole/rs,look,miss/rs,uGas.x/rs,rs,0.,1e9,w*DARK);
+    vec4 gas=follow(-hole/rs,look,miss/rs,uGas,rs,0.,1e9,w*DARK);
     light=light*(1.-gas.a)+gas.rgb;
     cover=1.-(1.-dark)*(1.-gas.a);
   }
