@@ -43,7 +43,7 @@ export const bakeMaterial = (kind: BakeKind) => {
     material = new THREE.ShaderMaterial({
       vertexShader: BAKE_VERTEX,
       fragmentShader: FRAGMENTS[kind],
-      uniforms: { uSeed: { value: 0 }, uDetail: { value: 1 }, uLand: { value: 0 }, ...(kind === 'real' && places()) },
+      uniforms: { uSeed: { value: 0 }, uDetail: { value: 1 }, uLand: { value: 0 }, uStorms: { value: 1 }, ...(kind === 'real' && places()) },
       side: THREE.BackSide,
       depthTest: false,
       depthWrite: false,
@@ -53,10 +53,10 @@ export const bakeMaterial = (kind: BakeKind) => {
   return material;
 };
 
-/** Run a procedural shader once into a cubemap. The caller owns the result. */
+/** Run a procedural shader once into a cubemap. The caller owns the result. `storms` is how stormy a giant is; see clouds.ts. */
 export function bakeCubemap(
   gl: THREE.WebGLRenderer, kind: BakeKind, seed: number, size: number,
-  land: Pick<Landscape, 'kind' | 'detail' | 'like'> = { kind: 'natural', detail: 1 },
+  land: Pick<Landscape, 'kind' | 'detail' | 'like'> = { kind: 'natural', detail: 1 }, storms = 1,
 ) {
   const target = new THREE.WebGLCubeRenderTarget(size, {
     type: THREE.HalfFloatType,
@@ -70,6 +70,7 @@ export function bakeCubemap(
   material.uniforms.uSeed!.value = seed % 997;
   material.uniforms.uLand!.value = LANDS[land.kind];
   material.uniforms.uDetail!.value = land.detail;
+  material.uniforms.uStorms!.value = storms;
   if (like) layOut(material, like);
   const scene = new THREE.Scene();
   scene.add(new THREE.Mesh(box, material));

@@ -1,7 +1,7 @@
 /** Grass and flowers around somebody who has gone down to a world. They grow where its plants do, and are the same colour. */
 import * as THREE from 'three';
 import { NOISE, OUTPUT } from '../../shaders/noise';
-import { PLANTS, TERRAIN } from '../../shaders/planet';
+import { HAZE_FAR, PLANTS, TERRAIN } from '../../shaders/planet';
 import { apart, type Point } from '../../utils/sphere';
 import { sharedUniforms } from '../shared';
 
@@ -35,14 +35,14 @@ export function tuftGeometry(blades = BLADES) {
   return g;
 }
 
-const SKIN = ['uShaped', 'uHeight', 'uSea', 'uLift', 'uWater', 'uLife', 'uBloom', 'uIce', 'uLantern', 'uReef', 'uTemp', 'uSeed', 'uAtmos', 'uPeaks', 'uClear'] as const;
+const SKIN = ['uShaped', 'uHeight', 'uSea', 'uLift', 'uWater', 'uLife', 'uBloom', 'uIce', 'uLantern', 'uReef', 'uTemp', 'uSeed', 'uAtmos', 'uPeaks', 'uClear', 'uVeil'] as const;
 /** Everything the grass takes from the world it grows on. */
-export const FROM_WORLD = ['uMap', 'uHand', 'uLike', ...SKIN] as const;
+export const FROM_WORLD = ['uMap', 'uHand', 'uLike', 'uMurk', ...SKIN] as const;
 
 export const createMeadowMaterial = () => new THREE.ShaderMaterial({
   side: THREE.DoubleSide,
   uniforms: {
-    uTime: sharedUniforms.uTime, uSun: sharedUniforms.uSun, uEncode: sharedUniforms.uEncode, uMap: { value: null }, uHand: { value: null }, uLike: { value: new THREE.Vector2(0, 1) },
+    uTime: sharedUniforms.uTime, uSun: sharedUniforms.uSun, uEncode: sharedUniforms.uEncode, uMap: { value: null }, uHand: { value: null }, uLike: { value: new THREE.Vector2(0, 1) }, uMurk: { value: new THREE.Color() },
     // What the world itself looks like, copied from it in every frame.
     ...Object.fromEntries(SKIN.map((name) => [name, { value: 0 }])),
     uFocus: { value: new THREE.Vector3(0, 0, 1) }, uStar: { value: new THREE.Vector3(1, 0, 0) }, uEyeAt: { value: new THREE.Vector3(0, 0, 2) },
@@ -52,7 +52,7 @@ export const createMeadowMaterial = () => new THREE.ShaderMaterial({
     attribute vec2 aBit;
     /** Where it grows, and a number of its own. */
     attribute vec4 aSpot;
-    uniform samplerCube uMap;uniform float uWater,uLife,uBloom,uIce,uLantern,uLift,uTemp,uSeed,uPeaks,uClear,uTime,uReach,uBig,uAtmos;uniform vec3 uFocus,uStar,uEyeAt,uSun;
+    uniform samplerCube uMap;uniform float uWater,uLife,uBloom,uIce,uLantern,uLift,uTemp,uSeed,uPeaks,uClear,uTime,uReach,uBig,uAtmos,uVeil;uniform vec3 uFocus,uStar,uEyeAt,uSun,uMurk;
     ${TERRAIN}${NOISE}${PLANTS}
     varying vec3 vLit;
     float luck(float n){return fract(sin(aSpot.w*91.7+n*37.3)*43758.5);}
@@ -111,6 +111,11 @@ export const createMeadowMaterial = () => new THREE.ShaderMaterial({
       vec3 SUN=vec3(1.,.955,.88)*uSun;
       vLit=col*(SUN*(day*1.85+through*.9)+vec3(.010,.014,.024)*(1.+uAtmos)+vec3(.050,.080,.130)*smoothstep(-.12,.35,nl)*min(1.,uAtmos*2.2));
       vLit+=(col*vec3(.09,.15,.26)+vec3(.0010,.0022,.0046)+glow*.55)*smoothstep(.06,-.16,nl)*uLife;
+      // Thick air takes the far ones, as it takes the ground they grow on.
+      if(uVeil>.001){
+        float away=length(uEyeAt-d*(1.+lift))/${HAZE_FAR.toFixed(2)};
+        vLit=mix(uMurk*(SUN*smoothstep(-.32,.88,nl)*1.18+vec3(.012,.016,.026)),vLit,exp(-uVeil*2.3*away*away));
+      }
       gl_Position=projectionMatrix*modelViewMatrix*vec4(d*(1.+lift-.0003)+p,1.);
     }`,
   fragmentShader: /* glsl */ `

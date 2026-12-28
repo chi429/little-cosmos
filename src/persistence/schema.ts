@@ -1,6 +1,7 @@
 import { MISSIONS } from '../missions/catalog';
 import { createProgress, type MissionProgress } from '../missions/missionEngine';
 import { BELT_LIMITS, MAX_BELTS, createBelt } from '../simulation/belts';
+import { CLOUD_LIMITS, NATURAL_CLOUDS, tidyClouds } from '../simulation/clouds';
 import {
   BELT_DISTANCE, LAND_INFO, LIMITS, MAX_MOONS, MAX_NAME, MAX_SHUFFLES, MAX_WORLDS, NATURAL_LAND, TYPE_INFO, createPlanet,
 } from '../simulation/planetFactory';
@@ -14,7 +15,7 @@ import { PLAIN_SKY, SKY_TINTS, type NightSky, type SkyTint } from '../simulation
 import { MAX_STARS, STAR_INFO, createStar, heatStar, isDarkSun, resizeStar, type Star, type StarType, type Sun } from '../simulation/stars';
 import { STARTER_TYPES, type MissionSnapshot } from '../store/missionStore';
 import { SPEEDS, type UniverseSnapshot } from '../store/universeStore';
-import type { AsteroidBelt, Creature, Dust, LandKind, Landscape, Likeness, MoonLook, Nest, Planet, PlanetType, RingBand, SculptTool, Stroke, Upbringing, Voice } from '../types/planet';
+import type { AsteroidBelt, Clouds, Creature, Dust, LandKind, Landscape, Likeness, MoonLook, Nest, Planet, PlanetType, RingBand, SculptTool, Stroke, Upbringing, Voice } from '../types/planet';
 import { clamp } from '../utils/math';
 
 export const SAVE_FORMAT = 'little-cosmos';
@@ -97,6 +98,21 @@ const landscape = (v: unknown): Landscape => {
   };
 };
 
+/** Clouds that make no sense are as they formed, and so are those that nobody has touched. */
+const clouds = (v: unknown): { clouds?: Clouds } => {
+  if (!isObj(v)) return {};
+  const found = tidyClouds({
+    stripes: num(v.stripes, NATURAL_CLOUDS.stripes, CLOUD_LIMITS.stripes),
+    contrast: num(v.contrast, NATURAL_CLOUDS.contrast, CLOUD_LIMITS.contrast),
+    swirl: num(v.swirl, NATURAL_CLOUDS.swirl, CLOUD_LIMITS.swirl),
+    storms: num(v.storms, NATURAL_CLOUDS.storms, CLOUD_LIMITS.storms),
+    ...(isHex(v.belts) && { belts: v.belts }),
+    ...(isHex(v.spots) && { spots: v.spots }),
+    shuffle: Math.round(num(v.shuffle, 0, [0, MAX_SHUFFLES])),
+  });
+  return found ? { clouds: found } : {};
+};
+
 /** What a family grew up with. Without all of it, they are as plain as those from before anybody kept note. */
 const raised = (v: unknown): Upbringing | undefined => {
   if (!isObj(v) || ![v.size, v.warm, v.air, v.water, v.light].every((x) => typeof x === 'number' && Number.isFinite(x))) return;
@@ -159,6 +175,7 @@ function parsePlanet(raw: unknown, index: number): Planet {
     flattening: num(raw.flattening, 0, LIMITS.flattening),
     color: isHex(raw.color) ? raw.color : d.color,
     land: landscape(raw.land),
+    ...clouds(raw.clouds),
     atmosphere: num(raw.atmosphere, d.atmosphere, unit),
     airTarget: num(raw.airTarget, 0, unit),
     water,

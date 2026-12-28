@@ -17,6 +17,7 @@ import { isStillSecret } from '../../missions/deepSky';
 import { FAMILIAR_DISTANCES, distanceNote } from '../../simulation/farAway';
 import { partnerOf } from '../../simulation/harmony';
 import { moonMotion } from '../../simulation/moons';
+import { hazeNote } from '../../simulation/haze';
 import { dustOf, pullOn } from '../../simulation/pull';
 import { madeFrom, ringBands, ringEdges } from '../../simulation/rings';
 import { FIRST_LIGHT, MAX_WATER_FOR_LIGHTS, canAddWater, canSeedLife, canThickenAir, supportsLife } from '../../simulation/terraforming';
@@ -27,9 +28,11 @@ import { useUniverse, useWarmth } from '../../store/universeStore';
 import type { EnvironmentState, Planet, PlanetType } from '../../types/planet';
 import { formatDistance, kmWide, type Scale } from '../../utils/math';
 import { Button, IconButton } from '../ui/Button';
+import { ColourField } from '../ui/ColourField';
 import { PlanetPortrait } from '../ui/PlanetPortrait';
 import { Slider, trackPosition } from '../ui/Slider';
 import { Toggle } from '../ui/Toggle';
+import { CloudControls } from './CloudControls';
 import { EggTray } from './EggTray';
 import { LandscapeControls } from './LandscapeControls';
 import { LookInside } from './LookInside';
@@ -315,44 +318,6 @@ function Terraforming({ planet, guide, aside }: { planet: Planet; guide: boolean
   );
 }
 
-export function ColourField({ legend, prefix, colors, value, plain, onChange }: {
-  legend: string;
-  /** Names each swatch, e.g. "Colour #a8765a". */
-  prefix: string;
-  colors: string[];
-  value: string;
-  /** The colour it has by nature, offered first, for things that needn't be given one. */
-  plain?: { color: string; chosen: boolean; onChoose: () => void };
-  onChange: (color: string) => void;
-}) {
-  return (
-    <fieldset>
-      <legend className="mb-1 text-soft">{legend}</legend>
-      <div className="-mx-1.5 flex flex-wrap">
-        {plain && (
-          <button type="button" aria-label={`Natural ${prefix.toLowerCase()}`} title="Natural" aria-pressed={plain.chosen} onClick={plain.onChoose} className="grid size-11 place-items-center rounded-full">
-            <span className={`size-7 rounded-full transition-shadow ${plain.chosen ? 'shadow-[0_0_0_3px_var(--color-ink),0_0_0_5px_var(--color-paper)]' : ''}`} style={{ background: `linear-gradient(135deg, #3fa3a0, ${plain.color} 45%, #0c2f52)` }} />
-          </button>
-        )}
-        {colors.map((c) => (
-          <button
-            key={c} type="button" aria-label={`${prefix} ${c}`} aria-pressed={value === c}
-            onClick={() => onChange(c)} className="grid size-11 place-items-center rounded-full"
-          >
-            <span className={`size-7 rounded-full transition-shadow ${value === c ? 'shadow-[0_0_0_3px_var(--color-ink),0_0_0_5px_var(--color-paper)]' : ''}`} style={{ background: c }} />
-          </button>
-        ))}
-        <label className="grid size-11 place-items-center" title={`Custom ${prefix.toLowerCase()}`}>
-          <span className="relative grid size-7 place-items-center overflow-hidden rounded-full border border-dashed border-soft text-soft focus-within:outline-2 focus-within:outline-star">
-            <Plus size={14} />
-            <input type="color" aria-label={`Custom ${prefix.toLowerCase()}`} value={value} onChange={(e) => onChange(e.target.value)} className="absolute inset-0 size-full cursor-pointer opacity-0" />
-          </span>
-        </label>
-      </div>
-    </fieldset>
-  );
-}
-
 const kmAcross = (radius: number) => `${kmWide(radius)} across`;
 
 /** Size in real terms, with worlds the player knows as shortcuts. */
@@ -559,6 +524,7 @@ export function PlanetControls({ planet }: { planet: Planet }) {
   const aiming = mode === 'discovery' && status === 'active' && planetId === planet.id && def.steps.some((s) => s.highlight === 'distance');
   const far = useMemo(() => (aiming ? missionScale(warmth) : null), [aiming, warmth]);
   const near = paired ? NEAR_SCALE : far ?? distanceScale;
+  const haze = hazeNote(planet, warmth);
 
   return (
     <div ref={root} className="flex flex-col gap-6">
@@ -622,6 +588,7 @@ export function PlanetControls({ planet }: { planet: Planet }) {
       </section>
 
       {solid && <LandscapeControls planet={planet} />}
+      {isGiant(planet.type) && <CloudControls planet={planet} />}
 
       <MusicControls planet={planet} />
 
@@ -631,6 +598,7 @@ export function PlanetControls({ planet }: { planet: Planet }) {
         </summary>
         <div className="flex flex-col gap-2 pt-1">
           <Slider label="Atmosphere" value={planet.atmosphere} range={LIMITS.atmosphere} display={planet.atmosphere < 0.05 ? 'None' : `${Math.round(planet.atmosphere * 100)}%`} onChange={(atmosphere) => set({ atmosphere, airTarget: atmosphere })} />
+          {haze && <p className="settle -mt-1 mb-1 text-sm text-soft" data-testid="air-note" aria-live="polite">{haze}</p>}
           <Slider label="Orbital speed" value={planet.orbitSpeed} range={LIMITS.orbitSpeed} step={0.05} display={`${planet.orbitSpeed.toFixed(2)}×`} onChange={(orbitSpeed) => set({ orbitSpeed })} />
           <Slider label="Rotation" value={planet.rotationSpeed} range={LIMITS.rotationSpeed} display={planet.rotationSpeed < 0.01 ? 'Still' : `${(planet.rotationSpeed / 0.16).toFixed(1)}×`} onChange={(rotationSpeed) => set({ rotationSpeed })} />
         </div>

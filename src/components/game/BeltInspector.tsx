@@ -5,7 +5,8 @@ import { useUniverse } from '../../store/universeStore';
 import type { AsteroidBelt } from '../../types/planet';
 import { formatDistance, formatSpan, seeded } from '../../utils/math';
 import { Slider } from '../ui/Slider';
-import { ColourField, DeleteButton, DistanceNote, NameField } from './PlanetInspector';
+import { ColourField } from '../ui/ColourField';
+import { DeleteButton, DistanceNote, NameField } from './PlanetInspector';
 
 const SWATCHES = ['#a8957f', '#b98a62', '#7f8894', '#c9b48a', '#8a6a60', '#a9c3cc'];
 

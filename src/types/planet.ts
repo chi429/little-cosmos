@@ -55,6 +55,23 @@ export interface Landscape {
   shaped?: readonly Stroke[];
 }
 
+/** How the clouds of a giant are laid out. 1 is as it formed, for all four of its measures. */
+export interface Clouds {
+  /** How many stripes go round it: below 1 there are fewer, and broader; above 1 more, and narrower. */
+  stripes: number;
+  /** How far its dark stripes stand out from its light ones. At 0 they can't be told apart. */
+  contrast: number;
+  /** How far the wind has stirred one stripe into the next. At 0 they are as straight as if they had been ruled. */
+  swirl: number;
+  /** How stormy it is. At 0 there is not one storm on it, and the greatest of them is the last to go. */
+  storms: number;
+  /** Colours the player gave its dark stripes and its storms. Left out while they take after the rest of it. */
+  belts?: string;
+  spots?: string;
+  /** How many times the player has asked for a new arrangement. */
+  shuffle: number;
+}
+
 /** Herds on land, whales in the sea and flocks in the sky; and those who only live on one sort of world. */
 export type Creature = 'grazer' | 'whale' | 'flyer' | 'ray' | 'petal' | 'firefly' | 'beetle' | 'skywhale';
 
@@ -101,7 +118,9 @@ export interface Planet {
   color: string;
   /** Kept, but unseen, while the world is a giant. */
   land: Landscape;
-  /** 0 = airless, 1 = dense. */
+  /** How the player has arranged its clouds, for a giant. Left out while they are as they formed. */
+  clouds?: Clouds;
+  /** 0 = airless, 1 = dense. Near the very top it is hazy as well, and hides what is under it; see haze.ts. */
   atmosphere: number;
   /** Density the air is thickening towards. Nothing happens unless it's above atmosphere. */
   airTarget: number;

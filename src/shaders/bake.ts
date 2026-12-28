@@ -277,23 +277,31 @@ void main(){
 }
 `;
 
-/** Gas giants. R large swirls · G stretched streaks · B storms · A haze */
+/**
+ * Gas giants. R large swirls · G stretched streaks · B storms · A haze
+ * uStorms is how stormy it is: at 1 it has the nine it formed with, and at 2 as many again, all of them larger.
+ */
 export const BAKE_GAS = /* glsl */ `
 precision highp float;
-varying vec3 vDir;uniform float uSeed;
+varying vec3 vDir;uniform float uSeed,uStorms;
 ${NOISE}
 void main(){
   vec3 d=normalize(vDir);vec3 o=vec3(uSeed*.37,uSeed*.11,-uSeed*.23);
   float storm=0.;vec3 a=d;
-  for(int i=0;i<9;i++){
+  // Past what it formed with, the new storms are no longer nearly all small ones, and every one has grown.
+  float more=clamp(uStorms-1.,0.,1.);
+  for(int i=0;i<18;i++){
+    // With fewer of them, each fades out in its turn. The greatest is the last to go.
+    float here=clamp(uStorms*9.-float(i),0.,1.);
+    if(here<=0.)break;
     vec3 r=hash33(vec3(float(i)*3.7,uSeed,float(i)));
-    float lat=(r.x-.5)*1.15;float lon=r.y*6.2831;float s=mix(.035,.16,pow(r.z,3.));
-    if(i==0){lat=-.36;s=.2;}
+    float lat=(r.x-.5)*1.15;float lon=r.y*6.2831;float s=mix(.035,.16,pow(r.z,mix(3.,1.15,more)))*(1.+.45*more);
+    if(i==0){lat=-.36;s=.2*(1.+.2*more);}
     vec3 c=vec3(cos(lat)*cos(lon),sin(lat),cos(lat)*sin(lon));
     vec3 e=d-c;e.y*=1.9;float k=length(e)/s;
-    storm+=exp(-k*k*1.6)-.55*exp(-pow((k-1.15)/.22,2.));
+    storm+=(exp(-k*k*1.6)-.55*exp(-pow((k-1.15)/.22,2.)))*here;
     // The clouds around a storm are wound up in it, less and less until there is nothing left to see where it stops.
-    if(k<3.8){float t=(lat<0.?-3.4:3.4)*exp(-k*k*.55);a=a*cos(t)+cross(c,a)*sin(t)+c*dot(c,a)*(1.-cos(t));}
+    if(k<3.8){float t=(lat<0.?-3.4:3.4)*exp(-k*k*.55)*here;a=a*cos(t)+cross(c,a)*sin(t)+c*dot(c,a)*(1.-cos(t));}
   }
   vec3 w=vec3(fbm(a*2.4+o,4),fbm(a*3.4+o+8.,4),fbm(a*2.4+o-8.,4));
   float swirl=fbm(a*vec3(3.,7.5,3.)+w*1.3+o,6);

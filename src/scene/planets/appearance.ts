@@ -7,6 +7,8 @@ import { MAX_MOONS, isGiant, ringOuter } from '../../simulation/planetFactory';
 import { LANTERNS, firstLights } from '../../simulation/firstLights';
 import { TOUCHES, seaGlow } from '../../simulation/seaGlow';
 import { supportsLife } from '../../simulation/terraforming';
+import { cloudSeed, cloudsOf } from '../../simulation/clouds';
+import { hazeCold, hazeHeat, hazeOf } from '../../simulation/haze';
 import { MAX_BANDS, ringBands, ringEdges, ringFill } from '../../simulation/rings';
 import { FALL, falling } from '../../simulation/falling';
 import { flash, heat, showing, spread, winding, type Wreck } from '../../simulation/wreck';
@@ -79,6 +81,16 @@ function dye(p: Planet, out: THREE.Vector4) {
   return out.set(target.r, target.g, target.b, p.sea ? 1 : 0);
 }
 
+/** A colour somebody chose for part of a giant's clouds, and whether they did. */
+function tint(color: string | undefined, out: THREE.Vector4) {
+  target.set(color ?? '#000000');
+  return out.set(target.r, target.g, target.b, color ? 1 : 0);
+}
+const weather = (p: Planet, out: THREE.Vector4) => {
+  const { stripes, contrast, swirl, storms } = cloudsOf(p);
+  return out.set(stripes, contrast, swirl, storms);
+};
+
 export const createSurfaceUniforms = (p: Planet, warmth: number) => ({
   ...sharedUniforms,
   uMap: { value: null as THREE.CubeTexture | null },
@@ -110,6 +122,15 @@ export const createSurfaceUniforms = (p: Planet, warmth: number) => ({
   uMoons: { value: Array.from({ length: MAX_MOONS }, () => new THREE.Vector4()) },
   uMoonCount: { value: 0 },
   uAtmos: { value: p.atmosphere },
+  /** How far thick air hides what is under it, and the colour of its haze. */
+  uVeil: { value: hazeOf(p) },
+  uMurk: { value: hazeColor(p, new THREE.Color(), warmth) },
+  uRim: { value: hazeRim(p, warmth) },
+  /** What a giant's clouds are laid out by, which changes along with their map; then how they are arranged, and the colours somebody gave them. */
+  uSky: { value: cloudSeed(p) % 997 },
+  uWeather: { value: weather(p, new THREE.Vector4()) },
+  uBelt: { value: tint(cloudsOf(p).belts, new THREE.Vector4()) },
+  uSpot: { value: tint(cloudsOf(p).spots, new THREE.Vector4()) },
   uFlat: { value: 1 - p.flattening },
   uTemp: { value: surfaceTemperature(p, warmth) },
   uWater: { value: p.water },
@@ -230,6 +251,13 @@ export function easeAppearance(u: SurfaceUniforms, p: Planet, dt: number, warmth
   u.uFlat.value = damp(u.uFlat.value, 1 - p.flattening, 7, dt);
   u.uLife.value = damp(u.uLife.value, p.life, k, dt);
   u.uAtmos.value = damp(u.uAtmos.value, p.atmosphere, k, dt);
+  // Worked out from the air as it is drawn, so that the haze gathers and clears along with it.
+  u.uVeil.value = hazeOf({ type: p.type, atmosphere: u.uAtmos.value });
+  u.uMurk.value.lerp(hazeColor(p, shade, warmth), 1 - Math.exp(-3 * dt));
+  u.uRim.value = damp(u.uRim.value, hazeRim(p, warmth), 3, dt);
+  u.uWeather.value.lerp(weather(p, blowing), 1 - Math.exp(-7 * dt));
+  easeTint(u.uBelt.value, cloudsOf(p).belts, dt);
+  easeTint(u.uSpot.value, cloudsOf(p).spots, dt);
   u.uTemp.value = damp(u.uTemp.value, looksLike(p, warmth), k, dt);
   u.uRings.value = damp(u.uRings.value, p.rings ? 1 : 0, 4, dt);
   u.uRingOut.value = damp(u.uRingOut.value, ringOuter(p.type), 4, dt);
@@ -247,6 +275,15 @@ export function easeAppearance(u: SurfaceUniforms, p: Planet, dt: number, warmth
 }
 
 const dyed = new THREE.Vector4();
+const blowing = new THREE.Vector4();
+const shade = new THREE.Color();
+/** A new colour comes in over the old one. With none chosen, the last one is still there while it fades. */
+function easeTint(now: THREE.Vector4, color: string | undefined, dt: number) {
+  const to = tint(color, dyed);
+  if (!color) to.set(now.x, now.y, now.z, 0);
+  else if (now.w < 0.02) now.set(to.x, to.y, to.z, now.w);
+  now.lerp(to, 1 - Math.exp(-5 * dt));
+}
 /** New colour spreads through the sea. The old one is still there while it washes out. */
 function easeDye(now: THREE.Vector4, p: Planet, dt: number) {
   const to = dye(p, dyed);
@@ -355,3 +392,22 @@ export function airColor(p: Planet, out: THREE.Color, warmth: number) {
   if (p.type === 'reef') return out.set('#58c4ff');
   return out.set('#5f9cff');
 }
+
+const VENUS = new THREE.Color('#ecdfba');
+const TITAN = new THREE.Color('#d8a04e');
+const MILD = new THREE.Color('#dfe8f4');
+const sky = new THREE.Color();
+/**
+ * What colour air is once it is thick enough to hide the ground. Hot, it is the cream of Venus, and far out in the
+ * cold the orange of Titan. In between there is no real world to go by, so it is pale, with a little of the sky in it.
+ */
+export function hazeColor(p: Planet, out: THREE.Color, warmth: number) {
+  const t = looksLike(p, warmth);
+  return out.copy(MILD).lerp(airColor(p, sky, warmth), 0.22).lerp(VENUS, hazeHeat(t)).lerp(TITAN, hazeCold(t));
+}
+
+/**
+ * How far the glow round a hazy world, seen from space, is the colour of its haze. Venus is cream right to its edge.
+ * Titan is not: the thin top of its haze is blue, round an orange ball.
+ */
+export const hazeRim = (p: Planet, warmth: number) => 0.3 + 0.55 * hazeHeat(looksLike(p, warmth));

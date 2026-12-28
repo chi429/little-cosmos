@@ -22,7 +22,7 @@ export const seaUniforms = {
 };
 
 /** What the clouds are told about the giant they belong to, which its painted face is told as well. */
-export const OWN = ['uMap', 'uSeed', 'uColor', 'uRings', 'uRingOut', 'uRingFill', 'uWreck', 'uNewBand', 'uPole', 'uRadius', 'uTemp', 'uFurnace', 'uMethane', 'uPearl', 'uMoons', 'uMoonCount'] as const;
+export const OWN = ['uMap', 'uSeed', 'uColor', 'uRings', 'uRingOut', 'uRingFill', 'uWreck', 'uNewBand', 'uPole', 'uRadius', 'uTemp', 'uFurnace', 'uMethane', 'uPearl', 'uMoons', 'uMoonCount', 'uSky', 'uWeather', 'uBelt', 'uSpot'] as const;
 export const seaMaterial = new THREE.ShaderMaterial({
   glslVersion: THREE.GLSL3, vertexShader: SEA_VERTEX, fragmentShader: SEA_FRAGMENT, depthTest: false, depthWrite: false, blending: THREE.NoBlending,
   uniforms: {

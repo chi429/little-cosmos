@@ -148,6 +148,12 @@ vec3 blast(vec3 N){
 }
 `;
 
+/**
+ * Down in thick air, anything this far off is as hidden as the ground is from space, in the world's radii. Worlds here
+ * are small, and this is a little past the horizon: what is underfoot stays plain to see.
+ */
+export const HAZE_FAR = 0.7;
+
 export const SOLID_FRAGMENT = /* glsl */ `
 ${COMMON}
 uniform mat4 modelMatrix;
@@ -164,10 +170,15 @@ uniform float uClear;
 uniform vec4 uEmber;
 /** What the palest ground of a real world is made of, and what the darkest is stained with. */
 uniform vec3 uPale,uStain;
+/** How far thick air hides the ground, 0-1, and what colour its haze is; see haze.ts. */
+uniform float uVeil;uniform vec3 uMurk;
+const float HAZE_FAR=${HAZE_FAR.toFixed(2)};
 ${DYE}${FLATTEN}${TERRAIN}${NOISE}${NIGHT}${PLANTS}${REEF}
 float craterAmt;float sea;
+/** Whatever is seen through haze is blurred by it: this many times coarser, each one twice the last. */
+float blur;
 float heightAt(vec3 d,float lod){
-  vec4 m=textureCube(uMap,d);vec4 hand=HAND(d,lod);
+  vec4 m=textureCube(uMap,d,blur);vec4 hand=HAND(d,lod);
   return rawHeight(formed(m,hand,d),m,hand,craterAmt);
 }
 
@@ -177,9 +188,15 @@ void main(){
   vec3 d=normalize(vObj);
   vec3 L=normalize(-uCenter-vWorld);vec3 V=normalize(EYE-vWorld);vec3 N=normalize(vNormalW);
   if(uLamp.w>.001)L=normalize(mix(L,uLamp.xyz,uLamp.w)+vec3(0.,.01,0.));
-  vec4 m=textureCube(uMap,d);
+  // ---- thick air
+  // From above, there is most of it to look through at the edge of the world. From down in it, what is underfoot is
+  // plain to see, and the further off anything is, the less of it shows. It parts for somebody at work on the land, as clouds do.
+  float veil=uVeil*(1.-.94*uLamp.w),through=1.;
+  if(veil>.001)through=exp(-veil*2.3*min(pow(length(EYE-vWorld)/(uRadius*HAZE_FAR),2.),1./max(dot(N,V),.18)));
+  blur=(1.-through)*5.2;
+  vec4 m=textureCube(uMap,d,blur);
   float px=length(fwidth(d));
-  float lod=max(0.,log2(px*float(textureSize(uHand,0).x)*.64));
+  float lod=max(0.,log2(px*float(textureSize(uHand,0).x)*.64))+blur;
   vec4 hand=HAND(d,lod);
   float wet=smoothstep(0.,.35,uWater);
   // On volcanic worlds that channel holds lava instead.
@@ -203,7 +220,7 @@ void main(){
     *uDwarf*smoothstep(5.,-55.,uTemp)*(1.-wet);
 
   // Close-up grain, faded out before it can alias.
-  float grain=snoise(d*46.+uSeed)*smoothstep(.02,.004,px)+.6*snoise(d*110.)*smoothstep(.008,.0018,px);
+  float grain=(snoise(d*46.+uSeed)*smoothstep(.02,.004,px)+.6*snoise(d*110.)*smoothstep(.008,.0018,px))*through;
 
   vec3 T=normalize(cross(abs(d.y)>.98?vec3(1.,0.,0.):vec3(0.,1.,0.),d));vec3 B=cross(d,T);
   float e=max(.0042,px);
@@ -338,13 +355,13 @@ void main(){
   float drift=uTime*.008;
   float c1=0.,cs=0.,cloud=0.,cloudShade=0.;
   if(uClear<.995){
-  c1=textureCube(uMap,rotY(d,drift)).a;
-  float c2=textureCube(uMap,rotY(d,-drift*.6+2.1)).g;
+  c1=textureCube(uMap,rotY(d,drift),blur).a;
+  float c2=textureCube(uMap,rotY(d,-drift*.6+2.1),blur).g;
   vec3 dc=rotY(d,drift);
   float wisp=snoise(dc*vec3(13.,19.,13.)+c1*3.)*.055*smoothstep(.05,.012,px)+snoise(dc*vec3(34.,48.,34.)+c1*5.)*.032*smoothstep(.02,.005,px);
   cloud=smoothstep(th-.05,th+.36,c1*.86+c2*.17+wisp)*smoothstep(0.,.1,cover);
   cloud*=.55+.45*smoothstep(.1,.7,cloud);
-  cs=textureCube(uMap,rotY(normalize(d+LO*.03),drift)).a;
+  cs=textureCube(uMap,rotY(normalize(d+LO*.03),drift),blur).a;
   cloudShade=smoothstep(th,th+.34,cs*.86+c2*.17)*cover;
   // Clouds part for someone at work on the land.
   cloud*=1.-.88*uLamp.w;cloudShade*=1.-uLamp.w;
@@ -357,7 +374,9 @@ void main(){
   float day=max(0.,nl)*smoothstep(-soft*.4,soft,nlG);
   float glowDay=smoothstep(-soft,soft*1.6,nlG);
   float shade=ringShadow(L)*moonShadow(vWorld,L);
-  vec3 lit=col*(SUN*day*1.85*shade*(1.-.55*cloudShade)+vec3(.010,.014,.024)*(1.+uAtmos)+.10*uLamp.w);
+  vec3 lit=col*(SUN*day*1.85*shade*(1.-.55*cloudShade)*mix(1.,.42,veil)+vec3(.010,.014,.024)*(1.+uAtmos)+.10*uLamp.w);
+  // Under haze the star is dimmer, and what light there is comes from the whole sky.
+  lit+=col*uMurk*SUN*glowDay*shade*.34*veil;
   // Standing on it, a whole sky lights whatever the star doesn't reach.
   lit+=col*vec3(.055,.085,.140)*glowDay*close*min(1.,uAtmos*2.2);
   // And where nothing lives, starlight does at night, just enough to see where you are going.
@@ -420,6 +439,20 @@ void main(){
     }
   }
 
+  // ---- air
+  vec3 air=mix(vec3(.30,.55,1.),vec3(1.,.48,.22),hot);
+  air=mix(air,vec3(.62,.86,1.),uIce*.6);air=mix(air,vec3(.78,.60,1.),uBloom*.45);air=mix(air,vec3(.42,.95,.78),uAurora*.45);air=mix(air,vec3(.34,.86,1.),uReef*.55);
+
+  // ---- thick air: what is left to see is the top of the haze, with next to nothing on it, lit softly right round to the edge of night
+  if(veil>.001){
+    vec3 dw=rotY(d,drift*1.6);
+    // Faint streaks, drawn out along the wind and bent towards the poles.
+    float streak=textureCube(uMap,normalize(vec3(dw.x,dw.y*3.4+abs(dw.x)*.55,dw.z)),2.6).a-.5;
+    vec3 top=uMurk*(1.+.20*streak-.07*smoothstep(.55,.95,lat))*(SUN*smoothstep(-.32,.88,nlG)*1.18*shade+vec3(.012,.016,.026));
+    lit=mix(top,lit,through);
+    air=mix(air,uMurk,min(1.,veil*1.4)*.8);
+  }
+
   // ---- aurora: folded curtains around both poles, brightest at night
   if(uAurora>.01){
     float fold=snoise(vec3(d.xz*2.3,uTime*.035+d.y))*.075+snoise(vec3(d.xz*6.5,uTime*.06))*.022;
@@ -433,9 +466,6 @@ void main(){
     lit+=veil*curtain*rays*swell*uAurora*mix(1.7,.36,smoothstep(-.15,.38,nlG));
   }
 
-  // ---- air
-  vec3 air=mix(vec3(.30,.55,1.),vec3(1.,.48,.22),hot);
-  air=mix(air,vec3(.62,.86,1.),uIce*.6);air=mix(air,vec3(.78,.60,1.),uBloom*.45);air=mix(air,vec3(.42,.95,.78),uAurora*.45);air=mix(air,vec3(.34,.86,1.),uReef*.55);
   // The less air there is in between, the less of it shows.
   float fres=pow(1.-clamp(dot(N,V),0.,1.),3.2)*smoothstep(0.,1.2,length(EYE-vWorld)/uRadius);
   lit=mix(lit,air*glowDay*1.15,clamp(fres*uAtmos*1.15,0.,.85));
@@ -460,31 +490,46 @@ void main(){
  */
 export const GAS_LOOK = /* glsl */ `
 uniform float uFurnace,uMethane,uPearl;
-float hash1(float n){return fract(sin(n*78.233+uSeed)*43758.5453);}
+/** What its clouds are laid out by, which is its own seed until somebody shuffles them. */
+uniform float uSky;
+/** How many stripes it has, how far they stand out, how far the wind has stirred them and how stormy it is: 1 is as it formed. */
+uniform vec4 uWeather;
+/** Colours somebody gave its dark stripes and its storms, and how far each has taken. */
+uniform vec4 uBelt,uSpot;
+float hash1(float n){return fract(sin(n*78.233+uSky)*43758.5453);}
 float n1(float x){float i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(hash1(i),hash1(i+1.),f);}
 vec3 gasLook(vec3 d,samplerCube map,float mu,out float band,out vec4 m,out float heat){
   m=SKIN(map,d);
   float small=FRAY(m,d);
   vec4 m2=SKIN(map,rotY(d,uTime*.006*(1.+d.y)));
+  float bold=uWeather.y,stir=uWeather.z;
   float mixv=mix(m.r,m2.r,.35);
-  float y=d.y+mixv*.055+m.g*.012;
+  float y=(d.y+(mixv*.055+m.g*.012)*stir)*uWeather.x;
   band=.62*n1(y*7.5)+.27*n1(y*17.+4.)+.11*n1(y*41.+9.);
-  band=smoothstep(.22,.78,band+(m2.g)*.13+m.r*.07);
-  vec3 dark=uColor*vec3(.56,.36,.25);
+  band=smoothstep(.22,.78,band+((m2.g)*.13+m.r*.07)*stir);
+  // Bolder stripes are darker and lighter than they were, but no harder at the edge, where they would look cut out.
+  float faint=min(bold,1.),deep=max(bold-1.,0.);
+  band=mix(.5,band,faint);
+  band=mix(band,smoothstep(.14,.86,band),deep);
+  vec3 dark=mix(uColor*vec3(.56,.36,.25)*(1.-.34*deep),uBelt.rgb,uBelt.w);
   vec3 light=mix(uColor,vec3(.98,.90,.76),.62);
   vec3 col=mix(dark,uColor,smoothstep(0.,.5,band));
   col=mix(col,light,smoothstep(.42,1.,band));
-  col=mix(col,col*vec3(1.16,.84,.66),smoothstep(.5,.8,n1(y*5.+20.))*.55);
-  col=mix(col,mix(uColor*vec3(.92,.50,.34),light,smoothstep(.3,1.1,m.b)),clamp(abs(m.b),0.,1.)*.62);
+  col=mix(col,col*vec3(1.16,.84,.66),smoothstep(.5,.8,n1(y*5.+20.))*.55*min(bold,1.)*(1.-uBelt.w));
+  // A storm of somebody's own colour is that colour right through, with only a pale eye. On a world made stormier than
+  // it formed, they are a deeper red than its stripes, as Jupiter's great one is, or nobody would find them.
+  float more=clamp(uWeather.w-1.,0.,1.),plain=max(uSpot.w,more);
+  vec3 spot=mix(uColor*mix(vec3(.92,.50,.34),vec3(.86,.29,.15),more),uSpot.rgb,uSpot.w);
+  col=mix(col,mix(spot,light,smoothstep(.3,1.1,m.b)*(1.-.9*uSpot.w)*(1.-.5*more)),clamp(abs(m.b)*mix(1.,1.5,plain),0.,1.)*mix(.62,.94,max(uSpot.w,.75*more)));
   col*=.94+.12*m.a+m.g*.10;
   col*=1.+small*mix(.18,.12,band);
   col=mix(col,uColor*vec3(.62,.66,.72),smoothstep(.74,.98,abs(d.y))*.6);
 
   // ---- ice giants: calm blue haze, white streaks and one dark storm
-  vec3 calm=mix(uColor*vec3(.30,.52,.80),mix(uColor,vec3(.70,.92,1.),.22),smoothstep(.1,1.1,band*.62+.12+m.r*.4));
-  calm=mix(calm,uColor*vec3(.10,.17,.34),clamp(m.b,0.,1.)*.85);
+  vec3 calm=mix(mix(uColor*vec3(.30,.52,.80),uBelt.rgb,uBelt.w),mix(uColor,vec3(.70,.92,1.),.22),smoothstep(.1,1.1,band*.62+.12+m.r*.4));
+  calm=mix(calm,mix(uColor*vec3(.10,.17,.34),uSpot.rgb,uSpot.w),clamp(m.b,0.,1.)*.85);
   float streaks=smoothstep(.08,.55,m.g)*smoothstep(.14,.46,m2.r)*smoothstep(.9,.6,abs(d.y));
-  calm=mix(calm,vec3(.92,.98,1.),streaks*.8);
+  calm=mix(calm,vec3(.92,.98,1.),streaks*.8*min(stir,1.));
   calm=mix(calm,mix(uColor,vec3(.88,1.,1.),.42),smoothstep(.6,.98,abs(d.y))*.28);
   col=mix(col,calm,uMethane);
 
@@ -493,6 +538,8 @@ vec3 gasLook(vec3 d,samplerCube map,float mu,out float band,out vec4 m,out float
   vec3 nacre=.5+.5*cos(6.2831853*(film+vec3(0.,.36,.70)));
   vec3 shell=mix(uColor,mix(uColor,nacre,.62)*1.12,.72)*(.80+.26*band);
   shell=mix(shell,vec3(1.,.98,.95),smoothstep(.55,1.05,band)*.34);
+  shell=mix(shell,uBelt.rgb,(1.-band)*.55*uBelt.w);
+  shell=mix(shell,uSpot.rgb,clamp(abs(m.b),0.,1.)*.75*uSpot.w);
   col=mix(col,shell,uPearl);
 
   // ---- hot Jupiters: soot-dark cloud over a glowing furnace
@@ -508,6 +555,8 @@ export const GAS_FRAGMENT = /* glsl */ `
 ${COMMON}${NOISE}
 #define SKIN(m,d) textureCube(m,d)
 uniform float uSink;
+/** How far haze hides its clouds, 0-1; see haze.ts. */
+uniform float uVeil;
 /**
  * The eddies and threads between the points of the map, which is far too coarse to be looked at from close by. Large ones
  * stir the map itself, and carry smaller ones along with them. Each is gone before it is smaller than a pixel.
@@ -543,6 +592,12 @@ void main(){
   vec3 L=normalize(-uCenter-vWorld);vec3 V=normalize(EYE-vWorld);vec3 N=normalize(vNormalW);
   float mu=clamp(dot(N,V),0.,1.),band,heat;vec4 m;
   vec3 col=gasLook(d,uMap,mu,band,m,heat);
+  // Haze high above its clouds hides them, and most of all towards the edge, where there is more of it to look through.
+  if(uVeil>.001){
+    float through=exp(-uVeil*1.7/max(mu,.2));
+    vec3 pale=mix(uColor,mix(vec3(.98,.92,.80),vec3(.80,.95,1.),uMethane),.36)*(.985+.03*band);
+    col=mix(pale,col,through);heat*=mix(.45,1.,through);
+  }
 
   float nl=dot(N,L);
   float day=smoothstep(-.10,1.05,nl)*1.18;
@@ -567,6 +622,8 @@ export const ATMOSPHERE_FRAGMENT = /* glsl */ `
 precision highp float;
 varying vec3 vWorld;
 uniform vec3 uCenter,uAir,uPole;uniform float uRadius,uShell,uDensity,uEncode,uFlat,uOpen,uShut;
+/** How hazy the air is, 0-1, and the colour of its haze; see haze.ts. */
+uniform float uVeil,uRim;uniform vec3 uMurk;
 ${EYE}${ROUNDED}
 void main(){
   vec3 V=normalize(rounded(vWorld-EYE));
@@ -582,15 +639,18 @@ void main(){
   a*=.15/(max(-ahead,0.)/(high*uRadius)+.15);
   float nl=dot(normalize(off),normalize(-uCenter));
   float lit=smoothstep(-.55,.75,nl);
-  vec3 c=mix(uAir*vec3(1.35,.62,.42),uAir,smoothstep(-.25,.45,nl));
   // From down on the ground, the sky burns low around a rising star.
   vec3 L=normalize(-uCenter);
   float inside=smoothstep(uShell,1.12,high);
+  // From under a haze, the whole sky is the colour of it.
+  vec3 sky=mix(uAir,uMurk,uVeil*mix(uRim,.92,inside));
+  // Seen from space, a haze is its own colour right round to where night begins.
+  vec3 c=mix(sky*vec3(1.35,.62,.42),sky,mix(smoothstep(-.25,.45,nl),1.,uVeil*uRim*(1.-inside)));
   float low_=dot(normalize(-oc),L);
   float near_=max(dot(V,L),0.);
   c*=1.-.45*inside;
   c+=vec3(1.5,.50,.16)*inside*(pow(near_,5.)*.55+pow(near_,40.)*.9)*exp(-pow((low_-.03)/.22,2.))*smoothstep(-.55,-.1,low_);
-  gl_FragColor=vec4(c*a*mix(lit,max(lit,pow(near_,4.)*smoothstep(-.35,.0,low_)),inside)*uDensity*.85,1.);
+  gl_FragColor=vec4(c*a*mix(lit,max(lit,pow(near_,4.)*smoothstep(-.35,.0,low_)),inside)*uDensity*(1.+uVeil*mix(.45,1.5,inside))*.85,1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }

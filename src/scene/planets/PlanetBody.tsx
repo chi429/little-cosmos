@@ -3,6 +3,7 @@ import { memo, useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { choosePlanet } from '../../hooks/useFocusPlanet';
 import { firstLights } from '../../simulation/firstLights';
+import { cloudSeed, cloudsOf } from '../../simulation/clouds';
 import { facesOf, gemGround, ringing } from '../../simulation/crystal';
 import { cloudTops, grounds, type Ground } from '../../simulation/ground';
 import { landSeed, ringOuter } from '../../simulation/planetFactory';
@@ -93,18 +94,23 @@ export const PlanetBody = memo(function PlanetBody({ planet, order }: { planet: 
   const fineness = low || crowded ? 256 : 512;
   const { kind, detail, like } = planet.land;
   const terrain = landSeed(planet);
+  /** A giant's clouds have a map too, which says where its storms are. */
+  const sky = family === 'gas' ? cloudSeed(planet) : 0;
+  const storms = family === 'gas' ? cloudsOf(planet).storms : 1;
   const baked = useRef<THREE.WebGLCubeRenderTarget | null>(null);
   const ground = useRef<Ground | null>(null);
   const shown = useRef(lieOf(planet.land));
   const made = useRef('');
   useEffect(() => {
     if (family === 'crystal') return; // its light needs no map
-    const map = [family, seed, terrain, kind, detail, like].join();
+    const map = [family, seed, terrain, kind, detail, like, sky].join();
     const same = made.current === map; // only sharper or softer
     const bake = () => {
-      const next = family === 'gas' ? bakeCubemap(gl, 'gas', seed, fineness)
+      const next = family === 'gas' ? bakeCubemap(gl, 'gas', sky, fineness, undefined, storms)
         : bakeCubemap(gl, 'solid', terrain, fineness, { kind, detail, like });
       uniforms.uMap.value = next.texture;
+      // Its stripes are laid out by the same thing as its storms, so they change together.
+      uniforms.uSky.value = sky % 997;
       baked.current?.dispose();
       baked.current = next;
       if (!same) {
@@ -121,7 +127,7 @@ export const PlanetBody = memo(function PlanetBody({ planet, order }: { planet: 
       if (!same) uniforms.uHeight.value *= 0.3;
     }, 60);
     return () => clearTimeout(t);
-  }, [gl, id, family, seed, terrain, kind, detail, like, fineness, uniforms]);
+  }, [gl, id, family, seed, terrain, kind, detail, like, sky, storms, fineness, uniforms]);
   useEffect(() => () => {
     baked.current?.dispose();
     baked.current = null;
