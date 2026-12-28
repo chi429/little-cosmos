@@ -7,7 +7,7 @@ import { realStarRadius, trueRadius } from './sizes';
 
 export type StarType =
   | 'red-dwarf' | 'orange' | 'yellow' | 'white'
-  | 'blue-giant' | 'red-giant' | 'white-dwarf' | 'pulsar';
+  | 'blue-giant' | 'red-giant' | 'white-dwarf' | 'pulsar' | 'black-hole';
 
 export interface Sun {
   type: StarType;
@@ -43,6 +43,18 @@ export interface StarInfo {
   color: string;
 }
 
+/**
+ * How wide a black hole is for each Sun of its weight, in Suns: about 3 km from its middle to its edge.
+ * Its size is its weight and nothing else, so one number says both.
+ */
+const HOLE_PER_SUN = 2.953 / 695_700;
+const hole = (suns: number) => Number((suns * HOLE_PER_SUN).toPrecision(4));
+/**
+ * A black hole gives no warmth. This is as good as none: its warm zone would be far inside the closest
+ * orbit there is. It isn't nothing at all, so that sums which divide by a star's warmth still come out.
+ */
+export const NO_WARMTH = 1e-4;
+
 export const STAR_INFO: Record<StarType, StarInfo> = {
   yellow: {
     label: 'Yellow star', blurb: 'Steady and golden, like our Sun.', color: '#ffc95e',
@@ -76,6 +88,11 @@ export const STAR_INFO: Record<StarType, StarInfo> = {
     label: 'Pulsar', blurb: 'Only as wide as a city, sweeping the dark with two beams.', color: '#b7a8ff',
     size: [0.000017, 0.000017, 0.000017], radius: [0.55, 0.55, 0.55], warmth: [0.35, 0.35, 0.35],
   },
+  'black-hole': {
+    label: 'Black hole', blurb: 'What is left when a giant star goes out. It gives no light, and pulls no harder than a star just as heavy.', color: '#9fb4e6',
+    // From the lightest one known to about the heaviest found among the stars of our galaxy.
+    size: [hole(4), hole(10), hole(33)], radius: [0.42, 0.5, 0.66], warmth: [NO_WARMTH, NO_WARMTH, NO_WARMTH],
+  },
 };
 
 export const createStar = (type: StarType): Star => ({ type, size: STAR_INFO[type].size[1] });
@@ -87,9 +104,18 @@ export const resizeStar = <T extends Sun>(star: T, size: number): T => {
 /** Pulsars are all alike. */
 export const canResize = (type: StarType) => STAR_INFO[type].size[0] < STAR_INFO[type].size[2];
 
+/** One that gives no light or warmth of its own. */
+export const isDarkSun = (sun: Sun) => sun.type === 'black-hole';
+/** How heavy a black hole is, in Suns. */
+export const holeWeight = (sun: Sun) => sun.size / HOLE_PER_SUN;
+
 /** Every star in the system, the first one first. */
 export const sunsOf = (star: Star): readonly Sun[] => (star.others?.length ? [star, ...star.others] : [star]);
 export const isAlone = (star: Star) => !star.others?.length;
+/** Nothing in the system shines, so it has no warm zone and no daylight. */
+export const isDark = (star: Star) => sunsOf(star).every(isDarkSun);
+/** How much of the middle is black hole: 0 for none, 1 where there is nothing else. */
+export const darkShare = (star: Star) => sunsOf(star).filter(isDarkSun).length / sunsOf(star).length;
 const together = ([first, ...others]: readonly Sun[], warmth?: number): Star => ({
   type: first!.type, size: first!.size, ...(warmth !== undefined && { warmth }), ...(others.length && { others: others.map(({ type, size }) => ({ type, size })) }),
 });
@@ -111,7 +137,9 @@ export function lightShares(star: Star): number[] {
   const all = each.reduce((sum, s) => sum + s, 0);
   return each.map((s) => s / all);
 }
-export const starWarmth = (star: Star) => star.warmth ?? ownWarmth(star);
+export const starWarmth = (star: Star) => (isDark(star) ? ownWarmth(star) : star.warmth ?? ownWarmth(star));
+/** The warmth to place a new world by. With nothing to warm it, a world goes where it would round a star like our Sun. */
+export const placingWarmth = (star: Star) => (isDark(star) ? 1 : starWarmth(star));
 
 /** How far the warm zone can be moved: from as close in as worlds are safe, to wherever they have been sent. */
 export const WARMTH_LIMITS = [0.06, FOREVER / 10] as const;
@@ -120,7 +148,9 @@ export const WARMTH_SCALE = logScale(WARMTH_KNOTS, 540);
 /** The same, growing longer for a zone at the end of it. */
 export const warmthScale = endless(WARMTH_KNOTS, 540, WARMTH_LIMITS[1]);
 /** Heats a star up or cools it down, which carries the warm zone out or in. */
-export const heatStar = (star: Star, warmth: number): Star => ({ ...star, warmth: Number(clamp(warmth, ...WARMTH_LIMITS).toPrecision(3)) });
+export const heatStar = (star: Star, warmth: number): Star =>
+  // There is nothing to turn up in a black hole.
+  (isDark(star) ? restStar(star) : { ...star, warmth: Number(clamp(warmth, ...WARMTH_LIMITS).toPrecision(3)) });
 /** Back to the heat that suits its kind and size. */
 export const restStar = (star: Star): Star => together(sunsOf(star));
 
@@ -130,7 +160,8 @@ export const resizeSun = (star: Star, i: number, size: number): Star => together
 /** A star that has been made to burn harder or softer stays that much out of the ordinary when others come or go. */
 const regroup = (star: Star, suns: readonly Sun[]): Star => {
   const next = together(suns);
-  return star.warmth === undefined ? next : heatStar(next, (star.warmth * ownWarmth(next)) / ownWarmth(star));
+  // Out of the dark, or into it, there is no "as much again" to keep.
+  return star.warmth === undefined || isDark(star) || isDark(next) ? next : heatStar(next, (star.warmth * ownWarmth(next)) / ownWarmth(star));
 };
 /** Who comes next, given who is there. Our Sun's nearest neighbours are these three. */
 const FAMILY: readonly StarType[] = ['yellow', 'orange', 'red-dwarf'];
@@ -151,7 +182,8 @@ export function brightnessFor(warmth: number): string {
 
 /** How heavy a star is, in Suns, which only decides who swings wider. Old and dead stars weigh far less than their size suggests, or far more. */
 const massOf = ({ type, size }: Sun) =>
-  type === 'red-giant' ? 1.2 : type === 'white-dwarf' ? 0.6 : type === 'pulsar' ? 1.4 : type === 'blue-giant' ? size * 2.2 : size;
+  type === 'red-giant' ? 1.2 : type === 'white-dwarf' ? 0.6 : type === 'pulsar' ? 1.4 : type === 'blue-giant' ? size * 2.2
+    : type === 'black-hole' ? holeWeight({ type, size }) : size;
 /** Stars that share the middle are drawn a little smaller, so that worlds needn't move so far out to make room. */
 const CROWDED = [1, 0.85, 0.72] as const;
 /** The radius of star number `i` as drawn in orbit, in scene units. */

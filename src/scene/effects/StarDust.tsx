@@ -10,6 +10,7 @@ import { orbitalPeriod } from '../../simulation/orbitalPhysics';
 import { isGiant } from '../../simulation/planetFactory';
 import { dustEdges, dustiness, dustShares, grips, pullOn } from '../../simulation/pull';
 import { runtime } from '../../simulation/runtime';
+import { darkShare } from '../../simulation/stars';
 import { useIsLowQuality } from '../../store/settingsStore';
 import { useUi } from '../../store/uiStore';
 import { useUniverse } from '../../store/universeStore';
@@ -18,11 +19,14 @@ import { damp, lerp, seeded } from '../../utils/math';
 import { pixelAt } from '../lens';
 import { ribbon } from '../orbits/Orbit';
 import { sharedUniforms } from '../shared';
+import { followed } from './BentLight';
 
 const WRAP = Math.PI * 2 * 64;
 /** How far round the inside of the ring goes in a simulation second: as fast as a world would there. */
 const TURN = (Math.PI * 2) / orbitalPeriod(0.014);
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
+/** How much of what the dust goes round is black hole. Round one, it shines by itself. Shared by all of it. */
+const heat = { value: 0 };
 
 /** Points with nothing but four random numbers each; shaders decide where they go. */
 export function specks(count: number, channel: number) {
@@ -67,7 +71,7 @@ export function createDustMaterials() {
   const uniforms = {
     uBands: { value: bands }, uSun: sharedUniforms.uSun, uDirect: sharedUniforms.uDirect, uPixel: sharedUniforms.uClose,
     uInner: { value: 2.6 }, uOuter: { value: 4.8 }, uTurn: { value: 0 }, uDusty: { value: 0 }, uReveal: { value: 1 }, uFine: { value: 1 }, uPerPixel: { value: 0.001 }, uChip: { value: 2.6 },
-    uGaps: { value: Array.from({ length: 4 }, () => new THREE.Vector3()) },
+    uGaps: { value: Array.from({ length: 4 }, () => new THREE.Vector3()) }, uHeat: heat,
   };
   const see = { uniforms, transparent: true, depthWrite: false } as const;
   return {
@@ -81,7 +85,7 @@ export const createStreamMaterial = () => new THREE.ShaderMaterial({
   vertexShader: STREAM_VERTEX, fragmentShader: STREAM_FRAGMENT, transparent: true, depthWrite: false,
   uniforms: {
     uTime: { value: 0 }, uSun: sharedUniforms.uSun, uPixel: sharedUniforms.uClose, uPerPixel: { value: 0.001 }, uColor: { value: new THREE.Color() },
-    uGrip: { value: 0 }, uRadius: { value: 1 }, uStretch: { value: 1 }, uHeading: { value: 0 }, uAway: { value: 4 }, uInner: { value: 2.6 }, uOuter: { value: 4.8 }, uGas: { value: 0 }, uChip: { value: 2.6 },
+    uGrip: { value: 0 }, uRadius: { value: 1 }, uStretch: { value: 1 }, uHeading: { value: 0 }, uAway: { value: 4 }, uInner: { value: 2.6 }, uOuter: { value: 4.8 }, uGas: { value: 0 }, uChip: { value: 2.6 }, uHeat: heat,
   },
 });
 
@@ -110,9 +114,12 @@ function DustRing() {
   const geometry = useMemo(() => specks(low ? 4500 : 22000, 83), [low]);
   useEffect(() => () => geometry.dispose(), [geometry]);
   const painted = useRef<{ dust: readonly Dust[] | null; clock: number }>({ dust: null, clock: runtime.time });
+  /** How much of a ring there is to see, and to tap, however it is drawn. */
+  const open = useRef(1);
 
   useFrame(({ camera, size }, dt) => {
-    const { dust } = useUniverse.getState();
+    const { dust, star } = useUniverse.getState();
+    heat.value = damp(heat.value, darkShare(star), 2, dt);
     const now = painted.current;
     if (dust !== now.dust) {
       // The last of it keeps its colour while it is swept away.
@@ -125,7 +132,9 @@ function DustRing() {
     u.uTurn.value = (u.uTurn.value + Math.max(0, runtime.time - now.clock) * TURN) % WRAP;
     now.clock = runtime.time;
     // From the ground it would be seen edge on, as nothing but a line through the star. And sizes are compared in front of an empty sky.
-    u.uReveal.value = damp(u.uReveal.value, useUi.getState().down ? 0 : 1, 4, dt) * (1 - runtime.gathered);
+    open.current = damp(open.current, useUi.getState().down ? 0 : 1, 4, dt) * (1 - runtime.gathered);
+    // Round a black hole by itself the ring is glowing gas, and is drawn with the light it bends.
+    u.uReveal.value = open.current * (1 - followed.amount);
     u.uChip.value = chips();
     u.uFine.value = low ? 0 : 1;
     u.uPerPixel.value = pixelAt(camera, size);
@@ -137,7 +146,7 @@ function DustRing() {
   const raycast = useMemo(() => {
     const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0));
     return function (this: THREE.Mesh, caster: THREE.Raycaster, hits: THREE.Intersection[]) {
-      const point = this.visible && u.uDusty.value > 0.2 ? caster.ray.intersectPlane(plane, new THREE.Vector3()) : null;
+      const point = u.uDusty.value > 0.2 && open.current > 0.02 ? caster.ray.intersectPlane(plane, new THREE.Vector3()) : null;
       const r = point ? Math.hypot(point.x, point.z) : 0;
       // Worlds are always picked first, as with belts.
       if (point && r > u.uInner.value && r < u.uOuter.value * 0.9) hits.push({ distance: caster.ray.origin.distanceTo(point) + 1e9, point, object: this });

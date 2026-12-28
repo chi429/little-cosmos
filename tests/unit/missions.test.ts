@@ -172,7 +172,9 @@ describe('The Frozen Frontier', () => {
   });
 });
 
-const NATURAL = (Object.keys(STAR_INFO) as StarType[]).flatMap((type) => STAR_INFO[type].size.map((size): Star => ({ type, size })));
+// A black hole warms nothing, so a mission begun beside one starts by giving it a partner: see blackHole.test.ts.
+const SHINING = (Object.keys(STAR_INFO) as StarType[]).filter((type) => type !== 'black-hole');
+const NATURAL = SHINING.flatMap((type) => STAR_INFO[type].size.map((size): Star => ({ type, size })));
 const MOVED = [0.35, 3.3, 3.5, 40, 1000, 60_000].map((warmth): Star => ({ ...createStar('yellow'), warmth }));
 describe('both missions', () => {
   it.each([...NATURAL, ...MOVED])('can be finished under $type, size $size, warmth $warmth', (star) => {
@@ -334,8 +336,8 @@ describe('Ocean of Life', () => {
     expect(seen.at(-1)).toBeCloseTo(1);
   });
 
-  it('starts shallow, and mild enough for life, under every star', () => {
-    for (const type of Object.keys(STAR_INFO) as StarType[]) {
+  it('starts shallow, and mild enough for life, under every star that shines', () => {
+    for (const type of SHINING) {
       u().setStar(createStar(type));
       const p = createNaia(currentWarmth());
       expect(canSeedLife(p, currentWarmth()).ok).toBe(true);

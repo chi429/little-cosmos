@@ -5,8 +5,9 @@ import { bringBack, changeStar, createSun, noMoreStars, removeChosenSun } from '
 import { focusStar } from '../../hooks/useFocusPlanet';
 import { habitableZone } from '../../simulation/habitability';
 import { lostWorlds } from '../../simulation/pull';
+import { starKm } from '../../simulation/sizes';
 import {
-  MAX_STARS, STAR_INFO, WARMTH_LIMITS, brightnessFor, canResize, createStar, heatStar, isAlone, resizeSun, restStar, starRadius, starWarmth, sunsOf, warmthScale,
+  MAX_STARS, STAR_INFO, WARMTH_LIMITS, brightnessFor, canResize, createStar, darkShare, heatStar, holeWeight, isAlone, isDark, isDarkSun, resizeSun, restStar, starRadius, starWarmth, sunsOf, warmthScale,
   type StarType, type Sun,
 } from '../../simulation/stars';
 import { useMissions } from '../../store/missionStore';
@@ -15,6 +16,7 @@ import { chosenSun, useUniverse } from '../../store/universeStore';
 import { formatSpan, logScale } from '../../utils/math';
 import { Button } from '../ui/Button';
 import { Slider } from '../ui/Slider';
+import { HoleFacts } from './HoleFacts';
 import { SkyColors } from './SkyColors';
 
 /** A star in its own colour, drawn larger or smaller to match the real one. */
@@ -22,6 +24,14 @@ export function StarGlyph({ star, className }: { star: Sun; className?: string }
   const id = useId();
   const { color } = STAR_INFO[star.type];
   const r = Math.min(25, 5 + starRadius(star) * 4.2);
+  // Nothing to see of it but the dark, and the thin ring of starlight bent round it.
+  if (isDarkSun(star))
+    return (
+      <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
+        <circle cx="32" cy="32" r={r + 6} fill="none" stroke={color} strokeOpacity="0.16" strokeWidth="5" />
+        <circle cx="32" cy="32" r={r + 3} fill="#04060c" stroke={color} strokeWidth="1.5" />
+      </svg>
+    );
   return (
     <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
       <defs>
@@ -39,10 +49,13 @@ export function StarGlyph({ star, className }: { star: Sun; className?: string }
   );
 }
 
+/** A black hole's weight, which is all there is to choose about it. */
+const holeSuns = (star: Sun) => Number(holeWeight(star).toPrecision(2));
 const EARTHS_PER_SUN = 109;
 /** A star's width, next to whichever familiar thing it is closest to. */
 function starWidth({ type, size }: Sun): string {
   if (type === 'pulsar') return '24 km across';
+  if (type === 'black-hole') return `${Math.round(starKm({ type, size }) * 2)} km across`;
   if (size < 0.05) return `${(size * EARTHS_PER_SUN).toFixed(1)}× Earth`;
   return `${size < 10 ? Number(size.toPrecision(2)) : Math.round(size)}× the Sun`;
 }
@@ -54,7 +67,7 @@ export function StarHeading({ star }: { star: Sun }) {
   return (
     <div className="min-w-0 flex-1 px-2">
       <h2 className="font-display text-[27px] leading-tight">{STAR_INFO[star.type].label}</h2>
-      <p className="text-soft">{starWidth(star)}</p>
+      <p className="text-soft">{starWidth(star)}{isDarkSun(star) && `, as heavy as ${holeSuns(star)} Suns`}</p>
     </div>
   );
 }
@@ -105,6 +118,7 @@ const listed = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).jo
 
 /** The ring of dust round the star, and the worlds it was once. */
 function DustRing() {
+  const dark = useUniverse((s) => darkShare(s.star) > 0);
   const dust = useUniverse((s) => s.dust);
   const planets = useUniverse((s) => s.planets);
   const sweep = useUniverse((s) => s.sweepDust);
@@ -116,7 +130,10 @@ function DustRing() {
     <section aria-label="Dust ring">
       <h3 className="mb-1 text-lg">Dust ring</h3>
       <p className="text-sm text-soft" data-testid="dust-note">
-        Made from {length > 5 ? `${length} worlds` : listed(dust.map((d) => d.world.name))}, pulled apart for coming too close. Real stars do this too: one called WASP-12 is slowly eating a giant world.
+        Made from {length > 5 ? `${length} worlds` : listed(dust.map((d) => d.world.name))}, pulled apart for coming too close.{' '}
+        {dark
+          ? 'Dust falls towards a black hole so fast that it rubs itself hot, and shines. It lights the worlds, but much of that light would really be X-rays, which warm nothing.'
+          : 'Real stars do this too: one called WASP-12 is slowly eating a giant world.'}
       </p>
       {lost.length > 0 && (
         <ul className="mt-2 flex flex-col gap-1">
@@ -147,6 +164,10 @@ export function StarControls() {
   const index = useUniverse((s) => s.starIndex);
   const star = useUniverse(chosenSun);
   const alone = isAlone(system);
+  const dark = isDark(system);
+  const hole = isDarkSun(star);
+  const mode = useUniverse((s) => s.mode);
+  const full = useMissions((s) => noMoreStars({ star: system, mode }, s.progress));
   const setStar = useUniverse((s) => s.setStar);
   const skies = useMissions((s) => hasGift('sky', s.completed));
   const info = STAR_INFO[star.type];
@@ -163,7 +184,7 @@ export function StarControls() {
       <DustRing />
       <section aria-label="Kind of star">
         <h3 className="mb-2 text-lg">Kind of star</h3>
-        <div className="-mx-1 grid grid-cols-4 gap-1">
+        <div className="-mx-1 grid grid-cols-3 gap-1">
           {(Object.keys(STAR_INFO) as StarType[]).map((type) => (
             <button key={type} type="button" aria-pressed={type === star.type} onClick={() => changeStar(type)}
               className={`flex flex-col items-center rounded-xl px-0.5 pt-1 pb-2 text-center text-[13px] leading-tight transition-colors ${type === star.type ? 'bg-raised-2' : 'text-soft hover:bg-raised hover:text-paper'}`}>
@@ -175,24 +196,38 @@ export function StarControls() {
       </section>
       <section aria-label="Star size and warmth" className="flex flex-col gap-3">
         {canResize(star.type)
-          ? <Slider label="Star size" value={star.size} range={[least, most]} scale={logScale([[least, 0], [typical, 0.5], [most, 1]], 200)} display={starWidth(star)} onChange={(size) => setStar(resizeSun(system, index, size))} />
+          ? <Slider label={hole ? 'Weight' : 'Star size'} value={star.size} range={[least, most]} scale={logScale([[least, 0], [typical, 0.5], [most, 1]], 200)} display={hole ? `${holeSuns(star)} Suns · ${starWidth(star)}` : starWidth(star)} onChange={(size) => setStar(resizeSun(system, index, size))} />
           : <p className="text-sm text-soft">Pulsars are all about this small.</p>}
-        <div>
-          <Slider label="Warm zone" value={warmth} range={WARMTH_LIMITS} scale={warmthScale} display={formatSpan(zone.inner, zone.outer)}
-            onChange={(to) => setStar(heatStar(system, to))} onAdjustStart={stepBack} />
-          <p data-testid="warm-zone" className="text-sm text-soft">
-            {system.warmth === undefined
-              ? alone ? 'Life can settle between these distances. Move the zone and the star’s heat changes to match.'
-                : 'Life can settle between these distances, by the light of all the stars together. Move the zone and their heat changes to match.'
-              : alone ? `For its warm zone to be here, a star needs ${brightnessFor(warmth)}.`
-                : `For their warm zone to be here, these stars need ${brightnessFor(warmth)} between them.`}
-          </p>
-          {system.warmth !== undefined && (
-            <Button tone="quiet" className="-ml-3 px-3 text-sm text-soft" icon={<Undo2 size={16} />} onClick={() => setStar(restStar(system))}>{alone ? 'Back to its own heat' : 'Back to their own heat'}</Button>
-          )}
-        </div>
-        <p className="text-sm text-soft">A new star changes the climate of every world. Move them in or out to keep them mild.</p>
+        {hole && <p className="text-sm text-soft">A black hole’s width goes with its weight: about 6 km for every Sun. Here it is drawn far larger, or there would be nothing to find.</p>}
+        {dark ? (
+          <div data-testid="no-warm-zone">
+            <h3 className="mb-1 text-lg">No warm zone</h3>
+            <p className="text-sm text-soft">
+              {alone ? 'A black hole gives' : 'Black holes give'} no light and no warmth, so nowhere here is mild enough for life. The worlds keep to their orbits, only colder, with the far-off stars for light.
+            </p>
+            {sunsOf(system).length < MAX_STARS && (
+              <Button className="mt-3 w-full" icon={<Plus size={17} />} disabled={full !== null} onClick={createSun}>Give it a partner</Button>
+            )}
+          </div>
+        ) : (
+          <div>
+            <Slider label="Warm zone" value={warmth} range={WARMTH_LIMITS} scale={warmthScale} display={formatSpan(zone.inner, zone.outer)}
+              onChange={(to) => setStar(heatStar(system, to))} onAdjustStart={stepBack} />
+            <p data-testid="warm-zone" className="text-sm text-soft">
+              {system.warmth === undefined
+                ? alone ? 'Life can settle between these distances. Move the zone and the star’s heat changes to match.'
+                  : 'Life can settle between these distances, by the light of all the stars together. Move the zone and their heat changes to match.'
+                : alone ? `For its warm zone to be here, a star needs ${brightnessFor(warmth)}.`
+                  : `For their warm zone to be here, these stars need ${brightnessFor(warmth)} between them.`}
+            </p>
+            {system.warmth !== undefined && (
+              <Button tone="quiet" className="-ml-3 px-3 text-sm text-soft" icon={<Undo2 size={16} />} onClick={() => setStar(restStar(system))}>{alone ? 'Back to its own heat' : 'Back to their own heat'}</Button>
+            )}
+          </div>
+        )}
+        {!dark && <p className="text-sm text-soft">A new star changes the climate of every world. Move them in or out to keep them mild.</p>}
       </section>
+      {hole && <HoleFacts />}
       {skies && (
         <section aria-label="Night sky">
           <h3 className="mb-1 text-lg">Night sky</h3>

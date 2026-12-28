@@ -133,8 +133,8 @@ describe('the moment the first lights come on', () => {
   });
 });
 
-it('puts Lantern worlds somewhere mild under every star', () => {
-  for (const type of Object.keys(STAR_INFO) as StarType[]) {
+it('puts Lantern worlds somewhere mild under every star that shines', () => {
+  for (const type of (Object.keys(STAR_INFO) as StarType[]).filter((t) => t !== 'black-hole')) {
     const warmth = starWarmth(createStar(type));
     const p = createPlanet('lantern', { distance: findOpenDistance('lantern', [], warmth) });
     expect(isTemperate(surfaceTemperature(p, warmth))).toBe(true);

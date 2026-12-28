@@ -8,6 +8,7 @@ import { ageing } from '../../simulation/ageing';
 import { habitableZone } from '../../simulation/habitability';
 import { auToScene } from '../../simulation/orbitalPhysics';
 import { runtime } from '../../simulation/runtime';
+import { isDark } from '../../simulation/stars';
 import { useMissions } from '../../store/missionStore';
 import { useUi } from '../../store/uiStore';
 import { currentWarmth, useUniverse, zoneOf } from '../../store/universeStore';
@@ -57,7 +58,8 @@ const readZone = (): Band => {
   // It sweeps outwards as a star swells, and stays for as long as there is somebody to bring into it.
   const calling = ageing.current ? ageing.current.stage !== 'cloud' : view === 'system' && carryingStep(u, useMissions.getState().progress) !== null;
   // It can be moved from the star's panel, so it shows for as long as that is open.
-  return { range: [zone.inner, zone.outer], shown: (u.showHabitableZone && ageing.current?.stage !== 'cloud') || calling || tuningOrbit || (u.starSelected && view === 'system') };
+  // Nothing is warm enough round a black hole, however close.
+  return { range: [zone.inner, zone.outer], shown: !isDark(u.star) && ((u.showHabitableZone && ageing.current?.stage !== 'cloud') || calling || tuningOrbit || (u.starSelected && view === 'system')) };
 };
 export const HabitableZone = () => <OrbitBand read={readZone} />;
 

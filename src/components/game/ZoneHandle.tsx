@@ -4,6 +4,7 @@ import { labelElements } from '../../scene/Labels';
 import { carryingStep } from '../../missions/redGiant';
 import { zoneGrip } from '../../scene/orbits/ZoneGrip';
 import { useMissions } from '../../store/missionStore';
+import { isDark } from '../../simulation/stars';
 import { useUi } from '../../store/uiStore';
 import { useUniverse } from '../../store/universeStore';
 
@@ -15,7 +16,8 @@ export function ZoneHandle() {
   // It is the worlds that have to move when a star grows old, not the zone.
   const mode = useUniverse((s) => s.mode);
   const fixed = useMissions((s) => carryingStep({ mode }, s.progress) !== null);
-  const wanted = useUniverse((s) => s.showHabitableZone || s.starSelected) && !fixed;
+  // A black hole has no warm zone to take hold of.
+  const wanted = useUniverse((s) => (s.showHabitableZone || s.starSelected) && !isDark(s.star)) && !fixed;
   const free = useUi((s) => s.view === 'system' && !s.spectacle && !s.photo && !s.throwing && !s.dialog);
   const holding = useUi((s) => s.holdingZone);
   const start = useRef({ finger: -1, x: 0, y: 0, dx: 0, dy: 0, moved: false });

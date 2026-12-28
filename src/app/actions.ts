@@ -26,8 +26,8 @@ import { FIRST_LIGHT, canAddWater, canSeedLife, canThickenAir } from '../simulat
 import { useMissions } from '../store/missionStore';
 import { useSettings } from '../store/settingsStore';
 import { useUi } from '../store/uiStore';
-import { chosenSun, currentWarmth, useUniverse, type UniverseState } from '../store/universeStore';
-import { DEFAULT_STAR, MAX_STARS, addSun, isAlone, removeSun, sunsOf, swapSun, type StarType } from '../simulation/stars';
+import { chosenSun, currentPlacing, currentWarmth, useUniverse, type UniverseState } from '../store/universeStore';
+import { DEFAULT_STAR, MAX_STARS, addSun, darkShare, isAlone, isDark, removeSun, sunsOf, swapSun, type StarType } from '../simulation/stars';
 import { visitors, type VisitorKind } from '../simulation/visitors';
 import { wrecks } from '../simulation/wreck';
 import type { PlanetType } from '../types/planet';
@@ -79,17 +79,22 @@ export function letStarPull(dt: number) {
     if (worthSeeing === watched && ui.view === 'system') ui.setView('planet');
     worthSeeing = null;
   }
+  // A black hole takes hold as a star does, and no harder.
+  const dark = isDark(u.star);
   for (const p of pulled.caught) {
     if (p.id === watched) worthSeeing = p.id;
-    ui.toast(`The star has hold of ${p.name}`, p.nests?.length ? 'Everybody who lives there got away in time. Move it further out to save what is left.' : 'Its air is going first. Move it further out to save it, or stay and watch.');
+    ui.toast(`The ${dark ? 'black hole' : 'star'} has hold of ${p.name}`, p.nests?.length ? 'Everybody who lives there got away in time. Move it further out to save what is left.' : 'Its air is going first. Move it further out to save it, or stay and watch.');
     navigator.vibrate?.([20, 50, 20]);
   }
   for (const p of pulled.lost) {
     const b = runtime.bodies.get(p.id);
     if (b) ui.pulse({ kind: 'remove', planetId: p.id, at: { x: b.x, y: b.y, z: b.z, radius: b.radius * 1.6 } });
     sound.shatter();
-    ui.toast(`${p.name} is a ring of dust now`, 'It goes round its star with the rest. You can bring it back from the star’s panel.');
+    ui.toast(`${p.name} is a ring of dust now`, dark
+      ? 'It goes round the black hole, and shines as it falls in. You can bring it back from the black hole’s panel.'
+      : 'It goes round its star with the rest. You can bring it back from the star’s panel.');
     useMissions.getState().discover('star-ring');
+    noticeStars();
     if (p.id !== watched) continue;
     if (ui.view === 'sizes') stepBack();
     else focusStar();
@@ -101,7 +106,7 @@ export function moveToSafety(id: string) {
   const { planets, updatePlanet } = useUniverse.getState();
   const p = planet(id);
   if (!p) return;
-  updatePlanet(id, { distance: findOpenDistance(p.type, planets.filter((o) => o.id !== id), currentWarmth()) });
+  updatePlanet(id, { distance: findOpenDistance(p.type, planets.filter((o) => o.id !== id), currentPlacing()) });
   sound.safe(0);
 }
 
@@ -127,12 +132,22 @@ export function removeAsteroidBelt(id: string) {
   sound.remove();
 }
 
+/** What the stars there are now may show for the first time. */
+function noticeStars() {
+  const { star, dust } = useUniverse.getState();
+  const dark = darkShare(star);
+  const { discover } = useMissions.getState();
+  if (dark > 0 && dark < 1) discover('dark-partner');
+  if (dark > 0 && dust.length) discover('ring-of-light');
+}
+
 /** Changes the kind of whichever star is chosen. */
 export function changeStar(type: StarType) {
   const u = useUniverse.getState();
   if (chosenSun(u).type === type) return;
   u.setStar(swapSun(u.star, u.starIndex, type));
   sound.create();
+  noticeStars();
 }
 
 /** Why there can't be another star just now, or null if there can. */
@@ -150,8 +165,10 @@ export function createSun() {
   const count = sunsOf(star).length;
   focusStar(count - 1);
   sound.create();
-  useUi.getState().toast(count === MAX_STARS ? 'Three suns' : 'A second sun', 'Every world feels their light together, so it’s warmer now.');
+  if (isDark(u.star)) useUi.getState().toast('A partner for the black hole', 'They circle each other, and the worlds have a star to warm them again.');
+  else useUi.getState().toast(count === MAX_STARS ? 'Three suns' : 'A second sun', 'Every world feels their light together, so it’s warmer now.');
   if (count === MAX_STARS) useMissions.getState().discover('three-suns');
+  noticeStars();
 }
 
 export function removeChosenSun() {
@@ -381,7 +398,7 @@ function keepAsItWas() {
 function startYoung() {
   keepAsItWas();
   const u = useUniverse.getState();
-  u.widenOrbits(1 / currentWarmth());
+  u.widenOrbits(1 / currentPlacing());
   u.setStar(DEFAULT_STAR);
   u.setSky({ cloud: false });
   useUi.getState().setView('system');
@@ -617,7 +634,17 @@ export function startMission(id: string) {
   if (id === FIRST_FOOTPRINTS || id === DEEP_SKY) withCompany(null, () => begin(id));
   else begin(id);
 }
+/** Every story here needs a star's warmth, and a black hole has none. So one with no star beside it is given a partner. */
+function giveWarmth() {
+  const u = useUniverse.getState();
+  if (!isDark(u.star)) return;
+  // With no room for another, one of them is a star like our Sun again.
+  u.setStar(sunsOf(u.star).length < MAX_STARS ? addSun(u.star) : swapSun(u.star, MAX_STARS - 1, 'yellow'));
+  useUi.getState().toast('A star for this story', 'Nothing can live by a black hole alone, so it has a partner now.');
+  noticeStars();
+}
 function begin(id: string) {
+  giveWarmth();
   useMissions.getState().start(id);
   useUniverse.getState().setMode('discovery');
   useUi.getState().close();
@@ -632,7 +659,7 @@ export function runMissionAction(kind: MissionAction, everyoneElse = false) {
   switch (kind) {
     case 'create-world': {
       const { createWorlds, mainWorld } = MISSIONS[missionId]!;
-      const worlds = createWorlds(currentWarmth(), useUniverse.getState().planets);
+      const worlds = createWorlds(currentPlacing(), useUniverse.getState().planets);
       if (!useUniverse.getState().addWorlds(worlds)) return void isFull();
       const id = mainWorld ?? worlds[0]!.id;
       useMissions.getState().assignPlanet(id);

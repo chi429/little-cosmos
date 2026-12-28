@@ -2,6 +2,9 @@ import { Bloom, EffectComposer, ToneMapping, Vignette } from '@react-three/postp
 import { ToneMappingMode, type BloomEffect, type EffectComposer as Composer } from 'postprocessing';
 import { createRef } from 'react';
 import type { Material } from 'three';
+import { isDarkSun, sunsOf } from '../../simulation/stars';
+import { useUniverse } from '../../store/universeStore';
+import { BentLight } from './BentLight';
 
 /** What draws the glow, when there is one. */
 export const composer = createRef<Composer>();
@@ -20,11 +23,17 @@ export function glowMaterials(): { within: Material[]; last: Material[] } | null
 }
 
 export function PostEffects() {
+  // Bending light has a cost, so it is only set up while there is a black hole to bend it.
+  const bending = useUniverse((s) => sunsOf(s.star).some(isDarkSun));
   return (
     <EffectComposer ref={composer} multisampling={4}>
-      <Bloom ref={bloom} mipmapBlur luminanceThreshold={1} luminanceSmoothing={0.25} intensity={0.85} radius={0.72} />
-      <Vignette offset={0.28} darkness={0.62} />
-      <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
+      {[
+        // Light is bent on its way here, and glows in the eye once it arrives: so the bending comes first.
+        ...(bending ? [<BentLight key="bent" />] : []),
+        <Bloom key="bloom" ref={bloom} mipmapBlur luminanceThreshold={1} luminanceSmoothing={0.25} intensity={0.85} radius={0.72} />,
+        <Vignette key="vignette" offset={0.28} darkness={0.62} />,
+        <ToneMapping key="tone" mode={ToneMappingMode.ACES_FILMIC} />,
+      ]}
     </EffectComposer>
   );
 }

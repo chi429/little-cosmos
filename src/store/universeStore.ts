@@ -12,7 +12,7 @@ import { runtime } from '../simulation/runtime';
 import { MAX_BELTS, createBelt } from '../simulation/belts';
 import { HOME } from '../simulation/orbitalPhysics';
 import { PLAIN_SKY, type NightSky } from '../simulation/sky';
-import { DEFAULT_STAR, orbitRoom, starWarmth, sunsOf, type Star, type Sun } from '../simulation/stars';
+import { DEFAULT_STAR, orbitRoom, placingWarmth, starWarmth, sunsOf, type Star, type Sun } from '../simulation/stars';
 import { thrown } from '../simulation/comets';
 import { eclipses } from '../simulation/eclipse';
 import { ringing } from '../simulation/crystal';
@@ -126,6 +126,8 @@ export const emptyUniverse = (): UniverseSnapshot => ({
 
 const NOTHING = { selectedId: null, selectedBeltId: null, starSelected: false, starIndex: 0 };
 const warmthOf = (s: Pick<UniverseState, 'star'>) => starWarmth(s.star);
+/** Where to put a world that has just arrived, or come back. */
+const placingOf = (s: Pick<UniverseState, 'star'>) => placingWarmth(s.star);
 
 const mapOne = (planets: Planet[], id: string, fn: (p: Planet) => Planet) =>
   planets.map((p) => (p.id === id ? fn(p) : p));
@@ -153,7 +155,7 @@ export const useUniverse = create<UniverseState>()((set, get) => ({
     if (planets.length >= MAX_PLANETS) return null;
     const planet = createPlanet(type, {
       name: suggestName(planets),
-      distance: findOpenDistance(type, planets, warmthOf(get())),
+      distance: findOpenDistance(type, planets, placingOf(get())),
     });
     planet.phase = findOpenPhase(planet, runtime.withPhases(planets));
     set({ ...NOTHING, planets: [...planets, planet], selectedId: planet.id });
@@ -222,12 +224,12 @@ export const useUniverse = create<UniverseState>()((set, get) => ({
     const now = planets.find((p) => p.id === id);
     if (now) {
       const whole = madeWhole(had, now);
-      if (whole.distance < pullLimit(whole)) whole.distance = findOpenDistance(whole.type, planets, warmthOf(get()));
+      if (whole.distance < pullLimit(whole)) whole.distance = findOpenDistance(whole.type, planets, placingOf(get()));
       set({ dust: rest, planets: mapOne(planets, id, () => whole) });
       return true;
     }
     if (planets.length >= MAX_PLANETS) return false;
-    const back = { ...had.world, distance: findOpenDistance(had.world.type, planets, warmthOf(get())) };
+    const back = { ...had.world, distance: findOpenDistance(had.world.type, planets, placingOf(get())) };
     back.phase = findOpenPhase(back, runtime.withPhases(planets));
     set({ ...NOTHING, dust: rest, planets: [...planets, back], selectedId: id });
     return true;
@@ -273,6 +275,8 @@ export const chosenSun = (s: Pick<UniverseState, 'star' | 'starIndex'>): Sun => 
 /** How far the star's heat reaches compared with a yellow star's; climate rules need it. */
 export const useWarmth = () => useUniverse(warmthOf);
 export const currentWarmth = () => warmthOf(useUniverse.getState());
+/** The same, but as if round a star like our Sun where nothing shines at all. For putting worlds somewhere sensible. */
+export const currentPlacing = () => placingOf(useUniverse.getState());
 /** The warm zone as the scene shows it. It depends on a world's air, so it is the zone for the one being looked at. */
 export const zoneOf = (s: Pick<UniverseState, 'star' | 'planets' | 'selectedId'>) =>
   habitableZone(s.planets.find((p) => p.id === s.selectedId)?.atmosphere, warmthOf(s));

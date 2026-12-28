@@ -11,6 +11,7 @@ export const STAMPS = {
   tried: { label: 'Tried on Earth', why: 'It works here. Nobody has been able to try it out there yet.' },
   heard: { label: 'Heard from outside', why: 'Nobody has been in there. Its shaking, its ripples or its pull gave it away.' },
   think: { label: 'Scientists think so', why: 'There are good reasons for it, and nobody has made sure yet.' },
+  unknown: { label: 'Nobody knows', why: 'Nobody has found a way to find out yet.' },
   'make-believe': { label: 'Make-believe', why: 'Made up for this game.' },
 } as const;
 export type Stamp = keyof typeof STAMPS;

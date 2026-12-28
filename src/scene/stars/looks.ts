@@ -54,4 +54,12 @@ export const STAR_LOOKS: Record<StarType, StarLook> = {
     cool: [1.8, 1.9, 5], mid: [3.4, 3.8, 6.6], hot: [6, 6.4, 8.6], rim: [1.2, 1.2, 2.8],
     halo: [0.42, 0.36, 1], glow: [0.76, 0.74, 1], spots: 0, grain: 1.8, light: [0.72, 0.74, 1],
   },
+  // Nothing of its own to see. Its worlds are left with what the other stars send: faint, and a little blue.
+  'black-hole': {
+    cool: [0, 0, 0], mid: [0, 0, 0], hot: [0, 0, 0], rim: [0, 0, 0],
+    halo: [0, 0, 0], glow: [0, 0, 0], spots: 0, grain: 1, light: [0.15, 0.17, 0.23],
+  },
 };
+
+/** What a ring of dust gives the worlds as it falls into a black hole: far more than the starlight, and as warm as a fire. */
+export const RING_LIGHT: Rgb = [1.0, 0.74, 0.46];

@@ -134,6 +134,16 @@ export const ACHIEVEMENTS: Achievement[] = [
     description: 'Move a world so close to its star that nothing is left of it but dust.',
   },
   {
+    id: 'dark-partner',
+    title: 'Dancing with nobody',
+    description: 'Have a star go round a black hole.',
+  },
+  {
+    id: 'ring-of-light',
+    title: 'A ring of light',
+    description: 'Give a black hole something to shine with.',
+  },
+  {
     id: 'full-sky',
     title: 'Full sky',
     description: 'Gather twelve worlds in one system.',

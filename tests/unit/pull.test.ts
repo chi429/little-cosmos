@@ -8,7 +8,7 @@ import {
   MAX_DUST, PULL_LIMIT, SCRATCHED, dustEdges, dustOf, dustShares, dustiness, grips, lostWorlds, madeWhole, pullLimit, pullOn, pullWorlds,
 } from '../../src/simulation/pull';
 import { FAMILIAR_DISTANCES } from '../../src/simulation/farAway';
-import { STAR_INFO, createStar, starWarmth, type StarType } from '../../src/simulation/stars';
+import { STAR_INFO, createStar, placingWarmth, type StarType } from '../../src/simulation/stars';
 import { initialMissions, useMissions } from '../../src/store/missionStore';
 import { useUi } from '../../src/store/uiStore';
 import { initialUniverse, useUniverse } from '../../src/store/universeStore';
@@ -52,7 +52,7 @@ describe('a world too close to its star', () => {
     for (const p of initialUniverse().planets) expect(pullOn(p)).toBe(0);
     for (const type of Object.keys(TYPE_INFO) as PlanetType[])
       for (const star of Object.keys(STAR_INFO) as StarType[])
-        expect(findOpenDistance(type, [], starWarmth(createStar(star)))).toBeGreaterThan(pullLimit({ type }));
+        expect(findOpenDistance(type, [], placingWarmth(createStar(star)))).toBeGreaterThan(pullLimit({ type }));
   });
 
   it('is a tap away, for anybody who would like to see it', () => {

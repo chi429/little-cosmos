@@ -9,6 +9,27 @@ float through(vec3 at,vec3 eye){
 }
 /** Close in, dust is so hot that it glows by itself, and then it is vapour. */
 vec3 glowing(float hot){return mix(vec3(.75,.15,.04),vec3(1.7,.66,.2),hot)*hot*hot;}
+/**
+ * Round a black hole it falls far faster, and rubs against itself until all of it shines: deep red
+ * at the outside, then orange and gold, and white-hot at the inside edge. x is 0 there, and 1 at the outside.
+ */
+uniform float uHeat;
+vec3 blazing(float x){
+  float t=clamp(1.-x,0.,1.);
+  vec3 c=mix(vec3(.95,.13,.025),vec3(1.9,.44,.07),smoothstep(.02,.4,t));
+  c=mix(c,vec3(2.3,.98,.26),smoothstep(.3,.68,t));
+  c=mix(c,vec3(2.5,1.7,.95),smoothstep(.62,1.,t));
+  return c*(.36+1.2*t*t);
+}
+/**
+ * It goes round so fast that the side coming towards us looks brighter than the side going away.
+ * Seen from straight above, neither side is coming or going, and both look the same.
+ */
+float towards(vec3 at,vec3 eye){
+  vec3 going=normalize(vec3(-at.z,0.,at.x));
+  float c=dot(going,normalize(eye-at));
+  return (1.+.5*c)*(1.+.5*c);
+}
 `;
 
 /** A grain near enough to have a shape: a chip of rock, lit from the side the star is on. Further off, just a speck. */
@@ -77,8 +98,9 @@ void main(){
   if(alpha<.003)discard;
   float hot=smoothstep(.34,.0,x);
   float near=pow(uInner/r,1.35);
-  vec3 col=band.rgb*uSun*through(vAt,cameraPosition)*near*(.85+.95*n);
-  col+=glowing(hot)*(.55+.6*n);
+  // Round a black hole it is its own light, and shows hardly any that it catches.
+  vec3 col=band.rgb*uSun*through(vAt,cameraPosition)*near*(.85+.95*n)*mix(1.,.2,uHeat);
+  col+=mix(glowing(hot)*(.55+.6*n),blazing(x)*(.45+1.*n)*towards(vAt,cameraPosition),uHeat);
   gl_FragColor=vec4(col,mix(alpha,pow(alpha,.8),uDirect));
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -112,7 +134,7 @@ void main(){
   float hot=smoothstep(.26,0.,x);
   // They tumble, and catch the light now and then.
   float glint=.7+.5*pow(.5+.5*sin(uTurn*64.*floor(1.+3.*aRand.z)*.125+aRand.x*90.),6.);
-  vColor=(band.rgb*1.9*uSun*through(at,cameraPosition)*near*glint+glowing(hot))*(.7+.6*fract(aRand.x*17.3));
+  vColor=(band.rgb*1.9*uSun*through(at,cameraPosition)*near*glint+mix(glowing(hot),blazing(x)*.9,uHeat))*(.7+.6*fract(aRand.x*17.3));
   // One right in front of the camera would only be in the way.
   vA=clamp(px*1.6,.42,1.)*smoothstep(.12,.5,-mv.z);
   gl_Position=projectionMatrix*mv;
@@ -166,7 +188,7 @@ void main(){
   float hot=smoothstep(uInner*1.35,uInner*.95,r);
   float fresh=exp(-s*9.);
   float warm=max(hot,fresh*(.55+.3*uGas));
-  vColor=uColor*uSun*through(at,cameraPosition)*near*(.65+.6*fract(aRand.x*17.3))+glowing(warm)*mix(1.,.5,vPuff);
+  vColor=uColor*uSun*through(at,cameraPosition)*near*(.65+.6*fract(aRand.x*17.3))+mix(glowing(warm),blazing(1.-hot)*hot+glowing(warm)*.6,uHeat)*mix(1.,.5,vPuff);
   float size=mix(uChip*(.0011+.0052*pow(fract(aRand.z*31.7),8.)),uRadius*(.10+.26*s)+uInner*.035*s,vPuff);
   float px=size/(uPerPixel*max(-mv.z,.01));
   px=mix(min(px,9.),px,vPuff);

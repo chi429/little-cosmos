@@ -4,14 +4,14 @@ import type { Picture } from '../persistence/album';
 import { nextFrame } from '../scene/exposure';
 import { framedPaper, lens } from '../scene/lens';
 import { sighting } from '../scene/sighting';
-import { sunsOf } from '../simulation/stars';
+import { isDarkSun, sunsOf } from '../simulation/stars';
 import { subjectOf } from '../simulation/subjects';
 import { FIRST_LIGHT } from '../simulation/terraforming';
 import { visitors } from '../simulation/visitors';
 import { useAlbum } from '../store/albumStore';
 import { useMissions } from '../store/missionStore';
 import { useUi } from '../store/uiStore';
-import { useUniverse } from '../store/universeStore';
+import { chosenSun, useUniverse } from '../store/universeStore';
 import { uid } from '../utils/math';
 import { companyInView } from './wildlife';
 
@@ -32,6 +32,7 @@ export function inView() {
     visitor: sighting.visitorShows ? (visitors.current?.kind ?? null) : null,
     thrown: sighting.thrown,
     suns: sunsOf(star).length,
+    hole: isDarkSun(chosenSun(useUniverse.getState())),
   });
 }
 

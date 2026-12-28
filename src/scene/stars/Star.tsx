@@ -3,21 +3,22 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { focusStar } from '../../hooks/useFocusPlanet';
 import {
-  BEAM_FRAGMENT, BEAM_VERTEX, CORONA_FRAGMENT, CORONA_VERTEX, STAR_FRAGMENT, STAR_VERTEX,
+  BEAM_FRAGMENT, BEAM_VERTEX, CORONA_FRAGMENT, CORONA_VERTEX, HOLE_FRAGMENT, HOLE_VERTEX, STAR_FRAGMENT, STAR_VERTEX,
 } from '../../shaders/space';
 import { ageing } from '../../simulation/ageing';
-import { dustiness, grips } from '../../simulation/pull';
+import { dustEdges, dustiness, grips } from '../../simulation/pull';
 import { runtime, type SunBody } from '../../simulation/runtime';
 import { stroll } from '../../simulation/stroll';
 import { STAR_ID, standAt, trueStarRadius } from '../../simulation/sizes';
-import { lightShares, ownWarmth, starWarmth, sunsOf, type StarType } from '../../simulation/stars';
+import { darkShare, lightShares, ownWarmth, starWarmth, sunsOf, type StarType } from '../../simulation/stars';
 import { useIsLowQuality } from '../../store/settingsStore';
 import { useUi } from '../../store/uiStore';
 import { useUniverse } from '../../store/universeStore';
 import { clamp, damp, lerp, smoothstep } from '../../utils/math';
+import { HOT, RIM, benders, followed, turnGas } from '../effects/BentLight';
 import { pixelAt } from '../lens';
 import { quad, sharedUniforms, sphereHigh, sphereLow } from '../shared';
-import { STAR_LOOKS } from './looks';
+import { RING_LIGHT, STAR_LOOKS } from './looks';
 
 const hitMaterial = new THREE.MeshBasicMaterial({ visible: false });
 /** How far a pulsar's beams reach, in scene units, and how wide they open. */
@@ -35,6 +36,17 @@ const createUniforms = (type: StarType) => {
     uSize: { value: 1 }, uStar: { value: 1 }, uStrength: { value: 1 }, uBeam: { value: 0 },
   };
 };
+/** For a black hole drawn flat: its dark middle and the ring round it. */
+const createHole = (uStar: { value: number }) => ({
+  uSize: { value: 1 }, uStar, uGone: { value: 0 }, uFed: { value: 0 }, uTurn: { value: 0 },
+  uRim: { value: new THREE.Color(...RIM) }, uHot: { value: new THREE.Color(...HOT) },
+  // The gas round it, where its light is followed. The flat of the orbits is the flat of the scene.
+  uGas: { value: new THREE.Vector3() }, uPlane: { value: new THREE.Vector4(0, 1, 0, 0) }, uAcross: { value: new THREE.Vector3(1, 0, 0) },
+});
+/** How wide the flat drawing is, in widths of the dark middle: room for the glow of a ring that is being fed. */
+const HOLE_SPAN = 7;
+/** How much of a black hole it has to be before its dark middle shows, and before that is all there is of it. */
+const DARK = [0.9, 0.995] as const;
 /** Glows add up, so stars that share the sky each have a softer one. */
 const SOFTER = [1, 0.8, 0.68] as const;
 
@@ -42,7 +54,7 @@ const SOFTER = [1, 0.8, 0.68] as const;
 export function Star() {
   const goal = useMemo(() => new THREE.Color(), []);
   useFrame((_, dt) => {
-    const { star } = useUniverse.getState();
+    const { star, dust } = useUniverse.getState();
     const shares = lightShares(star);
     goal.setRGB(0, 0, 0);
     sunsOf(star).forEach((s, i) => {
@@ -51,32 +63,47 @@ export function Star() {
       goal.g += g * shares[i]!;
       goal.b += b * shares[i]!;
     });
+    // Dust falling into a black hole shines, and that is light for the worlds too.
+    const fed = darkShare(star) * Math.min(1, dustiness(dust));
+    goal.r += RING_LIGHT[0] * fed;
+    goal.g += RING_LIGHT[1] * fed;
+    goal.b += RING_LIGHT[2] * fed;
     sharedUniforms.uSun.value.lerp(goal, ageing.share ?? 1 - Math.exp(-3 * dt));
   });
   // Each keeps to its own star, whichever place that has in the list by now.
   const [suns] = useState(() => [...runtime.suns]);
-  return suns.map((sun, i) => <OneStar key={i} sun={sun} />);
+  return suns.map((sun, i) => <OneStar key={i} sun={sun} slot={i} />);
 }
 
-function OneStar({ sun }: { sun: SunBody }) {
+function OneStar({ sun, slot }: { sun: SunBody; slot: number }) {
   const gl = useThree((s) => s.gl);
   const low = useIsLowQuality();
   const body = useRef<THREE.Mesh>(null);
   const beams = useRef<THREE.Group>(null);
   const hit = useRef<THREE.Mesh>(null);
   const real = useRef<THREE.Mesh>(null);
+  const flat = useRef<THREE.Mesh>(null);
+  const mark = useRef<THREE.Mesh>(null);
   const place = useRef<THREE.Group>(null);
-  const { uniforms: u, surface, corona, beam } = useMemo(() => {
+  const { uniforms: u, surface, corona, beam, hole, marker } = useMemo(() => {
     const uniforms = createUniforms(useUniverse.getState().star.type);
     const glowing = { uniforms, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false };
+    // The middle covers what is behind it, and the ring adds its light on top.
+    const dark = { vertexShader: HOLE_VERTEX, fragmentShader: HOLE_FRAGMENT, transparent: true, premultipliedAlpha: true, depthWrite: false };
     return {
       uniforms,
       surface: new THREE.ShaderMaterial({ vertexShader: STAR_VERTEX, fragmentShader: STAR_FRAGMENT, uniforms }),
       corona: new THREE.ShaderMaterial({ vertexShader: CORONA_VERTEX, fragmentShader: CORONA_FRAGMENT, ...glowing }),
       beam: new THREE.ShaderMaterial({ vertexShader: BEAM_VERTEX, fragmentShader: BEAM_FRAGMENT, side: THREE.DoubleSide, ...glowing }),
+      hole: new THREE.ShaderMaterial({ uniforms: createHole(uniforms.uStar), ...dark }),
+      marker: new THREE.ShaderMaterial({ uniforms: createHole({ value: 1 }), ...dark }),
     };
   }, []);
-  useEffect(() => () => { surface.dispose(); corona.dispose(); beam.dispose(); }, [surface, corona, beam]);
+  useEffect(() => () => { surface.dispose(); corona.dispose(); beam.dispose(); hole.dispose(); marker.dispose(); }, [surface, corona, beam, hole, marker]);
+  // Nothing is left bending the light once the star that did it has gone.
+  useEffect(() => () => { benders[slot]!.strength = 0; }, [slot]);
+  /** How much of a black hole it is by now. */
+  const gone = useRef(0);
   const goal = useMemo(() => new THREE.Color(), []);
   const middle = useMemo(() => new THREE.Vector3(), []);
   /** How much harder it burns than it would by itself, in powers of ten. */
@@ -102,9 +129,13 @@ function OneStar({ sun }: { sun: SunBody }) {
     const me = suns[index];
     const showing = !!me || sun.radius > 0.02;
     if (place.current) place.current.visible = showing;
+    const bend = benders[slot]!;
     if (!showing) {
       hit.current?.scale.setScalar(0.001);
       real.current?.scale.setScalar(0.001);
+      if (mark.current) mark.current.visible = false;
+      bend.strength = 0;
+      if (!index) followed.amount = 0;
       return;
     }
     // One that has only just come is its own colour from the start.
@@ -118,7 +149,15 @@ function OneStar({ sun }: { sun: SunBody }) {
     // From the ground of a world it is just as large, and has to share the view with whoever lives there.
     grounded.current = damp(grounded.current, stroll.planetId ? 1 : 0, 2.5, dt);
     const dim = (low ? 1 : lerp(1, 0.5, runtime.real)) * lerp(1, low ? 0.36 : 0.74, grounded.current);
-    for (const c of COLOURS) u[c].value.lerp(goal.setRGB(...look[c]).multiplyScalar(dim), k);
+    const dark = type === 'black-hole';
+    // How brightly the dust round it shines as it falls in. Without any, there is nothing to see it by.
+    const fed = dark ? Math.min(1, dustiness(dust)) : 0;
+    for (const c of COLOURS) {
+      goal.setRGB(...look[c]).multiplyScalar(dim);
+      // From the ground a black hole is far too small to see, but a ring that is being fed shines like a bright star.
+      if (dark && (c === 'halo' || c === 'glow')) goal.setRGB(...HOT).multiplyScalar(dim * fed * grounded.current * (c === 'glow' ? 0.8 : 0.4));
+      u[c].value.lerp(goal, k);
+    }
     u.uSpots.value = lerp(u.uSpots.value, look.spots, k);
     u.uGrain.value = lerp(u.uGrain.value, look.grain, k);
     u.uBeam.value = damp(u.uBeam.value, type === 'pulsar' ? 1 : 0, 3, dt);
@@ -137,6 +176,32 @@ function OneStar({ sun }: { sun: SunBody }) {
     veiled.current = damp(veiled.current, 1 - (1 - 0.7 * held) * (1 - 0.45 * Math.min(1, dustiness(dust))), 2, dt);
     u.uStrength.value = (1 - veiled.current) * softer.current * (low ? 1.25 : 0.85) * (1 - ageing.glowing * (low ? 0.5 : 0.15)) * lerp(1, 0.7, runtime.real) * lerp(1, low ? 0.4 : 0.5, grounded.current) * (1 + fierce.current * (fierce.current > 0 ? 0.2 : 0.25));
     body.current?.scale.setScalar(r);
+    // A star that is turned into a black hole goes dark first, and then its light is bent round where it was.
+    gone.current = fresh ? Number(dark) : damp(gone.current, dark && me ? 1 : 0, 3, dt);
+    const there = smoothstep(DARK[0], DARK[1], gone.current) * (1 - grounded.current);
+    // Round a black hole by itself the ring is glowing gas, and its light is followed.
+    const gassy = suns.length === 1 ? there : 0;
+    if (!index) {
+      followed.amount = gassy;
+      turnGas();
+    }
+    // Where light can't be bent and there is a ring of dust, the dark ball stays: it hides the far side of the ring, and any glow from behind it.
+    if (body.current) body.current.visible = (low && !gassy) || gone.current < DARK[0];
+    bend.x = sun.x;
+    bend.z = sun.z;
+    bend.radius = r;
+    bend.fed = fed;
+    // Where the picture can't be bent, it is drawn flat instead.
+    bend.strength = low ? 0 : there;
+    // Sizes are compared in front of an empty sky.
+    const glowing = low ? gassy * fed * (1 - runtime.gathered) : 0;
+    const [, outer] = dustEdges(runtime.starRadius);
+    hole.uniforms.uGas!.value.set(outer, glowing, followed.turned);
+    hole.uniforms.uSize!.value = Math.max(r * HOLE_SPAN, glowing ? outer * 2.2 : 0);
+    hole.uniforms.uGone!.value = low ? there : 0;
+    hole.uniforms.uFed!.value = fed;
+    hole.uniforms.uTurn!.value = Math.atan2(camera.position.x - sun.x, camera.position.z - sun.z);
+    if (flat.current) flat.current.visible = low && there > 0.004;
     if (beams.current) {
       beams.current.visible = u.uBeam.value > 0.01;
       // Slow enough to follow, however fast real ones spin.
@@ -150,7 +215,8 @@ function OneStar({ sun }: { sun: SunBody }) {
     if (!real.current) return;
     // Beside the worlds there is room for one, so it is whichever has been chosen.
     const shown = index === starIndex && !!me;
-    real.current.visible = shown && !!line?.plan;
+    real.current.visible = shown && !!line?.plan && !dark;
+    if (mark.current) mark.current.visible = shown && !!line?.plan && dark;
     if (!shown || !line?.plan) {
       // Unseen things can still be tapped, so tuck it inside the star itself.
       real.current.position.set(sun.x, 0, sun.z);
@@ -168,13 +234,23 @@ function OneStar({ sun }: { sun: SunBody }) {
     real.current.quaternion.copy(camera.quaternion);
     // Squashed towards the camera, or the nearest part of a giant would hide the worlds beside it.
     real.current.scale.set(wide, wide, Math.min(wide, 2));
+    if (dark && mark.current) {
+      // A black hole is a few dozen kilometres across: nothing to see beside a world. So where it is gets a ring round it.
+      mark.current.position.copy(real.current.position);
+      const middle = Math.max(trueStarRadius(me), point * 2.2) * Math.max(here, 0.001);
+      marker.uniforms.uStar!.value = middle;
+      marker.uniforms.uSize!.value = middle * HOLE_SPAN;
+      marker.uniforms.uGone!.value = here;
+    }
   });
 
   return (
     <>
       <mesh ref={real} geometry={sphereHigh} material={surface} visible={false} frustumCulled={false} onClick={choose} />
+      <mesh ref={mark} geometry={quad} material={marker} visible={false} frustumCulled={false} raycast={() => null} />
       <group ref={place}>
         <mesh ref={body} geometry={sphereHigh} material={surface} raycast={() => null} />
+        <mesh ref={flat} geometry={quad} material={hole} visible={false} frustumCulled={false} raycast={() => null} />
         <mesh geometry={quad} material={corona} frustumCulled={false} raycast={() => null} />
         <group ref={beams} visible={false}>
           <group rotation-z={0.95}>

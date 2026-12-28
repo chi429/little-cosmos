@@ -1,4 +1,5 @@
 import { CLOUD } from './cloud';
+import { GAS } from './gas';
 import { NOISE } from './noise';
 
 export const STAR_VERTEX = /* glsl */ `
@@ -54,6 +55,63 @@ void main(){
   float fade=smoothstep(1.,.35,length(vUv));
   vec3 c=mix(halo,glow,exp(-k*1.7));
   gl_FragColor=vec4(c*light*fade*uStrength,1.);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}
+`;
+
+/**
+ * A black hole, where the picture can't be bent after it is drawn: its dark middle, and the thin ring
+ * of starlight round it. Also how one is shown at its real size, which would be far too small to find.
+ */
+export const HOLE_VERTEX = /* glsl */ `
+varying vec2 vUv;varying vec3 vAt;varying vec3 vMiddle;uniform float uSize;
+void main(){vUv=uv*2.-1.;
+vec4 middle=modelMatrix*vec4(0.,0.,0.,1.);vMiddle=middle.xyz;
+vec4 mv=viewMatrix*middle;mv.xy+=position.xy*uSize;
+vAt=cameraPosition+mv.xyz*mat3(viewMatrix);
+gl_Position=projectionMatrix*mv;}
+`;
+export const HOLE_FRAGMENT = /* glsl */ `
+precision highp float;
+varying vec2 vUv;varying vec3 vAt;varying vec3 vMiddle;uniform float uSize,uStar,uGone,uFed,uTurn;uniform vec3 uRim,uHot;
+${GAS}
+void main(){
+  // How close this line of sight would pass, were it straight: in widths of the dark middle.
+  vec3 look=normalize(vAt-cameraPosition);
+  vec3 hole=vMiddle-cameraPosition;
+  float miss=length(cross(hole,look));
+  float r=miss/uStar;
+  float w=fwidth(r);
+  float soft=max(w,.022);
+  float dark=smoothstep(1.+soft,1.-soft,r);
+  float thin=max(.03,w*1.15);
+  float ring=exp(-pow((r-1.025)/thin,2.));
+  float a=atan(vUv.y,vUv.x)+uTurn;
+  ring*=.4+.6*(.5+.5*sin(a*2.+.9))*(.72+.28*sin(a*5.-1.3));
+  float out_=step(1.,r);
+  ring+=.09*exp(-max(r-1.,0.)*11.)*out_;
+  float faint=mix(.2,1.,smoothstep(.012,.06,w));
+  // Beside glowing gas, that thin ring of starlight is far too faint to find.
+  bool gassy=uGas.y>0.;
+  float lit=gassy?min(1.,uGas.y*3.):0.;
+  vec3 light=ring*(uRim*faint*(1.-lit)+uHot*(gassy?0.:uFed)*1.3);
+  float cover=dark;
+  if(gassy){
+    // No light comes out of the middle. But beside gas this bright, whoever looks sees a little of its glare across it,
+    // and a glow all round it.
+    light+=uHot*lit*(dark*(.006+.022*exp(-(1.-min(r,1.))*5.))+(1.-dark)*.06*exp(-max(r-1.,0.)*1.5));
+    // Right at its edge, light from all the gas has been round the back and comes out as one thin, bright ring.
+    light+=uHot*lit*1.3*exp(-pow((r-1.012)/max(.02,w*1.1),2.));
+    float rs=uStar/DARK;
+    vec4 gas=follow(-hole/rs,look,miss/rs,uGas.x/rs,rs,0.,1e9,w*DARK);
+    light=light*(1.-gas.a)+gas.rgb;
+    cover=1.-(1.-dark)*(1.-gas.a);
+  }
+  light*=uGone;cover*=uGone;
+  if(cover<.003&&max(light.r,max(light.g,light.b))<.003)discard;
+  // What is behind the middle is covered, and what is behind the gas. Light adds to whatever is there.
+  gl_FragColor=vec4(light,cover);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }

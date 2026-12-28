@@ -30,6 +30,8 @@ export const EVIDENT = 0.5;
 /** The light each star gives, from dim and red to fierce and blue. */
 const LIGHT: Record<StarType, number> = {
   'red-dwarf': -1, 'red-giant': -0.85, orange: -0.45, yellow: 0, white: 0.65, 'white-dwarf': 0.8, pulsar: 0.9, 'blue-giant': 1,
+  // Only starlight from far away, which is dimmer than any star close by.
+  'black-hole': -1,
 };
 
 /** With several stars, the brightest counts for the most. */

@@ -16,7 +16,7 @@ import { SimulationRuntime } from '../../src/simulation/runtime';
 import { canAddWater, canSeedLife, seedLife, stepEnvironment, addWater } from '../../src/simulation/terraforming';
 import type { AsteroidBelt, LandKind, Planet } from '../../src/types/planet';
 import {
-  DEFAULT_STAR, STAR_INFO, WARMTH_LIMITS, WARMTH_SCALE, brightnessFor, createStar, heatStar, orbitRoom, orbitSize, resizeStar, restStar, starRadius, starWarmth, warmthScale, type Star, type StarType,
+  DEFAULT_STAR, STAR_INFO, WARMTH_LIMITS, WARMTH_SCALE, brightnessFor, createStar, heatStar, isDarkSun, orbitRoom, orbitSize, resizeStar, restStar, starRadius, starWarmth, warmthScale, type Star, type StarType,
 } from '../../src/simulation/stars';
 import { FOREVER, formatAu, formatDistance, formatSpan } from '../../src/utils/math';
 import { seaLevel } from '../../src/scene/planets/seaLevel';
@@ -376,8 +376,10 @@ describe('stars', () => {
     expect(orbitRoom(DEFAULT_STAR)).toBeCloseTo(0);
     for (const p of initialPlanets()) expect(orbitSize(p, DEFAULT_STAR)).toBeCloseTo(auToScene(p.distance));
   });
-  it('gives every star a warm zone the slider can reach', () => {
-    for (const star of all) {
+  // A black hole has no warm zone at all: see blackHole.test.ts.
+  const shining = all.filter((star) => !isDarkSun(star));
+  it('gives every star that shines a warm zone the slider can reach', () => {
+    for (const star of shining) {
       const { inner, outer } = habitableZone(0.45, starWarmth(star));
       expect(outer).toBeGreaterThan(LIMITS.distance[0] * 1.2);
       expect(inner).toBeLessThan(LIMITS.distance[1] * 0.7);
@@ -440,7 +442,7 @@ describe('stars', () => {
         }
   });
   it('places new worlds in the climate that suits them', () => {
-    for (const star of all) {
+    for (const star of shining) {
       const warmth = starWarmth(star);
       const at = (type: Planet['type']) => environmentState(createPlanet(type, { distance: findOpenDistance(type, [], warmth) }), warmth);
       expect(at('ocean')).toBe('habitable');

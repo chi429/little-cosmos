@@ -24,7 +24,7 @@ import { LOST_WORLD_RADIUS, visitors } from '../simulation/visitors';
 import { wrecks } from '../simulation/wreck';
 import { frameFor } from '../simulation/wallpaper';
 import { auToScene } from '../simulation/orbitalPhysics';
-import { STAR_INFO, orbitRoom, orbitSize, starReach, starWarmth } from '../simulation/stars';
+import { STAR_INFO, isDark, isDarkSun, orbitRoom, orbitSize, starReach, starWarmth, type Star } from '../simulation/stars';
 import { useMissions } from '../store/missionStore';
 import { useUi, type Insets } from '../store/uiStore';
 import { chosenSun, useUniverse, zoneOf, type UniverseState } from '../store/universeStore';
@@ -37,9 +37,12 @@ const LONG_FOV = 14;
 const tanHalf = (fov: number) => Math.tan((fov * Math.PI) / 360);
 /** One distance for every star, so a giant looks giant and a dwarf looks tiny. */
 const STAR_SPAN = Math.max(...Object.values(STAR_INFO).map((s) => s.radius[2])) * 1.1;
+const HOLE_SPAN = 2.6;
 
 /** How far from straight up the whole system is seen: higher over a star at its real size, to see worlds pass behind it. */
 const OVERVIEW_POLAR = { usual: 1.1, real: 0.78 };
+/** A black hole is looked at from nearly side on: that is where a ring of dust is seen lifted over the top of it. */
+const HOLE_POLAR = 1.4;
 
 /** The camera can always go back at least this far, and further if there is more to see. */
 const MAX_DISTANCE = 900;
@@ -168,12 +171,19 @@ function hearthDistance(width: number, height: number) {
 /** The view that a mission ended with, until the player goes somewhere else. */
 const byTheHearth = () => useUi.getState().viewNonce === ageing.hearth;
 
+/**
+ * How much has to fit in a close-up. Stars are all seen from as far, so that a giant looks like one.
+ * A black hole has nothing to see but the light bent round it, which takes going closer.
+ */
+const closeUp = (star: Star) => (isDark(star) ? HOLE_SPAN : STAR_SPAN);
+
 /** Close enough to watch the star's surface boil, and with room for every star if there are more. */
 function starDistance(width: number, height: number) {
   const { realSizes } = useUi.getState();
   const free = Math.max(130, clearSpan(width, height, margins(width, height)));
-  const reach = starReach(useUniverse.getState().star, realSizes) * 1.1;
-  const span = Math.max(realSizes ? 2 : STAR_SPAN, reach);
+  const { star } = useUniverse.getState();
+  const reach = starReach(star, realSizes) * 1.1;
+  const span = Math.max(realSizes ? 2 : closeUp(star), reach);
   return (span * height) / (free * 0.86 * Math.tan((FOV * Math.PI) / 360));
 }
 
@@ -300,7 +310,7 @@ export function CameraRig() {
       to = new THREE.Spherical().setFromVector3(new THREE.Vector3(side.x, side.y, side.z).multiplyScalar(Math.min(fit, 80)));
     } else {
       framed.current = overview();
-      to = hearts.framing && view === 'system' ? new THREE.Spherical(framed.current, 0.12, hearts.bearing) : new THREE.Spherical(framed.current, OVERVIEW_POLAR[realSizes ? 'real' : 'usual'], from.theta);
+      to = hearts.framing && view === 'system' ? new THREE.Spherical(framed.current, 0.12, hearts.bearing) : new THREE.Spherical(framed.current, view === 'star' && !realSizes && isDarkSun(chosenSun(useUniverse.getState())) ? HOLE_POLAR : OVERVIEW_POLAR[realSizes ? 'real' : 'usual'], from.theta);
     }
     // Take the short way round, and never swing far from a moon that is breaking up.
     const swing = shortest(to.theta - from.theta);
@@ -355,7 +365,7 @@ export function CameraRig() {
   const settledExtent = useRef(extent);
   if (!holdingZone) settledExtent.current = extent;
   const reach = settledExtent.current;
-  const crowd = useUniverse((s) => (realSizes ? 0 : Math.round(Math.log(Math.max(STAR_SPAN, starReach(s.star) * 1.1)) / 0.06)));
+  const crowd = useUniverse((s) => (realSizes ? 0 : Math.round(Math.log(Math.max(closeUp(s.star), starReach(s.star) * 1.1)) / 0.06)));
 
   useEffect(() => {
     if (!hearts.current) hearts.framing = false; // being sent somewhere else
@@ -582,7 +592,7 @@ export function CameraRig() {
     c.touches.ONE = flat ? THREE.TOUCH.PAN : THREE.TOUCH.ROTATE;
     c.autoRotate = cinematic && !hearts.framing; // hearts stay the right way up
     const b = view === 'planet' && last.current ? runtime.bodies.get(last.current.id) : undefined;
-    c.minDistance = move.current ? 0 : flat ? framed.current / 16 : view === 'visitor' ? 3.4 : b ? b.radius * 2.4 : Math.max(8, runtime.starRadius * 2.4);
+    c.minDistance = move.current ? 0 : flat ? framed.current / 16 : view === 'visitor' ? 3.4 : b ? b.radius * 2.4 : Math.max(isDark(useUniverse.getState().star) ? 3.2 : 8, runtime.starRadius * 2.4);
     c.maxDistance = move.current ? Infinity : flat ? framed.current * 1.15 : b || view === 'visitor' ? 90 : Math.max(MAX_DISTANCE, systemDistance(size.width, size.height, 'all') * 1.3);
     // Limits are for where a glide ends. Cutting one short on the way would leave it too close.
     c.minDistance /= Math.max(1, rescale.current);
