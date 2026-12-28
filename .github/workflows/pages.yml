@@ -6,6 +6,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
   pages: write
   id-token: write
 concurrency:
@@ -19,6 +20,20 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      # Players are told about every change to the game. Running this workflow by hand skips the check.
+      - name: Check for a new release note
+        if: github.event_name == 'push'
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          last=$(gh run list --workflow pages.yml --branch main --status success --limit 1 --json headSha --jq '.[0].headSha // ""')
+          if [ -z "$last" ] || ! git cat-file -e "$last^{commit}"; then echo "Nothing to compare with"; exit 0; fi
+          if git diff --quiet "$last" HEAD -- src public index.html; then echo "The game is unchanged"; exit 0; fi
+          newest() { git show "$1:src/releases.ts" 2>/dev/null | grep -m1 -o "id: '[^']*'" || true; }
+          if [ "$(newest "$last")" = "$(newest HEAD)" ]; then
+            echo "::error file=src/releases.ts::The game changed since the last publish. Add a release at the top of src/releases.ts."
+            exit 1
+          fi
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci

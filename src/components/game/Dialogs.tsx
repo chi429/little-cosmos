@@ -27,6 +27,7 @@ import { FieldGuide, GuidePage } from './FieldGuide';
 import { StonePage, StoneShelf } from './StoneShelf';
 import { StarGlyph } from './StarInspector';
 import { TypeGlyph } from './TypeGlyph';
+import { WhatsNew } from './WhatsNew';
 
 const done = (title: string, body?: string) => {
   useUi.getState().close();
@@ -335,6 +336,7 @@ export function Dialogs() {
     case 'collection': return <CollectionDialog />;
     case 'add-planet': return <AddPlanetDialog />;
     case 'question': return <QuestionDialog />;
+    case 'news': return <WhatsNew />;
     default: return null;
   }
 }

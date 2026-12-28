@@ -6,7 +6,7 @@ import type { Scope } from '../simulation/reach';
 import type { WallpaperShape } from '../simulation/wallpaper';
 
 export type Dialog =
-  | 'intro' | 'save' | 'load' | 'settings' | 'help' | 'collection' | 'add-planet' | 'complete' | 'question' | null;
+  | 'intro' | 'save' | 'load' | 'settings' | 'help' | 'collection' | 'add-planet' | 'complete' | 'question' | 'news' | null;
 export type SheetState = 'collapsed' | 'half' | 'full';
 /** 'sizes' lines every world up at its real size; 'visitor' travels along with something passing through. */
 export type CameraView = 'system' | 'planet' | 'star' | 'sizes' | 'visitor';

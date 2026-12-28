@@ -1,4 +1,4 @@
-import { BookOpen, Camera, CircleHelp, Download, FolderOpen, Menu, Music, Settings, Volume2, VolumeX } from 'lucide-react';
+import { BookOpen, Camera, CircleHelp, Download, FolderOpen, Menu, Music, Newspaper, Settings, Volume2, VolumeX } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { playMusic } from '../../app/actions';
 import { sound } from '../../audio/engine';
@@ -59,6 +59,7 @@ const MENU: { dialog: Dialog; label: string; Icon: typeof Menu }[] = [
   { dialog: 'load', label: 'Load', Icon: FolderOpen },
   { dialog: 'settings', label: 'Settings', Icon: Settings },
   { dialog: 'help', label: 'Help', Icon: CircleHelp },
+  { dialog: 'news', label: 'What’s new', Icon: Newspaper },
 ];
 
 export function SoundButton() {
@@ -92,7 +93,8 @@ export function TopBar() {
         {MENU.map(({ dialog, label, Icon }) => (
           <button key={label} type="button" onClick={() => open(dialog)} aria-label={label} title={label}
             className="flex h-11 min-w-11 items-center justify-center gap-2 rounded-xl px-2.5 hover:bg-raised">
-            <Icon size={18} /><span className="hidden min-[1280px]:inline">{label}</span>
+            <Icon size={18} />{/* The last one has no room for its name on a laptop. */}
+            <span className={`hidden whitespace-nowrap ${dialog === 'news' ? 'min-[1600px]:inline' : 'min-[1280px]:inline'}`}>{label}</span>
           </button>
         ))}
         <MusicButton />

@@ -1,4 +1,5 @@
 import { defineConfig } from '@playwright/test';
+import { RELEASES } from './src/releases';
 
 // Give each checkout its own port when several run tests at once: E2E_PORT=4300 npm run test:e2e
 const PORT = Number(process.env.E2E_PORT ?? 4178);
@@ -14,6 +15,8 @@ export default defineConfig({
     channel: 'chrome', // uses the installed Chrome, which has real GPU access
     launchOptions: { args: ['--enable-gpu', '--ignore-gpu-blocklist', ...(process.platform === 'darwin' ? ['--use-angle=metal'] : [])] },
     screenshot: 'only-on-failure',
+    // Nothing is news to the tests, or the note would open over every universe they come back to.
+    storageState: { cookies: [], origins: [{ origin: `http://localhost:${PORT}`, localStorage: [{ name: 'little-cosmos:news', value: RELEASES[0]!.id }] }] },
   },
   webServer: {
     command: `npm run build && npx vite preview --port ${PORT} --strictPort`,
