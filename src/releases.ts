@@ -15,6 +15,15 @@ export interface Release {
  */
 export const RELEASES: Release[] = [
   {
+    id: 'skies-and-fields', date: '2026-12-30', title: 'Giants, skies and magnets',
+    notes: [
+      'Make a giant look like a real one. Tap a giant planet, find Clouds and choose Jupiter, Saturn, Uranus, Neptune or one of two giants from other stars.',
+      'Clouds now float above the ground. Every world has a Sky part, where you can add clouds and auroras.',
+      'Switch on See its magnetic field to look at the invisible lines round a world.',
+      'In Real sizes, the star now looks as small from a world as it really would.',
+    ],
+  },
+  {
     id: 'vanishing-star', date: '2026-12-28', title: 'The Vanishing Star',
     notes: [
       'A new mission: a giant star goes out without a sound, and you find out what is still there.',

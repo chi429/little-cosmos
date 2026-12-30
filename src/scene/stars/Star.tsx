@@ -9,7 +9,7 @@ import { ageing } from '../../simulation/ageing';
 import { dustEdges, dustiness, gasGlow, grips, ringLight } from '../../simulation/pull';
 import { runtime, type SunBody } from '../../simulation/runtime';
 import { stroll } from '../../simulation/stroll';
-import { STAR_ID, standAt, trueStarRadius } from '../../simulation/sizes';
+import { STAR_ID, radiusSeenFrom, standAt, trueStarRadius } from '../../simulation/sizes';
 import { fallsDark, lightShares, ownWarmth, starWarmth, sunsOf, type StarType, type Sun } from '../../simulation/stars';
 import { useIsLowQuality } from '../../store/settingsStore';
 import { useUi } from '../../store/uiStore';
@@ -64,6 +64,20 @@ function roomFor(sun: SunBody, suns: readonly Sun[]) {
 }
 /** How much light is left for the worlds when their giant has gone out, and only its small partner shines. */
 const LEFT = 0.4;
+/**
+ * How far the view is that of somebody beside a world at its real size, 0–1, and how far out that world really is, in AU.
+ * Out in space it is 0: only from close by does a star have to be as small as it would look there.
+ */
+function besideWorld(camera: THREE.Camera) {
+  const { selectedId, planets } = useUniverse.getState();
+  const real = runtime.real * (1 - runtime.gathered);
+  const b = real > 0 && selectedId && useUi.getState().view === 'planet' ? runtime.bodies.get(selectedId) : undefined;
+  const p = b && planets.find((w) => w.id === selectedId);
+  if (!b || !p) return { much: 0, au: 1 };
+  const { x, y, z } = camera.position;
+  const off = Math.hypot(x - b.x, y - b.y, z - b.z) / Math.max(Math.hypot(b.x, b.z), 1e-6);
+  return { much: real * smoothstep(0.8, 0.25, off), au: p.distance * (1 - p.eccentricity * Math.cos(b.anomaly)) };
+}
 /** Glows add up, so stars that share the sky each have a softer one. */
 const SOFTER = [1, 0.8, 0.68] as const;
 
@@ -132,6 +146,8 @@ function OneStar({ sun, slot }: { sun: SunBody; slot: number }) {
   const fierce = useRef(0);
   const grounded = useRef(0);
   const softer = useRef(1);
+  /** How much narrower than usual it is drawn, for whoever is beside a world at its real size. As a logarithm, so that it shrinks evenly. */
+  const narrower = useRef(0);
   /** How much of its glow is held back: by dust in the way, or for somebody right beside it watching a world come apart. */
   const veiled = useRef(0);
   /** What it was before it left, as it takes a moment to go. */
@@ -172,7 +188,14 @@ function OneStar({ sun, slot }: { sun: SunBody; slot: number }) {
     // At its real size it fills so much of the view that its glow would wash out everything, itself included.
     // From the ground of a world it is just as large, and has to share the view with whoever lives there.
     grounded.current = damp(grounded.current, stroll.planetId ? 1 : 0, 2.5, dt);
-    const dim = (low ? 1 : lerp(1, 0.5, runtime.real)) * lerp(1, low ? 0.36 : 0.74, grounded.current);
+    const beside = besideWorld(camera);
+    const toStar = camera.position.distanceTo(middle.set(sun.x, 0, sun.z));
+    const seen = me && beside.much ? lerp(sun.radius, radiusSeenFrom(me, beside.au, toStar), beside.much) : sun.radius;
+    narrower.current = damp(narrower.current, Math.log(Math.max(seen, 1e-6) / Math.max(sun.radius, 1e-6)), 5, dt);
+    const drawn = sun.radius * Math.exp(narrower.current);
+    /** How far it fills the view, as a star at its real size does until it is seen from a world. */
+    const filling = runtime.real * (1 - beside.much);
+    const dim = (low ? 1 : lerp(1, 0.5, filling)) * lerp(1, low ? 0.36 : 0.74, grounded.current);
     const dark = type === 'black-hole';
     // How brightly the dust round it shines as it falls in. Without any, there is nothing to see it by.
     const fed = dark ? Math.min(1, dustiness(dust)) : 0;
@@ -188,10 +211,11 @@ function OneStar({ sun, slot }: { sun: SunBody; slot: number }) {
     u.uGrain.value = lerp(u.uGrain.value, look.grain, k);
     u.uBeam.value = damp(u.uBeam.value, type === 'pulsar' ? 1 : 0, 3, dt);
     place.current?.position.set(sun.x, 0, sun.z);
-    const perPixel = camera.position.distanceTo(middle.set(sun.x, 0, sun.z)) * pixelAt(camera, size);
+    const perPixel = toStar * pixelAt(camera, size);
     // A dead star at its real size, or any star from far enough away, would be too small to see, so it stays a point of light.
-    const r = Math.max(sun.radius * (1 + ageing.throb), me ? perPixel * lerp(3.2, 2.4, runtime.real) : 0);
+    const r = Math.max(drawn * (1 + ageing.throb), me ? perPixel * lerp(3.2, 2.4, runtime.real) : 0);
     u.uStar.value = r;
+    sun.seen = r;
     // Small stars keep a halo wide enough to notice from afar.
     fierce.current = damp(fierce.current, ageing.current ? 0 : clamp(Math.log10(starWarmth(star) / ownWarmth(star)), -2, 4.5), 3, dt);
     u.uSize.value = (r * 17 + Math.max(0, 1.6 - r) * 9) * (1 + Math.max(0, fierce.current) * 0.12);
@@ -200,7 +224,7 @@ function OneStar({ sun, slot }: { sun: SunBody; slot: number }) {
     softer.current = damp(softer.current, SOFTER[suns.length - 1]!, 3, dt);
     const held = selectedId && useUi.getState().view === 'planet' ? Math.min(1, grips.of(selectedId) * 2) : 0;
     veiled.current = damp(veiled.current, 1 - (1 - 0.7 * held) * (1 - 0.45 * Math.min(1, dustiness(dust))), 2, dt);
-    u.uStrength.value = (1 - veiled.current) * softer.current * (low ? 1.25 : 0.85) * (1 - ageing.glowing * (low ? 0.5 : 0.15)) * lerp(1, 0.7, runtime.real) * lerp(1, low ? 0.4 : 0.5, grounded.current) * (1 + fierce.current * (fierce.current > 0 ? 0.2 : 0.25));
+    u.uStrength.value = (1 - veiled.current) * softer.current * (low ? 1.25 : 0.85) * (1 - ageing.glowing * (low ? 0.5 : 0.15)) * lerp(1, 0.7, filling) * lerp(1, low ? 0.4 : 0.5, grounded.current) * (1 + fierce.current * (fierce.current > 0 ? 0.2 : 0.25));
     body.current?.scale.setScalar(r);
     // A star that is turned into a black hole goes dark first, and then its light is bent round where it was.
     gone.current = !index && ageing.out !== null ? ageing.out : fresh ? Number(dark) : damp(gone.current, dark && me ? 1 : 0, 3, dt);

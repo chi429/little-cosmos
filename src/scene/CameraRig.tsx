@@ -314,6 +314,8 @@ export function CameraRig() {
       // Fill most of the space the interface leaves, whatever its shape.
       const free = Math.max(130, clearSpan(size.width, size.height, covered(size.width, size.height)));
       let span = ageing.current ? (ageing.ofGiant ? 1.5 : cloudView.span) : lighting ? 0.86 : crossing ? ECLIPSE_VIEW.span : sculpting ? 0.98 : planet?.rings ? 2.15 * ringScale(planet) : 1.16;
+      // Its field reaches far beyond the world itself.
+      if (planet?.sky?.lines && !spectacle && !sculpting && !crossing && !ageing.current) span = Math.max(span, 2.5);
       if (planet && moon !== null && moon < planet.moons)
         span = Math.max(span, moonOrbit(planet, moon) + moonLook(planet, moon).size);
       // Every moon has to be in reach of a hand.

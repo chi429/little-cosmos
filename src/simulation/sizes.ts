@@ -20,6 +20,16 @@ const WIDEST_STAR = 51;
 /** A star's radius when worlds orbit it at their real sizes. */
 export const realStarRadius = (star: Sun) => Math.min(trueStarRadius(star), WIDEST_STAR);
 
+const KM_PER_AU = 149_600_000;
+/** How wide a star looks from this many AU away: its radius, one unit away. Our Sun from Earth is about half a degree across. */
+export const lookFrom = (star: Sun, au: number) => starKm(star) / (KM_PER_AU * Math.max(au, 1e-6));
+/**
+ * Real distances would leave every world lost in the dark, so orbits are drawn far closer in than they should be beside
+ * a star at its real size. Seen from out in space that is a fair picture, but from beside a world the star would fill
+ * the sky. So there it is drawn as wide as it would look from where that world really is. `away` is how far it is from the camera.
+ */
+export const radiusSeenFrom = (star: Sun, au: number, away: number) => Math.min(realStarRadius(star), lookFrom(star, au) * away);
+
 /** The star's place in the line-up. */
 export const STAR_ID = 'star';
 /** Stars this many times wider than the largest world stand at the side, with only their edge in view. */
@@ -212,4 +222,13 @@ export function orbitFact(planets: readonly Pick<Planet, 'id' | 'name' | 'radius
   const aboutStar = chosen === null || chosen === STAR_ID;
   if (aboutStar && cut > 1.05) return `${called.replace('the', 'The')} is too big to fit. It is really ${times(cut)} times as wide as this.`;
   return sizeFact(planets, star, chosen ?? STAR_ID, called);
+}
+
+/** What the star looks like from beside a world at its real size, next to the Sun as we know it. */
+export function skyFact(name: string, star: Sun, au: number, called = 'the star'): string {
+  const wide = lookFrom(star, au) / lookFrom({ type: 'yellow', size: 1 }, 1);
+  const from = `From ${name}, ${called} looks`;
+  if (wide > 0.9 && wide < 1.1) return `${from} as wide as our Sun does from Earth.`;
+  if (wide > 1) return `${from} ${times(wide)} times as wide as our Sun does from Earth.`;
+  return wide < 0.04 ? `${from} like a very bright dot.` : `${from} ${times(1 / wide)} times narrower than our Sun does from Earth.`;
 }

@@ -5,6 +5,8 @@ import { CLOUD_LIMITS, NATURAL_CLOUDS, tidyClouds } from '../simulation/clouds';
 import {
   BELT_DISTANCE, LAND_INFO, LIMITS, MAX_MOONS, MAX_NAME, MAX_SHUFFLES, MAX_WORLDS, NATURAL_LAND, TYPE_INFO, createPlanet,
 } from '../simulation/planetFactory';
+import { GIANTS_WE_KNOW } from '../simulation/giants';
+import { tidySky } from '../simulation/skies';
 import { REAL } from '../simulation/likeness';
 import { MAX_DUST } from '../simulation/pull';
 import { BRUSH_LIMITS, MAX_PATH, MAX_POINTS, TOOLS } from '../simulation/sculpt';
@@ -15,7 +17,7 @@ import { PLAIN_SKY, SKY_TINTS, type NightSky, type SkyTint } from '../simulation
 import { MAX_STARS, STAR_INFO, createStar, heatStar, isDarkSun, resizeStar, type Star, type StarType, type Sun } from '../simulation/stars';
 import { STARTER_TYPES, type MissionSnapshot } from '../store/missionStore';
 import { SPEEDS, type UniverseSnapshot } from '../store/universeStore';
-import type { AsteroidBelt, Clouds, Creature, Dust, LandKind, Landscape, Likeness, MoonLook, Nest, Planet, PlanetType, RingBand, SculptTool, Stroke, Upbringing, Voice } from '../types/planet';
+import type { AsteroidBelt, Clouds, Creature, Dust, GiantLike, LandKind, Landscape, Likeness, MoonLook, Nest, Planet, PlanetType, RingBand, SculptTool, Skies, Stroke, Upbringing, Voice } from '../types/planet';
 import { clamp } from '../utils/math';
 
 export const SAVE_FORMAT = 'little-cosmos';
@@ -109,8 +111,17 @@ const clouds = (v: unknown): { clouds?: Clouds } => {
     ...(isHex(v.belts) && { belts: v.belts }),
     ...(isHex(v.spots) && { spots: v.spots }),
     shuffle: Math.round(num(v.shuffle, 0, [0, MAX_SHUFFLES])),
+    ...(typeof v.like === 'string' && Object.hasOwn(GIANTS_WE_KNOW, v.like) && { like: v.like as GiantLike }),
   });
   return found ? { clouds: found } : {};
+};
+
+/** What somebody did with its sky. Whatever makes no sense is left to itself. */
+const sky = (v: unknown): { sky?: Skies } => {
+  if (!isObj(v)) return {};
+  const share = (k: 'clouds' | 'aurora' | 'field') => (typeof v[k] === 'number' && Number.isFinite(v[k]) ? { [k]: clamp(v[k], 0, 1) } : {});
+  const found = tidySky({ ...share('clouds'), ...share('aurora'), ...share('field'), ...(v.lines === true && { lines: true }) });
+  return found ? { sky: found } : {};
 };
 
 /** What a family grew up with. Without all of it, they are as plain as those from before anybody kept note. */
@@ -176,6 +187,7 @@ function parsePlanet(raw: unknown, index: number): Planet {
     color: isHex(raw.color) ? raw.color : d.color,
     land: landscape(raw.land),
     ...clouds(raw.clouds),
+    ...sky(raw.sky),
     atmosphere: num(raw.atmosphere, d.atmosphere, unit),
     airTarget: num(raw.airTarget, 0, unit),
     water,

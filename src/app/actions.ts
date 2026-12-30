@@ -16,13 +16,15 @@ import { DRIFT, firstLights } from '../simulation/firstLights';
 import { NIGHT_TURN, findLanterns, grounds, lookAt } from '../simulation/ground';
 import { PETALS, loom, partnerOf, settle, type Weave } from '../simulation/harmony';
 import { hearts } from '../simulation/hearts';
+import { cloudSeed, greatStorm } from '../simulation/clouds';
+import { takeAfterGiant } from '../simulation/giants';
 import { MAX_PLANETS, TRIO, findOpenDistance } from '../simulation/planetFactory';
 import { moonMotion, type Break, type Point } from '../simulation/moons';
 import { ACCENTS, stepOf, voiceOf } from '../simulation/music';
 import { ringBands, ringEdges } from '../simulation/rings';
 import { tip } from '../simulation/sculpt';
 import { ride } from '../simulation/ride';
-import { runtime } from '../simulation/runtime';
+import { runtime, type Body } from '../simulation/runtime';
 import { FIRST_LIGHT, canAddWater, canSeedLife, canThickenAir } from '../simulation/terraforming';
 import { useMissions } from '../store/missionStore';
 import { useSettings } from '../store/settingsStore';
@@ -31,7 +33,7 @@ import { chosenSun, currentPlacing, currentWarmth, useUniverse, type UniverseSta
 import { DEFAULT_STAR, MAX_STARS, addSun, darkShare, fallsDark, isAlone, isDark, isHanded, removeSun, sunsOf, swapSun, type StarType } from '../simulation/stars';
 import { visitors, type VisitorKind } from '../simulation/visitors';
 import { wrecks } from '../simulation/wreck';
-import type { PlanetType } from '../types/planet';
+import type { GiantLike, Planet, PlanetType } from '../types/planet';
 import { DEEP_SKY } from '../missions/deepSky';
 import { FIRST_FOOTPRINTS } from '../missions/firstFootprints';
 import { findStar, keepStar, liftStar, watchSky } from './fallenStar';
@@ -590,6 +592,26 @@ export function sendComet() {
   sound.whoosh(0.5);
 }
 
+/** Turns a world until this side of it is there to see, in daylight. */
+function turnToView(b: Body, bearing: number, round = 0.5) {
+  // Between the middle of the day side and where the camera stands.
+  const away = Math.atan2(-b.x, -b.z) + round - bearing - b.spin;
+  const turn = Math.atan2(Math.sin(away), Math.cos(away));
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) b.spin += turn;
+  else b.swing = turn;
+}
+
+/** Makes a giant take after a real one, and turns it so that its best known storm, if it has one, is there to see. */
+export function makeLikeGiant(planet: Planet, like: GiantLike) {
+  const looks = takeAfterGiant(planet, like);
+  useUniverse.getState().updatePlanet(planet.id, looks);
+  // Rings that have come or gone change how far back there is to stand.
+  const ui = useUi.getState();
+  if (ui.view !== 'planet' || !!looks.rings !== planet.rings) ui.setView('planet');
+  const b = runtime.bodies.get(planet.id);
+  if (b && looks.clouds!.storms > 0) turnToView(b, greatStorm(cloudSeed({ ...planet, ...looks })), 0.85);
+}
+
 /** Puts the sculpting tools away. The world turns so that the last thing made on it is there to see, in daylight. */
 export function finishSculpting() {
   const { selectedId, planets } = useUniverse.getState();
@@ -597,11 +619,7 @@ export function finishSculpting() {
   const b = selectedId ? runtime.bodies.get(selectedId) : undefined;
   if (last && b) {
     const { x, z } = tip(last);
-    // Between the middle of the day side and where the camera stands.
-    const away = Math.atan2(-b.x, -b.z) + 0.5 - Math.atan2(x, z) - b.spin;
-    const turn = Math.atan2(Math.sin(away), Math.cos(away));
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) b.spin += turn;
-    else b.swing = turn;
+    turnToView(b, Math.atan2(x, z));
   }
   useUi.getState().setSculpting(false);
 }

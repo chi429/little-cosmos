@@ -98,7 +98,7 @@ export function createGround(gl: THREE.WebGLRenderer, u: SurfaceUniforms): Groun
     let line = 0.88 + (temp - 20) * 0.0165;
     line += (Math.min(line, -0.25 + 0.95 * smoothstep(-5, 4, temp)) - line) * u.uIce.value;
     const icy = Math.abs(at.y) + (rough - 0.5) * 0.34 + (above > 0 ? (raw - 0.5) * 0.3 : 0) > line - 0.04;
-    const cover = smoothstep(0.08, 0.5, u.uAtmos.value) * smoothstep(0.02, 0.45, u.uWater.value);
+    const cover = u.uCloudy.value;
     const drift = u.uTime.value * 0.008;
     const veil = (data[texel(turned(at, drift)) + 3]! * 0.86 + data[texel(turned(at, 2.1 - drift * 0.6)) + 2]! * 0.17) / 255;
     const thin = 0.98 - 0.48 * cover;

@@ -55,10 +55,12 @@ export interface SunBody {
   /** Smoothed, as usual and at its real size. */
   usual: number;
   real: number;
+  /** As it was last drawn: narrower than `radius` for somebody beside a world at its real size. */
+  seen: number;
   /** How far it still is from its place in the dance, after stars have come or gone. */
   adrift: { x: number; z: number };
 }
-const createSun = (usual = 0, real = 0): SunBody => ({ x: 0, z: 0, radius: usual, usual, real, adrift: { x: 0, z: 0 } });
+const createSun = (usual = 0, real = 0): SunBody => ({ x: 0, z: 0, radius: usual, usual, real, seen: usual, adrift: { x: 0, z: 0 } });
 /** Where they are to begin with: side by side in the first view, with the one beyond them off to one side. */
 const FIRST_STEPS = { near: 0.4, far: 2.3 };
 

@@ -82,7 +82,7 @@ export function LabelProjector() {
     glare.forEach((g, i) => {
       const s = runtime.suns[i]!;
       g.at.set(s.x, 0, s.z);
-      g.px = (s.radius / camera.position.distanceTo(g.at) / tan) * size.height * 0.5;
+      g.px = (s.seen / camera.position.distanceTo(g.at) / tan) * size.height * 0.5;
       g.at.project(camera);
       g.x = (g.at.x * 0.5 + 0.5) * size.width;
       g.y = (-g.at.y * 0.5 + 0.5) * size.height;

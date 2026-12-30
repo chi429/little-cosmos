@@ -5,6 +5,7 @@ import { orbitOrientation, pointOnOrbit, solveKepler } from '../../simulation/or
 import { moonMotion } from '../../simulation/moons';
 import { MAX_MOONS, isGiant, ringOuter } from '../../simulation/planetFactory';
 import { LANTERNS, firstLights } from '../../simulation/firstLights';
+import { auroraGlow, cloudCover } from '../../simulation/skies';
 import { TOUCHES, seaGlow } from '../../simulation/seaGlow';
 import { supportsLife } from '../../simulation/terraforming';
 import { cloudSeed, cloudsOf } from '../../simulation/clouds';
@@ -28,8 +29,7 @@ const target = new THREE.Color();
 
 const icy = (p: Planet) => (p.type === 'ice' || p.type === 'aurora' ? 1 : 0);
 /** Ice worlds grow their own aurora once they have thick air and living things. */
-export const auroraStrength = (p: Planet) =>
-  p.type === 'aurora' ? 1 : p.type === 'ice' ? p.life * THREE.MathUtils.smoothstep(p.atmosphere, 0.35, 0.8) : 0;
+export const auroraStrength = (p: Planet) => (icy(p) ? auroraGlow(p) : 0);
 
 const is = (p: Planet, type: PlanetType) => (p.type === type ? 1 : 0);
 const isReal = (lie: Lie): lie is Likeness => LIKENESSES.includes(lie as Likeness);
@@ -86,6 +86,7 @@ function tint(color: string | undefined, out: THREE.Vector4) {
   target.set(color ?? '#000000');
   return out.set(target.r, target.g, target.b, color ? 1 : 0);
 }
+const hollow = (p: Planet) => (cloudsOf(p).like === 'jupiter' ? 1 : 0);
 const weather = (p: Planet, out: THREE.Vector4) => {
   const { stripes, contrast, swirl, storms } = cloudsOf(p);
   return out.set(stripes, contrast, swirl, storms);
@@ -131,6 +132,7 @@ export const createSurfaceUniforms = (p: Planet, warmth: number) => ({
   uWeather: { value: weather(p, new THREE.Vector4()) },
   uBelt: { value: tint(cloudsOf(p).belts, new THREE.Vector4()) },
   uSpot: { value: tint(cloudsOf(p).spots, new THREE.Vector4()) },
+  uHollow: { value: hollow(p) },
   uFlat: { value: 1 - p.flattening },
   uTemp: { value: surfaceTemperature(p, warmth) },
   uWater: { value: p.water },
@@ -162,6 +164,9 @@ export const createSurfaceUniforms = (p: Planet, warmth: number) => ({
   uPearl: { value: is(p, 'pearl') },
   uIce: { value: icy(p) },
   uAurora: { value: auroraStrength(p) },
+  /** How cloudy it is, 0–1.5, and how far its clouds float over it rather than being painted on. */
+  uCloudy: { value: cloudCover(p) },
+  uFloat: { value: 0 },
 });
 export type SurfaceUniforms = ReturnType<typeof createSurfaceUniforms>;
 /** How each solid world looks at the moment, for what stands on it. */
@@ -258,6 +263,7 @@ export function easeAppearance(u: SurfaceUniforms, p: Planet, dt: number, warmth
   u.uWeather.value.lerp(weather(p, blowing), 1 - Math.exp(-7 * dt));
   easeTint(u.uBelt.value, cloudsOf(p).belts, dt);
   easeTint(u.uSpot.value, cloudsOf(p).spots, dt);
+  u.uHollow.value = damp(u.uHollow.value, hollow(p), 5, dt);
   u.uTemp.value = damp(u.uTemp.value, looksLike(p, warmth), k, dt);
   u.uRings.value = damp(u.uRings.value, p.rings ? 1 : 0, 4, dt);
   u.uRingOut.value = damp(u.uRingOut.value, ringOuter(p.type), 4, dt);
@@ -271,6 +277,7 @@ export function easeAppearance(u: SurfaceUniforms, p: Planet, dt: number, warmth
   u.uMethane.value = damp(u.uMethane.value, is(p, 'ice-giant'), k, dt);
   u.uPearl.value = damp(u.uPearl.value, is(p, 'pearl'), k, dt);
   u.uIce.value = damp(u.uIce.value, icy(p), k, dt);
+  u.uCloudy.value = damp(u.uCloudy.value, cloudCover(p), k, dt);
   u.uAurora.value = damp(u.uAurora.value, auroraStrength(p), k, dt);
 }
 

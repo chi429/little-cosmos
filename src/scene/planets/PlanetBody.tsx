@@ -17,6 +17,7 @@ import { useUi } from '../../store/uiStore';
 import { currentWarmth, useUniverse } from '../../store/universeStore';
 import type { Planet, Stroke } from '../../types/planet';
 import { clamp, damp, easeOutBack, smoothstep } from '../../utils/math';
+import { FloatingClouds, MagneticField } from '../atmosphere/Skies';
 import { Atmosphere } from '../atmosphere/Atmosphere';
 import { bakeCubemap } from '../bakeCubemap';
 import { drawnRatio, lens, pixelAt } from '../lens';
@@ -237,6 +238,8 @@ export const PlanetBody = memo(function PlanetBody({ planet, order }: { planet: 
     const perPixel = distance * pixelAt(state.camera, state.size);
     // It may be having its picture taken too, and the chosen world has a large one.
     const across = useUniverse.getState().selectedId === id ? Infinity : Math.max(THUMBNAIL, (r / perPixel) * drawnRatio(state.viewport.dpr));
+    // Close enough to see that clouds float, they are drawn over the world rather than on it.
+    uniforms.uFloat.value = smoothstep(26, 60, r / perPixel);
     const simple = low && !lens.paper;
     // Raised land needs a finer ball to stand out from.
     const raised = (uniforms.uLift.value > 0.001 || uniforms.uShaped.value > 0) && family === 'solid';
@@ -278,9 +281,11 @@ export const PlanetBody = memo(function PlanetBody({ planet, order }: { planet: 
       <group ref={facingStar}><group ref={drawnOut}><group ref={tilt}>
         <mesh ref={(m) => { spin.current = m; toPortraitLayer(m); }} geometry={gem ?? (low ? sphereLow : sphereHigh)} material={material}>
           <mesh ref={inner} geometry={sphereLow} material={insideMaterial} visible={false} raycast={() => null} />
+          <FloatingClouds planet={planet} surface={uniforms} />
         </mesh>
         <mesh ref={(m) => { ring.current = m; toPortraitLayer(m); }} geometry={ringGeometry} material={ringMaterial} rotation-x={-Math.PI / 2} />
         <Atmosphere planet={planet} surface={uniforms} />
+        <MagneticField planet={planet} surface={uniforms} low={low} />
         <Axis planetId={id} />
       </group></group></group>
       <mesh ref={glint} geometry={quad} material={glintMaterial} visible={false} frustumCulled={false} raycast={() => null} />

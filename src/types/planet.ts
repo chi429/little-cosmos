@@ -55,6 +55,21 @@ export interface Landscape {
   shaped?: readonly Stroke[];
 }
 
+/** Real giants whose clouds another can take after; see giants.ts. */
+export type GiantLike = 'jupiter' | 'saturn' | 'uranus' | 'neptune' | 'blue-glass' | 'coal';
+
+/** What is above a world. Anything left out is as it would be by itself; see skies.ts. */
+export interface Skies {
+  /** How much of it is under floating clouds, 0–1. */
+  clouds?: number;
+  /** How brightly auroras shine round its magnetic poles, 0–1. */
+  aurora?: number;
+  /** How strong its magnetic field is: 0 = none, 1 = like Jupiter's. */
+  field?: number;
+  /** The player would like to see that field, which nobody can by themselves. */
+  lines?: boolean;
+}
+
 /** How the clouds of a giant are laid out. 1 is as it formed, for all four of its measures. */
 export interface Clouds {
   /** How many stripes go round it: below 1 there are fewer, and broader; above 1 more, and narrower. */
@@ -70,6 +85,8 @@ export interface Clouds {
   spots?: string;
   /** How many times the player has asked for a new arrangement. */
   shuffle: number;
+  /** The real giant they are laid out like, until they are shuffled. */
+  like?: GiantLike;
 }
 
 /** Herds on land, whales in the sea and flocks in the sky; and those who only live on one sort of world. */
@@ -120,6 +137,8 @@ export interface Planet {
   land: Landscape;
   /** How the player has arranged its clouds, for a giant. Left out while they are as they formed. */
   clouds?: Clouds;
+  /** What the player has done with its clouds, its auroras and its magnetic field. Left out while they are all natural. */
+  sky?: Skies;
   /** 0 = airless, 1 = dense. Near the very top it is hazy as well, and hides what is under it; see haze.ts. */
   atmosphere: number;
   /** Density the air is thickening towards. Nothing happens unless it's above atmosphere. */

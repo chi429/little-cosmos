@@ -267,7 +267,7 @@ export function convertPlanet(p: Planet, type: PlanetType): Planet {
   const radius =
     type === 'dwarf' ? Math.min(p.radius, d.radius) : isGiant(type) ? Math.max(p.radius, d.radius) : p.radius;
   return {
-    ...p, type, radius, rings: p.rings || type === 'super-saturn' || type === 'pearl',
+    ...p, type, radius, sky: p.sky?.lines ? { lines: true } : undefined, rings: p.rings || type === 'super-saturn' || type === 'pearl',
     ringBands: p.ringBands.length ? p.ringBands : d.ringBands, color: d.color, atmosphere: d.atmosphere,
     airTarget: d.airTarget, water: d.water, waterTarget: d.waterTarget, life: d.life, lifeSeeded: d.lifeSeeded,
     // Lights already burning carry on, as long as there is still somebody to keep them.

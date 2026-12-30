@@ -158,7 +158,7 @@ export const SOLID_FRAGMENT = /* glsl */ `
 ${COMMON}
 uniform mat4 modelMatrix;
 uniform float uDwarf,uHeart;
-uniform float uWater,uLife,uBloom,uIce,uAurora,uReef;
+uniform float uWater,uLife,uBloom,uIce,uAurora,uReef,uCloudy,uFloat;
 uniform float uPeaks,uStrata,uVents,uSand,uLift;
 /** A lamp to work by: which way it shines from, and how bright it is, 0-1. */
 uniform vec4 uLamp;
@@ -350,7 +350,7 @@ void main(){
 
   // ---- clouds and their shadows
   vec3 LO=normalize((L*mat3(modelMatrix))/vec3(1.,uFlat*uFlat,1.));
-  float cover=smoothstep(.08,.5,uAtmos)*smoothstep(.02,.45,uWater)*(1.-.42*uReef);
+  float cover=uCloudy;
   float th=mix(.98,.50,cover);
   float drift=uTime*.008;
   float c1=0.,cs=0.,cloud=0.,cloudShade=0.;
@@ -361,8 +361,10 @@ void main(){
   float wisp=snoise(dc*vec3(13.,19.,13.)+c1*3.)*.055*smoothstep(.05,.012,px)+snoise(dc*vec3(34.,48.,34.)+c1*5.)*.032*smoothstep(.02,.005,px);
   cloud=smoothstep(th-.05,th+.36,c1*.86+c2*.17+wisp)*smoothstep(0.,.1,cover);
   cloud*=.55+.45*smoothstep(.1,.7,cloud);
-  cs=textureCube(uMap,rotY(normalize(d+LO*.03),drift),blur).a;
+  cs=textureCube(uMap,rotY(normalize(d+LO*mix(.03,.045,uFloat)),drift),blur).a;
   cloudShade=smoothstep(th,th+.34,cs*.86+c2*.17)*cover;
+  // Those that float are drawn over the world, and only their shadows are here.
+  cloud*=1.-uFloat;
   // Clouds part for someone at work on the land.
   cloud*=1.-.88*uLamp.w;cloudShade*=1.-uLamp.w;
   cloud*=1.-uClear;cloudShade*=1.-uClear;
@@ -496,6 +498,10 @@ uniform float uSky;
 uniform vec4 uWeather;
 /** Colours somebody gave its dark stripes and its storms, and how far each has taken. */
 uniform vec4 uBelt,uSpot;
+/** How far its storms lie in pale hollows of their own, as Jupiter's great red one does. */
+uniform float uHollow;
+/** 0 for a giant as dark as coal, whose palest clouds are dark as well, or it would come out striped like a zebra. */
+float paleness(){return smoothstep(.012,.06,dot(uColor,vec3(.2126,.7152,.0722)));}
 float hash1(float n){return fract(sin(n*78.233+uSky)*43758.5453);}
 float n1(float x){float i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(hash1(i),hash1(i+1.),f);}
 vec3 gasLook(vec3 d,samplerCube map,float mu,out float band,out vec4 m,out float heat){
@@ -512,15 +518,16 @@ vec3 gasLook(vec3 d,samplerCube map,float mu,out float band,out vec4 m,out float
   band=mix(.5,band,faint);
   band=mix(band,smoothstep(.14,.86,band),deep);
   vec3 dark=mix(uColor*vec3(.56,.36,.25)*(1.-.34*deep),uBelt.rgb,uBelt.w);
-  vec3 light=mix(uColor,vec3(.98,.90,.76),.62);
+  vec3 light=mix(uColor*1.6,mix(uColor,vec3(.98,.90,.76),.62),paleness());
   vec3 col=mix(dark,uColor,smoothstep(0.,.5,band));
   col=mix(col,light,smoothstep(.42,1.,band));
   col=mix(col,col*vec3(1.16,.84,.66),smoothstep(.5,.8,n1(y*5.+20.))*.55*min(bold,1.)*(1.-uBelt.w));
   // A storm of somebody's own colour is that colour right through, with only a pale eye. On a world made stormier than
   // it formed, they are a deeper red than its stripes, as Jupiter's great one is, or nobody would find them.
   float more=clamp(uWeather.w-1.,0.,1.),plain=max(uSpot.w,more);
+  col=mix(col,light,clamp(-m.b*2.6,0.,1.)*.92*uHollow);
   vec3 spot=mix(uColor*mix(vec3(.92,.50,.34),vec3(.86,.29,.15),more),uSpot.rgb,uSpot.w);
-  col=mix(col,mix(spot,light,smoothstep(.3,1.1,m.b)*(1.-.9*uSpot.w)*(1.-.5*more)),clamp(abs(m.b)*mix(1.,1.5,plain),0.,1.)*mix(.62,.94,max(uSpot.w,.75*more)));
+  col=mix(col,mix(spot,light,smoothstep(.3,1.1,m.b)*(1.-.9*uSpot.w)*(1.-.5*more)),clamp(mix(abs(m.b),max(m.b,0.),uHollow)*mix(1.,1.5,plain),0.,1.)*mix(.62,.94,max(uSpot.w,.75*more)));
   col*=.94+.12*m.a+m.g*.10;
   col*=1.+small*mix(.18,.12,band);
   col=mix(col,uColor*vec3(.62,.66,.72),smoothstep(.74,.98,abs(d.y))*.6);
@@ -611,7 +618,7 @@ void main(){
   vec3 air=mix(uColor,mix(vec3(1.,.86,.66),vec3(.72,.94,1.),uMethane),.5);
   air=mix(air,vec3(1.5,.42,.12),heat);
   lit+=air*pow(1.-mu,3.)*smoothstep(-.12,.4,nl)*.42*uAtmos*mix(.5,1.,shade);
-  lit+=vec3(.7,.25,.08)*exp(-pow(nl/.14,2.))*.05*(1.-uMethane);
+  lit+=vec3(.7,.25,.08)*exp(-pow(nl/.14,2.))*.05*(1.-uMethane)*mix(.2,1.,paleness());
   gl_FragColor=vec4(lit,1.);
   ${OUTPUT}
 }

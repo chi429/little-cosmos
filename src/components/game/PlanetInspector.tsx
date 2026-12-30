@@ -37,6 +37,7 @@ import { CloudControls } from './CloudControls';
 import { EggTray } from './EggTray';
 import { LandscapeControls } from './LandscapeControls';
 import { LookInside } from './LookInside';
+import { SkyControls } from './SkyControls';
 import { MusicControls } from './MusicControls';
 
 const STATE_COLOR: Record<EnvironmentState, string> = {
@@ -591,6 +592,8 @@ export function PlanetControls({ planet }: { planet: Planet }) {
 
       {solid && <LandscapeControls planet={planet} />}
       {isGiant(planet.type) && <CloudControls planet={planet} />}
+
+      <SkyControls planet={planet} />
 
       <MusicControls planet={planet} />
 
