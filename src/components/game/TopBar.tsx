@@ -1,7 +1,8 @@
-import { BookOpen, Camera, CircleHelp, Download, FolderOpen, Menu, Music, Newspaper, Settings, Volume2, VolumeX } from 'lucide-react';
+import { BookOpen, Camera, CircleHelp, Download, FolderOpen, Maximize, Menu, Minimize, Music, Newspaper, Settings, Volume2, VolumeX } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { playMusic } from '../../app/actions';
 import { sound } from '../../audio/engine';
+import { useFullScreen } from '../../hooks/useFullScreen';
 import { useSettings } from '../../store/settingsStore';
 import { useUi, type Dialog } from '../../store/uiStore';
 import { useUniverse } from '../../store/universeStore';
@@ -72,6 +73,11 @@ export function SoundButton() {
   );
 }
 
+export function FullScreenButton() {
+  const { on, toggle } = useFullScreen();
+  return <IconButton label={on ? 'Leave full screen' : 'Full screen'} onClick={toggle}>{on ? <Minimize size={19} /> : <Maximize size={19} />}</IconButton>;
+}
+
 export function MusicButton() {
   const music = useSettings((s) => s.music);
   return <IconButton label="Music of the orbits" pressed={music} onClick={() => playMusic()}><Music size={18} /></IconButton>;
@@ -80,7 +86,7 @@ export function MusicButton() {
 export function TopBar() {
   const open = useUi((s) => s.open);
   return (
-    <header className="pointer-events-none absolute inset-x-0 top-0 grid grid-cols-[1fr_auto_1fr] items-center gap-6 px-5 py-4">
+    <header className="pointer-events-none absolute inset-x-0 top-0 grid grid-cols-[1fr_auto_1fr] items-center gap-6 px-5 pt-[max(16px,env(safe-area-inset-top))] pb-4">
       <div className="pointer-events-auto flex min-w-0 items-center gap-3">
         <Logo />
         <div className="min-w-0">
@@ -107,6 +113,7 @@ export function TopBar() {
 export function MobileTopBar({ menuSide = 'right', hideName, ruler }: { menuSide?: 'left' | 'right'; hideName?: boolean; ruler?: boolean }) {
   const open = useUi((s) => s.open);
   const [menu, setMenu] = useState(false);
+  const full = useFullScreen();
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!menu) return;
@@ -128,8 +135,13 @@ export function MobileTopBar({ menuSide = 'right', hideName, ruler }: { menuSide
       <div ref={root} className="pointer-events-auto relative">
         <IconButton label="Menu" aria-expanded={menu} aria-haspopup="menu" className="bg-ink ring-1 ring-line" onClick={() => setMenu(!menu)}><Menu size={20} /></IconButton>
         {menu && (
-          <div className={`panel settle absolute top-13 ${menuSide === 'right' ? 'right-0' : 'left-0'} z-40 max-h-[calc(100dvh-80px)] w-64 overflow-y-auto p-2`}>
+          <div className={`panel settle absolute top-13 ${menuSide === 'right' ? 'right-0' : 'left-0'} z-40 max-h-[calc(100dvh-80px-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-64 overflow-y-auto p-2`}>
             <ModeSwitch className="mb-2" />
+            {full.offered && (
+              <button type="button" onClick={() => { setMenu(false); full.toggle(); }} className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 hover:bg-raised">
+                {full.on ? <Minimize size={18} className="text-soft" /> : <Maximize size={18} className="text-soft" />}{full.on ? 'Leave full screen' : 'Full screen'}
+              </button>
+            )}
             {MENU.map(({ dialog, label, Icon }) => (
               <button key={label} type="button" onClick={() => { setMenu(false); open(dialog); }} className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 hover:bg-raised">
                 <Icon size={18} className="text-soft" />{label}

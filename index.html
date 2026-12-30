@@ -8,6 +8,15 @@
     <link rel="icon" href="./favicon.ico" sizes="32x32" />
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+    <!-- Opened from a phone's home screen, it runs without the browser round it. -->
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Little Cosmos" />
+    <!-- Not black-translucent: iOS blurs whatever is near the clock then, and the top buttons are. -->
+    <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+    <!-- Dark from the first moment, before the stylesheet arrives. -->
+    <style>html { background: #04060c }</style>
     <script>
       // A dropped connection can lose the stylesheet or the game script. Ask for it once more.
       addEventListener('error', ({ target: el }) => {

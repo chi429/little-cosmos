@@ -15,6 +15,14 @@ export interface Release {
  */
 export const RELEASES: Release[] = [
   {
+    id: 'whole-screen', date: '2026-12-30', title: 'Room for more sky',
+    notes: [
+      'Play without the browser’s bars. On a phone or tablet, open the menu and tap Full screen.',
+      'If your phone can’t do that by itself, Full screen shows you how to put Little Cosmos on your home screen. It opens like an app.',
+      'Before you move to the home screen, tap Save, so you can bring your worlds along with Load.',
+    ],
+  },
+  {
     id: 'skies-and-fields', date: '2026-12-30', title: 'Giants, skies and magnets',
     notes: [
       'Make a giant look like a real one. Tap a giant planet, find Clouds and choose Jupiter, Saturn, Uranus, Neptune or one of two giants from other stars.',

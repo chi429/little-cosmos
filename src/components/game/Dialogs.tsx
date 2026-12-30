@@ -24,6 +24,7 @@ import { Album, AlbumPicture } from './Album';
 import { BeltGlyph } from './BeltInspector';
 import { CometGlyph } from './CometGlyph';
 import { FieldGuide, GuidePage } from './FieldGuide';
+import { HomeScreen } from './HomeScreen';
 import { StonePage, StoneShelf } from './StoneShelf';
 import { StarGlyph } from './StarInspector';
 import { TypeGlyph } from './TypeGlyph';
@@ -174,6 +175,7 @@ function HelpDialog() {
     ['Let a star grow old', 'In The Red Giant your star swells and its warm zone moves. Drag each living world after it, or tap one to send it. Time waits, so there is no hurry.'],
     ['Take pictures', 'Tap the camera to clear the view. Every picture is saved to your device, and a small copy goes in the album in Discoveries.'],
     ['Make a wallpaper', 'In the camera, tap Wallpaper and choose which screen it is for. Turn and zoom until the frame looks right, then press the big button. Hide the orbits first if you want only the worlds.'],
+    ['Fill the whole screen', 'On a phone or tablet, open the menu and tap Full screen. If your phone can’t do that by itself, it shows how to keep the game on your home screen, where it opens without the browser’s bars.'],
     ['Shortcuts', 'Space pauses, O shows orbits, H shows the habitable zone, S compares real sizes, M plays the music, C takes out the camera, G goes down to a world and up again, R resets the view.'],
   ];
   return (
@@ -338,6 +340,7 @@ export function Dialogs() {
     case 'add-planet': return <AddPlanetDialog />;
     case 'question': return <QuestionDialog />;
     case 'news': return <WhatsNew />;
+    case 'home-screen': return <HomeScreen />;
     default: return null;
   }
 }
